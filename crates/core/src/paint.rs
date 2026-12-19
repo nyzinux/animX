@@ -21,25 +21,36 @@ pub enum Picked {
 /// or bitmap fill comes with its matrix in `tl`'s coordinates, to paint on as it lies.
 // ponytail: colors come as the shape holds them, before instances' color effects (tint,
 // alpha). Carry display.rs's color transforms through `under` if picking tinted symbols matters.
-pub fn pick(doc: &Document, tl: &Timeline, frame: u32, point: Point, tolerance: f32) -> Option<Picked> {
-    under(doc, tl, frame, point, true).into_iter().find_map(|(_, s, p, scale, m)| {
-        let g = Graph::new(s, 0.0);
-        let placed = |mut paint: Paint| {
-            if let Paint::Gradient(g) = &mut paint {
-                g.matrix = m * g.matrix;
-            } else if let Paint::Bitmap(b) = &mut paint {
-                b.matrix = m * b.matrix;
-            }
-            paint
-        };
-        Some(match g.seen(s, p, tolerance * scale)? {
-            Seen::Stroke(i) => {
-                let stroke = style(&s.strokes, g.pieces[i].styles[STROKE])?;
-                Picked::Stroke(Stroke { paint: placed(stroke.paint.clone()), ..stroke.clone() })
-            }
-            Seen::Fill(face) => Picked::Fill(placed(style(&s.fills, g.fill(&face))?.clone())),
+pub fn pick(
+    doc: &Document,
+    tl: &Timeline,
+    frame: u32,
+    point: Point,
+    tolerance: f32,
+) -> Option<Picked> {
+    under(doc, tl, frame, point, true)
+        .into_iter()
+        .find_map(|(_, s, p, scale, m)| {
+            let g = Graph::new(s, 0.0);
+            let placed = |mut paint: Paint| {
+                if let Paint::Gradient(g) = &mut paint {
+                    g.matrix = m * g.matrix;
+                } else if let Paint::Bitmap(b) = &mut paint {
+                    b.matrix = m * b.matrix;
+                }
+                paint
+            };
+            Some(match g.seen(s, p, tolerance * scale)? {
+                Seen::Stroke(i) => {
+                    let stroke = style(&s.strokes, g.pieces[i].styles[STROKE])?;
+                    Picked::Stroke(Stroke {
+                        paint: placed(stroke.paint.clone()),
+                        ..stroke.clone()
+                    })
+                }
+                Seen::Fill(face) => Picked::Fill(placed(style(&s.fills, g.fill(&face))?.clone())),
+            })
         })
-    })
 }
 
 /// Paint Bucket: fills the area around `point` on `frame` of `tl` (a scene's
@@ -50,7 +61,14 @@ pub fn pick(doc: &Document, tl: &Timeline, frame: u32, point: Point, tolerance: 
 /// in Animate, groups and symbols are left alone.
 // ponytail: one shape at a time, so strokes of separate drawing objects don't enclose an area
 // together (Animate's don't either until Break Apart; its merged raw shapes would).
-pub fn bucket(doc: &Document, tl: &Timeline, frame: u32, point: Point, gap: f32, paint: Paint) -> Option<(ElementRef, Shape)> {
+pub fn bucket(
+    doc: &Document,
+    tl: &Timeline,
+    frame: u32,
+    point: Point,
+    gap: f32,
+    paint: Paint,
+) -> Option<(ElementRef, Shape)> {
     let (r, s, g, face) = target(doc, tl, frame, point, gap)?;
     let sides = face.iter().map(|&h| (h / 2, right(h))).collect();
     let mut changed = s.clone();
@@ -61,38 +79,67 @@ pub fn bucket(doc: &Document, tl: &Timeline, frame: u32, point: Point, gap: f32,
 
 /// The fill `bucket` would replace at `point`: `Some(None)` for an empty
 /// enclosed area, None where it would do nothing.
-pub fn area_fill(doc: &Document, tl: &Timeline, frame: u32, point: Point, gap: f32) -> Option<Option<Paint>> {
+pub fn area_fill(
+    doc: &Document,
+    tl: &Timeline,
+    frame: u32,
+    point: Point,
+    gap: f32,
+) -> Option<Option<Paint>> {
     let (_, s, g, face) = target(doc, tl, frame, point, gap)?;
     Some(style(&s.fills, g.fill(&face)).cloned())
 }
 
 /// The box around the area `bucket` would fill at `point`, in its shape's
 /// coordinates, and the shape's matrix: what a gradient poured there spans.
-pub fn area_box(doc: &Document, tl: &Timeline, frame: u32, point: Point, gap: f32) -> Option<(hit::Rect, Matrix)> {
+pub fn area_box(
+    doc: &Document,
+    tl: &Timeline,
+    frame: u32,
+    point: Point,
+    gap: f32,
+) -> Option<(hit::Rect, Matrix)> {
     let (_, s, g, face) = target(doc, tl, frame, point, gap)?;
     let points = face.iter().flat_map(|&h| &g.pieces[h / 2].points);
-    let b = points.map(|&p| hit::Rect { min: p, max: p }).reduce(hit::Rect::union)?;
+    let b = points
+        .map(|&p| hit::Rect { min: p, max: p })
+        .reduce(hit::Rect::union)?;
     Some((b, s.matrix))
 }
 
 /// The Gradient Transform tool's target at `point`: a shape element of `tl`
 /// drawn there and the fill style (counted from 1) of its area there. An
 /// unfilled area shows what's under it.
-pub fn fill_at(doc: &Document, tl: &Timeline, frame: u32, point: Point) -> Option<(ElementRef, u32)> {
-    let found = under(doc, tl, frame, point, false).into_iter().find_map(|(r, s, p, _, _)| {
-        let g = Graph::new(s, 0.0);
-        Some((r, g.fill(&g.face_at(p)?))).filter(|&(_, fill)| fill != 0)
-    });
+pub fn fill_at(
+    doc: &Document,
+    tl: &Timeline,
+    frame: u32,
+    point: Point,
+) -> Option<(ElementRef, u32)> {
+    let found = under(doc, tl, frame, point, false)
+        .into_iter()
+        .find_map(|(r, s, p, _, _)| {
+            let g = Graph::new(s, 0.0);
+            Some((r, g.fill(&g.face_at(p)?))).filter(|&(_, fill)| fill != 0)
+        });
     found.filter(|&(r, _)| is_shape(tl, r))
 }
 
 /// The shape element `bucket` acts on at `point`, and the face there.
-fn target<'a>(doc: &'a Document, tl: &'a Timeline, frame: u32, point: Point, gap: f32) -> Option<(ElementRef, &'a Shape, Graph, Vec<usize>)> {
-    let found = under(doc, tl, frame, point, false).into_iter().find_map(|(r, s, p, scale, _)| {
-        let g = Graph::new(s, gap * scale);
-        let face = g.face_at(p)?;
-        Some((r, s, g, face))
-    });
+fn target<'a>(
+    doc: &'a Document,
+    tl: &'a Timeline,
+    frame: u32,
+    point: Point,
+    gap: f32,
+) -> Option<(ElementRef, &'a Shape, Graph, Vec<usize>)> {
+    let found = under(doc, tl, frame, point, false)
+        .into_iter()
+        .find_map(|(r, s, p, scale, _)| {
+            let g = Graph::new(s, gap * scale);
+            let face = g.face_at(p)?;
+            Some((r, s, g, face))
+        });
     found.filter(|&(r, ..)| is_shape(tl, r))
 }
 
@@ -101,14 +148,24 @@ fn target<'a>(doc: &'a Document, tl: &'a Timeline, frame: u32, point: Point, gap
 /// Strokes reach `tolerance` past their edges. Returns the element to change and
 /// its new shape; None if nothing changes. Groups and symbols are left alone. A
 /// gradient stroke spans the shape.
-pub fn ink(doc: &Document, tl: &Timeline, frame: u32, point: Point, tolerance: f32, mut stroke: Stroke) -> Option<(ElementRef, Shape)> {
-    let found = under(doc, tl, frame, point, false).into_iter().find_map(|(r, s, p, scale, _)| {
-        let g = Graph::new(s, 0.0);
-        let seen = g.seen(s, p, tolerance * scale)?;
-        Some((r, s, g, seen))
-    });
+pub fn ink(
+    doc: &Document,
+    tl: &Timeline,
+    frame: u32,
+    point: Point,
+    tolerance: f32,
+    mut stroke: Stroke,
+) -> Option<(ElementRef, Shape)> {
+    let found = under(doc, tl, frame, point, false)
+        .into_iter()
+        .find_map(|(r, s, p, scale, _)| {
+            let g = Graph::new(s, 0.0);
+            let seen = g.seen(s, p, tolerance * scale)?;
+            Some((r, s, g, seen))
+        });
     let (r, s, g, seen) = found.filter(|&(r, ..)| is_shape(tl, r))?;
-    if let (Paint::Gradient(gradient), Some(b)) = (&mut stroke.paint, crate::gradient::edge_box(s)) {
+    if let (Paint::Gradient(gradient), Some(b)) = (&mut stroke.paint, crate::gradient::edge_box(s))
+    {
         gradient.fit(b);
     }
     let pieces = match seen {
@@ -127,15 +184,36 @@ pub fn ink(doc: &Document, tl: &Timeline, frame: u32, point: Point, tolerance: f
 /// `tl`'s units is there, and the matrix from the shape to `tl`. Hidden layers
 /// draw none; locked ones are passed over, as the stage can't change them,
 /// unless `locked` (the Eyedropper only reads).
-fn under<'a>(doc: &'a Document, tl: &'a Timeline, frame: u32, point: Point, locked: bool) -> Vec<(ElementRef, &'a Shape, Point, f32, Matrix)> {
+fn under<'a>(
+    doc: &'a Document,
+    tl: &'a Timeline,
+    frame: u32,
+    point: Point,
+    locked: bool,
+) -> Vec<(ElementRef, &'a Shape, Point, f32, Matrix)> {
     let mut found = Vec::new();
     let shown = unmasked(display_list_shown(doc, tl, frame, &mut BTreeSet::new()));
-    for placed in shown.iter().rev().filter(|p| locked || !tl.layers[p.source.layer].locked()) {
-        for (s, m) in hit::shapes(doc, &placed.item, placed.matrix, 0).into_iter().rev() {
+    for placed in shown
+        .iter()
+        .rev()
+        .filter(|p| locked || !tl.layers[p.source.layer].locked())
+    {
+        for (s, m) in hit::shapes(doc, &placed.item, placed.matrix, 0)
+            .into_iter()
+            .rev()
+        {
             // Text hits as its box, which isn't paint.
-            let std::borrow::Cow::Borrowed(s) = s else { continue };
+            let std::borrow::Cow::Borrowed(s) = s else {
+                continue;
+            };
             if let Some(inverse) = m.inverse() {
-                found.push((placed.source, s, inverse.apply(point), 1.0 / (m.a * m.d - m.b * m.c).abs().sqrt(), m));
+                found.push((
+                    placed.source,
+                    s,
+                    inverse.apply(point),
+                    1.0 / (m.a * m.d - m.b * m.c).abs().sqrt(),
+                    m,
+                ));
             }
         }
     }
@@ -144,19 +222,39 @@ fn under<'a>(doc: &'a Document, tl: &'a Timeline, frame: u32, point: Point, lock
 
 /// Whether element `r` of `tl` is a shape itself, not a group or symbol drawing one.
 fn is_shape(tl: &Timeline, r: ElementRef) -> bool {
-    let key = tl.layers.get(r.layer).and_then(|l| l.frames.get(r.keyframe));
-    matches!(key.and_then(|k| k.elements.get(r.element)), Some(Element::Shape(_)))
+    let key = tl
+        .layers
+        .get(r.layer)
+        .and_then(|l| l.frames.get(r.keyframe));
+    matches!(
+        key.and_then(|k| k.elements.get(r.element)),
+        Some(Element::Shape(_))
+    )
 }
 
 /// The style index `sides` should take to show `value`: their own style, changed
 /// in place, if they all have one that nothing else uses; else an equal style,
 /// or a new one. `kinds` are the sides (FILL0, FILL1, STROKE) that use `styles`.
-fn restyle<T: PartialEq>(styles: &mut Vec<T>, value: T, g: &Graph, sides: &HashSet<(usize, usize)>, kinds: &[usize]) -> u32 {
+fn restyle<T: PartialEq>(
+    styles: &mut Vec<T>,
+    value: T,
+    g: &Graph,
+    sides: &HashSet<(usize, usize)>,
+    kinds: &[usize],
+) -> u32 {
     let mut current = sides.iter().map(|&(i, k)| g.pieces[i].styles[k]);
     let own = current.next().unwrap_or(0);
     let alone = current.all(|j| j == own)
-        && g.pieces.iter().enumerate().all(|(i, piece)| kinds.iter().all(|&k| piece.styles[k] != own || sides.contains(&(i, k))));
-    if alone && let Some(slot) = (own as usize).checked_sub(1).and_then(|i| styles.get_mut(i)) {
+        && g.pieces.iter().enumerate().all(|(i, piece)| {
+            kinds
+                .iter()
+                .all(|&k| piece.styles[k] != own || sides.contains(&(i, k)))
+        });
+    if alone
+        && let Some(slot) = (own as usize)
+            .checked_sub(1)
+            .and_then(|i| styles.get_mut(i))
+    {
         *slot = value;
         return own;
     }
@@ -223,7 +321,12 @@ enum Seen {
 impl Graph {
     /// `gap` > 0 joins loose ends that close.
     fn new(s: &Shape, gap: f32) -> Graph {
-        let mut g = Graph { pieces: Vec::new(), vertices: Vec::new(), out: Vec::new(), walks: Vec::new() };
+        let mut g = Graph {
+            pieces: Vec::new(),
+            vertices: Vec::new(),
+            out: Vec::new(),
+            walks: Vec::new(),
+        };
         for (e, edge) in s.edges.iter().enumerate() {
             // Undrawn, with the same fill each side: it bounds nothing.
             if edge.stroke == 0 && edge.fill0 == edge.fill1 {
@@ -232,8 +335,15 @@ impl Graph {
             for (p, path) in edge.paths.iter().enumerate() {
                 let mut from = path.start;
                 for (i, &seg) in path.segs.iter().enumerate() {
-                    let points = hit::polyline(&Path { start: from, segs: vec![seg] });
-                    g.add(Some((e, p, i)), [edge.fill0, edge.fill1, edge.stroke], points);
+                    let points = hit::polyline(&Path {
+                        start: from,
+                        segs: vec![seg],
+                    });
+                    g.add(
+                        Some((e, p, i)),
+                        [edge.fill0, edge.fill1, edge.stroke],
+                        points,
+                    );
                     from = seg.end();
                 }
             }
@@ -246,13 +356,20 @@ impl Graph {
     }
 
     fn add(&mut self, seg: Option<(usize, usize, usize)>, styles: [u32; 3], points: Vec<Point>) {
-        let (Some(&a), Some(&b)) = (points.first(), points.last()) else { return };
+        let (Some(&a), Some(&b)) = (points.first(), points.last()) else {
+            return;
+        };
         // A segment going nowhere has no direction to sort by.
         if points.iter().all(|&q| near(q, a)) {
             return;
         }
         let ends = [self.vertex(a), self.vertex(b)];
-        self.pieces.push(Piece { seg, styles, points, ends });
+        self.pieces.push(Piece {
+            seg,
+            styles,
+            points,
+            ends,
+        });
     }
 
     fn vertex(&mut self, p: Point) -> usize {
@@ -277,18 +394,29 @@ impl Graph {
         for piece in &self.pieces {
             piece.ends.iter().for_each(|&v| degree[v] += 1);
         }
-        let loose: Vec<usize> = (0..self.vertices.len()).filter(|&v| degree[v] == 1).collect();
+        let loose: Vec<usize> = (0..self.vertices.len())
+            .filter(|&v| degree[v] == 1)
+            .collect();
         let mut pairs = BTreeSet::new();
         for &a in &loose {
             let d = |b: usize| dist(self.vertices[a], self.vertices[b]);
-            let nearest = loose.iter().copied().filter(|&b| b != a && d(b) <= gap).min_by(|&x, &y| d(x).total_cmp(&d(y)));
+            let nearest = loose
+                .iter()
+                .copied()
+                .filter(|&b| b != a && d(b) <= gap)
+                .min_by(|&x, &y| d(x).total_cmp(&d(y)));
             if let Some(b) = nearest {
                 pairs.insert((a.min(b), a.max(b)));
             }
         }
         for (a, b) in pairs {
             let points = vec![self.vertices[a], self.vertices[b]];
-            self.pieces.push(Piece { seg: None, styles: [0; 3], points, ends: [a, b] });
+            self.pieces.push(Piece {
+                seg: None,
+                styles: [0; 3],
+                points,
+                ends: [a, b],
+            });
         }
     }
 
@@ -311,7 +439,10 @@ impl Graph {
         }
         let mut root: Vec<usize> = (0..self.vertices.len()).collect();
         for piece in &self.pieces {
-            let (a, b) = (find(&mut root, piece.ends[0]), find(&mut root, piece.ends[1]));
+            let (a, b) = (
+                find(&mut root, piece.ends[0]),
+                find(&mut root, piece.ends[1]),
+            );
             root[a] = b;
         }
         let mut seen = vec![false; halves];
@@ -329,9 +460,22 @@ impl Graph {
             if walk.is_empty() {
                 continue;
             }
-            let polygon: Vec<Point> = walk.iter().flat_map(|&h| self.points(h).split_last().map(|(_, rest)| rest.to_vec()).unwrap_or_default()).collect();
+            let polygon: Vec<Point> = walk
+                .iter()
+                .flat_map(|&h| {
+                    self.points(h)
+                        .split_last()
+                        .map(|(_, rest)| rest.to_vec())
+                        .unwrap_or_default()
+                })
+                .collect();
             let component = find(&mut root, self.origin(start));
-            walks.push(Walk { halves: walk, area: area(&polygon), polygon, component });
+            walks.push(Walk {
+                halves: walk,
+                area: area(&polygon),
+                polygon,
+                component,
+            });
         }
         (self.out, self.walks) = (out, walks);
     }
@@ -365,7 +509,10 @@ impl Graph {
         let mut halves = self.walks[outer].halves.clone();
         for w in &self.walks {
             let q = w.polygon[0];
-            if w.area <= EPS && surrounds(&self.walks[outer].polygon, q) && self.around(q, Some(w.component)) == Some(outer) {
+            if w.area <= EPS
+                && surrounds(&self.walks[outer].polygon, q)
+                && self.around(q, Some(w.component)) == Some(outer)
+            {
                 halves.extend(&w.halves);
             }
         }
@@ -377,8 +524,11 @@ impl Graph {
     // drawn shapes; bound the walks by box first if dense imported art gets slow.
     fn around(&self, p: Point, skip: Option<usize>) -> Option<usize> {
         let walks = self.walks.iter().enumerate();
-        let surrounding = walks.filter(|(_, w)| w.area > EPS && Some(w.component) != skip && surrounds(&w.polygon, p));
-        surrounding.min_by(|a, b| a.1.area.total_cmp(&b.1.area)).map(|(i, _)| i)
+        let surrounding = walks
+            .filter(|(_, w)| w.area > EPS && Some(w.component) != skip && surrounds(&w.polygon, p));
+        surrounding
+            .min_by(|a, b| a.1.area.total_cmp(&b.1.area))
+            .map(|(i, _)| i)
     }
 
     /// The fill a face shows: what its first segment of the shape names on its side.
@@ -391,7 +541,11 @@ impl Graph {
     fn stroke_at(&self, s: &Shape, p: Point, tolerance: f32) -> Option<usize> {
         let reaching = self.pieces.iter().enumerate().filter_map(|(i, piece)| {
             let width = style(&s.strokes, piece.styles[STROKE])?.width;
-            let d = piece.points.windows(2).map(|w| hit::distance(p, w[0], w[1])).fold(f32::INFINITY, f32::min);
+            let d = piece
+                .points
+                .windows(2)
+                .map(|w| hit::distance(p, w[0], w[1]))
+                .fold(f32::INFINITY, f32::min);
             (d <= width / 2.0 + tolerance).then_some((d, i))
         });
         reaching.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, i)| i)
@@ -433,7 +587,10 @@ impl Graph {
         for &(i, side) in sides {
             styles.entry(i).or_insert(self.pieces[i].styles)[side] = index;
         }
-        let by_seg: HashMap<_, _> = styles.iter().filter_map(|(&i, &st)| Some((self.pieces[i].seg?, st))).collect();
+        let by_seg: HashMap<_, _> = styles
+            .iter()
+            .filter_map(|(&i, &st)| Some((self.pieces[i].seg?, st)))
+            .collect();
         let mut edges = Vec::new();
         for (e, edge) in s.edges.iter().enumerate() {
             let own = [edge.fill0, edge.fill1, edge.stroke];
@@ -446,19 +603,33 @@ impl Graph {
                     match target.paths.last_mut() {
                         // Styled as the segment before: its run goes on.
                         Some(run) if prev == Some(st) => run.segs.push(seg),
-                        _ => target.paths.push(Path { start: from, segs: vec![seg] }),
+                        _ => target.paths.push(Path {
+                            start: from,
+                            segs: vec![seg],
+                        }),
                     }
                     (from, prev) = (seg.end(), Some(st));
                 }
             }
             edges.extend(split);
         }
-        let mut closers: Vec<_> = styles.into_iter().filter(|&(i, _)| self.pieces[i].seg.is_none()).collect();
+        let mut closers: Vec<_> = styles
+            .into_iter()
+            .filter(|&(i, _)| self.pieces[i].seg.is_none())
+            .collect();
         closers.sort_by_key(|&(i, _)| i);
         for (i, [fill0, fill1, stroke]) in closers {
             let points = &self.pieces[i].points;
-            let path = Path { start: points[0], segs: vec![Seg::Line(points[points.len() - 1])] };
-            edges.push(Edge { fill0, fill1, stroke, paths: vec![path] });
+            let path = Path {
+                start: points[0],
+                segs: vec![Seg::Line(points[points.len() - 1])],
+            };
+            edges.push(Edge {
+                fill0,
+                fill1,
+                stroke,
+                paths: vec![path],
+            });
         }
         s.edges = edges;
     }
@@ -466,10 +637,18 @@ impl Graph {
 
 /// The edge of `edges` with these styles, added if missing.
 fn edge_with(edges: &mut Vec<Edge>, [fill0, fill1, stroke]: [u32; 3]) -> &mut Edge {
-    let i = match edges.iter().position(|e| [e.fill0, e.fill1, e.stroke] == [fill0, fill1, stroke]) {
+    let i = match edges
+        .iter()
+        .position(|e| [e.fill0, e.fill1, e.stroke] == [fill0, fill1, stroke])
+    {
         Some(i) => i,
         None => {
-            edges.push(Edge { fill0, fill1, stroke, paths: Vec::new() });
+            edges.push(Edge {
+                fill0,
+                fill1,
+                stroke,
+                paths: Vec::new(),
+            });
             edges.len() - 1
         }
     };
@@ -478,7 +657,7 @@ fn edge_with(edges: &mut Vec<Edge>, [fill0, fill1, stroke]: [u32; 3]) -> &mut Ed
 
 /// Which of its piece's fills half-edge `h` has on its right.
 fn right(h: usize) -> usize {
-    if h % 2 == 0 { FILL1 } else { FILL0 }
+    if h.is_multiple_of(2) { FILL1 } else { FILL0 }
 }
 
 /// Style `index` of `styles`, counting from 1 as edges do; 0 is none.
@@ -544,7 +723,12 @@ mod tests {
     }
 
     fn line(width: f32, color: [u8; 3]) -> Stroke {
-        Stroke { width, paint: solid(color), cap: Cap::Round, join: Join::Round }
+        Stroke {
+            width,
+            paint: solid(color),
+            cap: Cap::Round,
+            join: Join::Round,
+        }
     }
 
     /// A 100×100 document showing `elements` on its one frame.
@@ -559,7 +743,9 @@ mod tests {
     }
 
     fn shape(d: &Document, i: usize) -> &Shape {
-        let Element::Shape(s) = &d.scenes[0].layers[0].frames[0].elements[i] else { panic!("not a shape") };
+        let Element::Shape(s) = &d.scenes[0].layers[0].frames[0].elements[i] else {
+            panic!("not a shape")
+        };
         s
     }
 
@@ -574,16 +760,31 @@ mod tests {
     }
 
     fn lines(points: &[Point]) -> Path {
-        Path { start: points[0], segs: points[1..].iter().map(|&p| Seg::Line(p)).collect() }
+        Path {
+            start: points[0],
+            segs: points[1..].iter().map(|&p| Seg::Line(p)).collect(),
+        }
     }
 
     /// Clockwise on screen, so the inside is on the right: fill1.
     fn square(x: f32, y: f32, side: f32) -> Vec<Point> {
-        vec![(x, y), (x + side, y), (x + side, y + side), (x, y + side), (x, y)]
+        vec![
+            (x, y),
+            (x + side, y),
+            (x + side, y + side),
+            (x, y + side),
+            (x, y),
+        ]
     }
 
     fn raw(fills: Vec<Paint>, strokes: Vec<Stroke>, edges: Vec<Edge>) -> Shape {
-        Shape { matrix: Matrix::IDENTITY, fills, strokes, edges, extra: Extra::default() }
+        Shape {
+            matrix: Matrix::IDENTITY,
+            fills,
+            strokes,
+            edges,
+            extra: Extra::default(),
+        }
     }
 
     /// Paint Bucket on the scene's first frame, kept: whether it changed anything.
@@ -606,10 +807,30 @@ mod tests {
 
     #[test]
     fn bucket_recolors_a_region_or_fills_an_outline() {
-        let filled = draw::rectangle([(10.0, 10.0), (40.0, 40.0)], 0.0, Some(line(2.0, BLACK)), Some(solid(RED)));
-        let outline = draw::rectangle([(60.0, 10.0), (90.0, 40.0)], 0.0, Some(line(2.0, BLACK)), None);
+        let filled = draw::rectangle(
+            [(10.0, 10.0), (40.0, 40.0)],
+            0.0,
+            Some(line(2.0, BLACK)),
+            Some(solid(RED)),
+        );
+        let outline = draw::rectangle(
+            [(60.0, 10.0), (90.0, 40.0)],
+            0.0,
+            Some(line(2.0, BLACK)),
+            None,
+        );
         // A pencil loop that ends where it starts.
-        let lap = draw::pencil(&[(10.0, 60.0), (40.0, 60.0), (40.0, 90.0), (10.0, 90.0), (10.0, 60.0)], line(2.0, BLACK), 0.5);
+        let lap = draw::pencil(
+            &[
+                (10.0, 60.0),
+                (40.0, 60.0),
+                (40.0, 90.0),
+                (10.0, 90.0),
+                (10.0, 60.0),
+            ],
+            line(2.0, BLACK),
+            0.5,
+        );
         let mut d = shapes(vec![filled, outline, lap]);
         let blue = |d: &mut Document, x, y| fill(d, (x, y), 0.0, solid(BLUE));
         assert!(blue(&mut d, 25.0, 25.0));
@@ -617,14 +838,39 @@ mod tests {
         assert!(blue(&mut d, 25.0, 75.0));
         assert!(!blue(&mut d, 50.0, 50.0), "nothing there");
         assert!(!blue(&mut d, 25.0, 25.0), "already blue");
-        check(&d, &[(25, 25, BLUE), (10, 25, BLACK), (75, 25, BLUE), (60, 25, BLACK), (95, 25, WHITE), (25, 75, BLUE), (50, 50, WHITE)]);
-        assert_eq!(shape(&d, 0).fills, [solid(BLUE)], "a style no other region uses changes in place");
+        check(
+            &d,
+            &[
+                (25, 25, BLUE),
+                (10, 25, BLACK),
+                (75, 25, BLUE),
+                (60, 25, BLACK),
+                (95, 25, WHITE),
+                (25, 75, BLUE),
+                (50, 50, WHITE),
+            ],
+        );
+        assert_eq!(
+            shape(&d, 0).fills,
+            [solid(BLUE)],
+            "a style no other region uses changes in place"
+        );
     }
 
     #[test]
     fn area_fill_is_what_the_bucket_would_replace() {
-        let filled = draw::rectangle([(10.0, 10.0), (40.0, 40.0)], 0.0, Some(line(2.0, BLACK)), Some(solid(RED)));
-        let outline = draw::rectangle([(60.0, 10.0), (90.0, 40.0)], 0.0, Some(line(2.0, BLACK)), None);
+        let filled = draw::rectangle(
+            [(10.0, 10.0), (40.0, 40.0)],
+            0.0,
+            Some(line(2.0, BLACK)),
+            Some(solid(RED)),
+        );
+        let outline = draw::rectangle(
+            [(60.0, 10.0), (90.0, 40.0)],
+            0.0,
+            Some(line(2.0, BLACK)),
+            None,
+        );
         let d = shapes(vec![filled, outline]);
         let at = |x, y| area_fill(&d, &d.scenes[0], 0, (x, y), 0.0);
         assert_eq!(at(25.0, 25.0), Some(Some(solid(RED))));
@@ -638,12 +884,33 @@ mod tests {
         // outside the hole) and a square apart from it.
         let mut hole = square(30.0, 30.0, 20.0);
         hole.reverse();
-        let paths = vec![lines(&square(10.0, 10.0, 60.0)), lines(&hole), lines(&square(80.0, 80.0, 15.0))];
-        let mut d = shapes(vec![raw(vec![solid(RED)], vec![], vec![Edge { fill0: 0, fill1: 1, stroke: 0, paths }])]);
+        let paths = vec![
+            lines(&square(10.0, 10.0, 60.0)),
+            lines(&hole),
+            lines(&square(80.0, 80.0, 15.0)),
+        ];
+        let mut d = shapes(vec![raw(
+            vec![solid(RED)],
+            vec![],
+            vec![Edge {
+                fill0: 0,
+                fill1: 1,
+                stroke: 0,
+                paths,
+            }],
+        )]);
         check(&d, &[(20, 20, RED), (40, 40, WHITE), (85, 85, RED)]);
 
         assert!(fill(&mut d, (20.0, 20.0), 0.0, solid(BLUE)));
-        check(&d, &[(20, 20, BLUE), (60, 60, BLUE), (40, 40, WHITE), (85, 85, RED)]);
+        check(
+            &d,
+            &[
+                (20, 20, BLUE),
+                (60, 60, BLUE),
+                (40, 40, WHITE),
+                (85, 85, RED),
+            ],
+        );
         // The hole is a face of its own.
         assert!(fill(&mut d, (40.0, 40.0), 0.0, solid(GREEN)));
         check(&d, &[(40, 40, GREEN), (20, 20, BLUE), (85, 85, RED)]);
@@ -653,11 +920,29 @@ mod tests {
     #[test]
     fn a_stroke_across_a_fill_divides_it() {
         // A red square, with vertices where a black line crosses it, red on both sides.
-        let outline = lines(&[(10.0, 10.0), (50.0, 10.0), (90.0, 10.0), (90.0, 90.0), (50.0, 90.0), (10.0, 90.0), (10.0, 10.0)]);
+        let outline = lines(&[
+            (10.0, 10.0),
+            (50.0, 10.0),
+            (90.0, 10.0),
+            (90.0, 90.0),
+            (50.0, 90.0),
+            (10.0, 90.0),
+            (10.0, 10.0),
+        ]);
         let divider = lines(&[(50.0, 10.0), (50.0, 90.0)]);
         let edges = vec![
-            Edge { fill0: 0, fill1: 1, stroke: 0, paths: vec![outline] },
-            Edge { fill0: 1, fill1: 1, stroke: 1, paths: vec![divider] },
+            Edge {
+                fill0: 0,
+                fill1: 1,
+                stroke: 0,
+                paths: vec![outline],
+            },
+            Edge {
+                fill0: 1,
+                fill1: 1,
+                stroke: 1,
+                paths: vec![divider],
+            },
         ];
         let mut d = shapes(vec![raw(vec![solid(RED)], vec![line(2.0, BLACK)], edges)]);
         assert!(fill(&mut d, (30.0, 50.0), 0.0, solid(BLUE)));
@@ -667,19 +952,57 @@ mod tests {
     #[test]
     fn close_gaps_joins_loose_ends() {
         // A pencil square whose end stops 3 px short of its start.
-        let open = draw::pencil(&[(10.0, 10.0), (90.0, 10.0), (90.0, 90.0), (10.0, 90.0), (10.0, 13.0)], line(1.0, BLACK), 0.5);
+        let open = draw::pencil(
+            &[
+                (10.0, 10.0),
+                (90.0, 10.0),
+                (90.0, 90.0),
+                (10.0, 90.0),
+                (10.0, 13.0),
+            ],
+            line(1.0, BLACK),
+            0.5,
+        );
         let mut d = shapes(vec![open]);
-        assert!(!fill(&mut d, (50.0, 50.0), 2.0, solid(BLUE)), "the gap is wider");
+        assert!(
+            !fill(&mut d, (50.0, 50.0), 2.0, solid(BLUE)),
+            "the gap is wider"
+        );
         assert!(fill(&mut d, (50.0, 50.0), 4.0, solid(BLUE)));
-        check(&d, &[(50, 50, BLUE), (11, 11, BLUE), (95, 50, WHITE), (5, 50, WHITE)]);
+        check(
+            &d,
+            &[
+                (50, 50, BLUE),
+                (11, 11, BLUE),
+                (95, 50, WHITE),
+                (5, 50, WHITE),
+            ],
+        );
     }
 
     #[test]
     fn ink_restyles_a_stroke_or_outlines_a_fill() {
-        let stroked = draw::rectangle([(10.0, 10.0), (40.0, 40.0)], 0.0, Some(line(2.0, BLACK)), Some(solid(RED)));
+        let stroked = draw::rectangle(
+            [(10.0, 10.0), (40.0, 40.0)],
+            0.0,
+            Some(line(2.0, BLACK)),
+            Some(solid(RED)),
+        );
         let bare = draw::rectangle([(60.0, 10.0), (90.0, 40.0)], 0.0, None, Some(solid(RED)));
         // Two outlines in one style.
-        let pair = raw(vec![], vec![line(2.0, BLACK)], vec![Edge { fill0: 0, fill1: 0, stroke: 1, paths: vec![lines(&square(10.0, 60.0, 30.0)), lines(&square(60.0, 60.0, 30.0))] }]);
+        let pair = raw(
+            vec![],
+            vec![line(2.0, BLACK)],
+            vec![Edge {
+                fill0: 0,
+                fill1: 0,
+                stroke: 1,
+                paths: vec![
+                    lines(&square(10.0, 60.0, 30.0)),
+                    lines(&square(60.0, 60.0, 30.0)),
+                ],
+            }],
+        );
         let mut d = shapes(vec![stroked, bare, pair]);
         check(&d, &[(8, 25, WHITE), (59, 25, WHITE), (8, 75, WHITE)]);
 
@@ -690,38 +1013,102 @@ mod tests {
         assert!(apply(10.0, 75.0), "one of the two outlines");
         assert!(!apply(50.0, 50.0), "nothing there");
         assert!(!apply(10.0, 25.0), "already like that");
-        check(&d, &[(8, 25, GREEN), (40, 40, GREEN), (25, 25, RED), (58, 25, GREEN), (62, 25, GREEN), (75, 25, RED)]);
+        check(
+            &d,
+            &[
+                (8, 25, GREEN),
+                (40, 40, GREEN),
+                (25, 25, RED),
+                (58, 25, GREEN),
+                (62, 25, GREEN),
+                (75, 25, RED),
+            ],
+        );
         check(&d, &[(8, 75, GREEN), (60, 75, BLACK), (58, 75, WHITE)]);
-        assert_eq!(shape(&d, 0).strokes, [wide.clone()], "a style no other stroke uses changes in place");
+        assert_eq!(
+            shape(&d, 0).strokes.as_slice(),
+            std::slice::from_ref(&wide),
+            "a style no other stroke uses changes in place"
+        );
         assert_eq!(shape(&d, 2).strokes, [line(2.0, BLACK), wide]);
     }
 
     #[test]
     fn eyedropper_picks_fills_and_strokes_inside_symbols_too() {
-        let filled = draw::rectangle([(10.0, 10.0), (40.0, 40.0)], 0.0, Some(line(2.0, BLACK)), Some(solid(RED)));
-        let outline = draw::rectangle([(60.0, 10.0), (90.0, 40.0)], 0.0, Some(line(2.0, BLACK)), None);
-        let mut box_doc = shapes(vec![draw::rectangle([(0.0, 0.0), (10.0, 10.0)], 0.0, None, Some(solid(BLUE)))]);
+        let filled = draw::rectangle(
+            [(10.0, 10.0), (40.0, 40.0)],
+            0.0,
+            Some(line(2.0, BLACK)),
+            Some(solid(RED)),
+        );
+        let outline = draw::rectangle(
+            [(60.0, 10.0), (90.0, 40.0)],
+            0.0,
+            Some(line(2.0, BLACK)),
+            None,
+        );
+        let mut box_doc = shapes(vec![draw::rectangle(
+            [(0.0, 0.0), (10.0, 10.0)],
+            0.0,
+            None,
+            Some(solid(BLUE)),
+        )]);
         // A movie clip of a blue 10 px square at double size, and the same in a group.
         let instance = Instance {
             symbol: "Box".into(),
             kind: SymbolKind::MovieClip,
-            matrix: Matrix { a: 2.0, d: 2.0, tx: 10.0, ty: 60.0, ..Matrix::IDENTITY },
+            matrix: Matrix {
+                a: 2.0,
+                d: 2.0,
+                tx: 10.0,
+                ty: 60.0,
+                ..Matrix::IDENTITY
+            },
             pivot: (0.0, 0.0),
             color: ColorTransform::IDENTITY,
             looping: Loop::Loop,
             first_frame: 0,
             extra: Extra::default(),
         };
-        let group = Element::Group(vec![Element::Shape(draw::rectangle([(60.0, 60.0), (90.0, 90.0)], 0.0, None, Some(solid(GREEN))))]);
-        let mut d = doc(vec![Element::Shape(filled), Element::Shape(outline), Element::Instance(instance), group]);
-        d.library.insert("Box".into(), Symbol { kind: SymbolKind::MovieClip, timeline: box_doc.scenes.remove(0), extra: Extra::default() });
+        let group = Element::Group(vec![Element::Shape(draw::rectangle(
+            [(60.0, 60.0), (90.0, 90.0)],
+            0.0,
+            None,
+            Some(solid(GREEN)),
+        ))]);
+        let mut d = doc(vec![
+            Element::Shape(filled),
+            Element::Shape(outline),
+            Element::Instance(instance),
+            group,
+        ]);
+        d.library.insert(
+            "Box".into(),
+            Symbol {
+                kind: SymbolKind::MovieClip,
+                timeline: box_doc.scenes.remove(0),
+                extra: Extra::default(),
+            },
+        );
 
         let at = |x, y| pick(&d, &d.scenes[0], 0, (x, y), 1.0);
         assert_eq!(at(25.0, 25.0), Some(Picked::Fill(solid(RED))));
-        assert_eq!(at(11.5, 25.0), Some(Picked::Stroke(line(2.0, BLACK))), "within tolerance");
+        assert_eq!(
+            at(11.5, 25.0),
+            Some(Picked::Stroke(line(2.0, BLACK))),
+            "within tolerance"
+        );
         assert_eq!(at(75.0, 25.0), None, "inside an unfilled outline");
-        assert_eq!(at(20.0, 70.0), Some(Picked::Fill(solid(BLUE))), "inside the clip");
-        assert_eq!(at(75.0, 75.0), Some(Picked::Fill(solid(GREEN))), "inside the group");
+        assert_eq!(
+            at(20.0, 70.0),
+            Some(Picked::Fill(solid(BLUE))),
+            "inside the clip"
+        );
+        assert_eq!(
+            at(75.0, 75.0),
+            Some(Picked::Fill(solid(GREEN))),
+            "inside the group"
+        );
         assert_eq!(at(50.0, 50.0), None);
 
         // The bucket and ink bottle leave symbols and groups alone.
@@ -731,57 +1118,155 @@ mod tests {
         assert!(!restroke(&mut d, (20.0, 70.0), 1.0, line(4.0, RED)));
         assert_eq!(d, before);
         // Editing the symbol, its timeline's own shape takes paint, in its own coordinates.
-        let (r, s) = bucket(&d, &d.library["Box"].timeline, 0, (5.0, 5.0), 0.0, solid(RED)).expect("the symbol's shape");
-        assert_eq!((r, s.fills), (ElementRef { layer: 0, keyframe: 0, element: 0 }, vec![solid(RED)]));
+        let (r, s) = bucket(
+            &d,
+            &d.library["Box"].timeline,
+            0,
+            (5.0, 5.0),
+            0.0,
+            solid(RED),
+        )
+        .expect("the symbol's shape");
+        assert_eq!(
+            (r, s.fills),
+            (
+                ElementRef {
+                    layer: 0,
+                    keyframe: 0,
+                    element: 0
+                },
+                vec![solid(RED)]
+            )
+        );
     }
 
     #[test]
     fn gradients_span_the_shape_or_area_they_go_to() {
         let linear = Paint::Gradient(Gradient::new(GradientKind::Linear));
-        let mut square = draw::rectangle([(10.0, 10.0), (50.0, 30.0)], 0.0, None, Some(linear.clone()));
-        let Paint::Gradient(fitted) = &square.fills[0] else { panic!("not a gradient") };
-        assert_eq!(fitted.matrix, Matrix { a: 40.0 / 1638.4, d: 20.0 / 1638.4, tx: 30.0, ty: 20.0, ..Matrix::IDENTITY }, "drawn: across its box");
+        let mut square = draw::rectangle(
+            [(10.0, 10.0), (50.0, 30.0)],
+            0.0,
+            None,
+            Some(linear.clone()),
+        );
+        let Paint::Gradient(fitted) = &square.fills[0] else {
+            panic!("not a gradient")
+        };
+        assert_eq!(
+            fitted.matrix,
+            Matrix {
+                a: 40.0 / 1638.4,
+                d: 20.0 / 1638.4,
+                tx: 30.0,
+                ty: 20.0,
+                ..Matrix::IDENTITY
+            },
+            "drawn: across its box"
+        );
         square.matrix = Matrix::translate(5.0, 0.0);
         let mut d = shapes(vec![square.clone()]);
-        let r = ElementRef { layer: 0, keyframe: 0, element: 0 };
+        let r = ElementRef {
+            layer: 0,
+            keyframe: 0,
+            element: 0,
+        };
         assert_eq!(fill_at(&d, &d.scenes[0], 0, (40.0, 20.0)), Some((r, 1)));
-        assert_eq!(fill_at(&d, &d.scenes[0], 0, (12.0, 20.0)), None, "outside, the shape having moved");
+        assert_eq!(
+            fill_at(&d, &d.scenes[0], 0, (12.0, 20.0)),
+            None,
+            "outside, the shape having moved"
+        );
         // The Eyedropper hands the gradient over where it lies on stage.
-        let Some(Picked::Fill(Paint::Gradient(picked))) = pick(&d, &d.scenes[0], 0, (40.0, 20.0), 0.0) else { panic!("no gradient") };
+        let Some(Picked::Fill(Paint::Gradient(picked))) =
+            pick(&d, &d.scenes[0], 0, (40.0, 20.0), 0.0)
+        else {
+            panic!("no gradient")
+        };
         assert_eq!(picked.matrix, Matrix::translate(5.0, 0.0) * fitted.matrix);
         // The bucket's area, in the shape's own coordinates.
         let (b, m) = area_box(&d, &d.scenes[0], 0, (40.0, 20.0), 0.0).unwrap();
-        assert_eq!((b, m), (hit::Rect { min: (10.0, 10.0), max: (50.0, 30.0) }, square.matrix));
+        assert_eq!(
+            (b, m),
+            (
+                hit::Rect {
+                    min: (10.0, 10.0),
+                    max: (50.0, 30.0)
+                },
+                square.matrix
+            )
+        );
         // The Ink Bottle's gradient spans the shape it outlines.
-        let stroke = Stroke { paint: linear, ..line(2.0, BLACK) };
+        let stroke = Stroke {
+            paint: linear,
+            ..line(2.0, BLACK)
+        };
         assert!(restroke(&mut d, (40.0, 20.0), 0.0, stroke));
-        assert_eq!(gradient_of(&shape(&d, 0).strokes[0].paint).matrix, fitted.matrix);
+        assert_eq!(
+            gradient_of(&shape(&d, 0).strokes[0].paint).matrix,
+            fitted.matrix
+        );
         // An outline drawn over it, unfilled, leaves its fill to take.
-        let outline = draw::rectangle([(20.0, 12.0), (48.0, 28.0)], 0.0, Some(line(1.0, BLACK)), None);
-        d.scenes[0].layers[0].frames[0].elements.push(Element::Shape(outline));
+        let outline = draw::rectangle(
+            [(20.0, 12.0), (48.0, 28.0)],
+            0.0,
+            Some(line(1.0, BLACK)),
+            None,
+        );
+        d.scenes[0].layers[0].frames[0]
+            .elements
+            .push(Element::Shape(outline));
         assert_eq!(fill_at(&d, &d.scenes[0], 0, (40.0, 20.0)), Some((r, 1)));
     }
 
     fn gradient_of(p: &Paint) -> &Gradient {
-        let Paint::Gradient(g) = p else { panic!("{p:?}") };
+        let Paint::Gradient(g) = p else {
+            panic!("{p:?}")
+        };
         g
     }
 
     #[test]
     fn shapes_read_from_xfl() {
         // A hand-written fixture: the ball's region is four edges, two with the fill on their left.
-        let mut d = crate::xfl::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tween")).unwrap();
+        let mut d = crate::xfl::load(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tween"),
+        )
+        .unwrap();
         let light_blue = Paint::Solid([0xCC as f32 / 255.0, 0xE5 as f32 / 255.0, 1.0, 1.0]);
         let at = |d: &Document, x, y| pick(d, &d.scenes[0], 0, (x, y), 0.0);
-        assert_eq!(at(&d, 100.0, 200.0), Some(Picked::Fill(solid(RED))), "the ball");
-        assert_eq!(at(&d, 77.0, 200.0), Some(Picked::Fill(solid(RED))), "inside its curved side");
-        assert_eq!(at(&d, 72.0, 200.0), Some(Picked::Fill(light_blue)), "the background, outside it");
+        assert_eq!(
+            at(&d, 100.0, 200.0),
+            Some(Picked::Fill(solid(RED))),
+            "the ball"
+        );
+        assert_eq!(
+            at(&d, 77.0, 200.0),
+            Some(Picked::Fill(solid(RED))),
+            "inside its curved side"
+        );
+        assert_eq!(
+            at(&d, 72.0, 200.0),
+            Some(Picked::Fill(light_blue)),
+            "the background, outside it"
+        );
         assert_eq!(at(&d, 49.0, 200.0), Some(Picked::Stroke(line(4.0, BLACK))));
-        assert_eq!(at(&d, 520.0, 30.0), Some(Picked::Fill(solid(GREEN))), "a movie clip");
+        assert_eq!(
+            at(&d, 520.0, 30.0),
+            Some(Picked::Fill(solid(GREEN))),
+            "a movie clip"
+        );
 
         check(&d, &[(300, 300, [0xCC, 0xE5, 0xFF]), (48, 300, BLACK)]);
         assert!(fill(&mut d, (300.0, 300.0), 0.0, solid(BLUE)));
         assert!(restroke(&mut d, (50.0, 100.0), 0.0, line(2.0, RED)));
-        check(&d, &[(300, 300, BLUE), (100, 200, RED), (50, 300, RED), (48, 300, WHITE)]);
+        check(
+            &d,
+            &[
+                (300, 300, BLUE),
+                (100, 200, RED),
+                (50, 300, RED),
+                (48, 300, WHITE),
+            ],
+        );
     }
 }

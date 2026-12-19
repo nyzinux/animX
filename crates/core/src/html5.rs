@@ -13,7 +13,9 @@ use tiny_skia::PathSegment;
 use crate::Result;
 use crate::bitmap::{BitmapItem, Format};
 use crate::display::{Item, Placed, display_list};
-use crate::doc::{Cap, ColorTransform, Document, Join, Matrix, Paint, Rgba, Seg, Shape, Spread, Text, Timeline};
+use crate::doc::{
+    Cap, ColorTransform, Document, Join, Matrix, Paint, Rgba, Seg, Shape, Spread, Text, Timeline,
+};
 use crate::gradient::GradientKind;
 use crate::player::{self, Keys};
 use crate::script::{self, Dialect, Stmt, Track, js_str};
@@ -61,7 +63,12 @@ fn image_file(i: usize, b: &BitmapItem) -> Option<(String, Vec<u8>)> {
         Format::Png => "png",
         Format::Jpeg => "jpg",
         Format::Gif => "gif",
-        Format::Lossless => return Some((format!("images/{i}.png"), b.data.pixels()?.encode_png().ok()?)),
+        Format::Lossless => {
+            return Some((
+                format!("images/{i}.png"),
+                b.data.pixels()?.encode_png().ok()?,
+            ));
+        }
     };
     Some((format!("images/{i}.{ext}"), b.data.bytes().to_vec()))
 }
@@ -81,8 +88,18 @@ fn page(doc: &Document, name: &str) -> String {
 }
 
 /// The movie's script: `var movie = {...}`, what it leaves out, and the image files it loads.
-fn movie_js(doc: &Document) -> (String, BTreeSet<String>, Vec<(String, Vec<u8>)>) {
-    let mut p = Publisher { doc, shapes: Vec::new(), ids: HashMap::new(), images: Vec::new(), symbols: Vec::new(), seen: HashSet::new(), skipped: BTreeSet::new() };
+type MovieScript = (String, BTreeSet<String>, Vec<(String, Vec<u8>)>);
+
+fn movie_js(doc: &Document) -> MovieScript {
+    let mut p = Publisher {
+        doc,
+        shapes: Vec::new(),
+        ids: HashMap::new(),
+        images: Vec::new(),
+        symbols: Vec::new(),
+        seen: HashSet::new(),
+        skipped: BTreeSet::new(),
+    };
     let mut timelines = vec![(String::new(), p.timeline(&Track::movie(doc), true))];
     // Each movie clip's (and button's) timeline, as the ones exported so far show them.
     while let Some(name) = p.symbols.pop() {
@@ -91,8 +108,17 @@ fn movie_js(doc: &Document) -> (String, BTreeSet<String>, Vec<(String, Vec<u8>)>
             timelines.push((name, js));
         }
     }
-    let mut out = String::from("// Published by animx: the movie runtime.js plays on index.html's canvas.\nvar movie = {\n");
-    let _ = writeln!(out, "  width: {},\n  height: {},\n  fps: {},\n  background: \"{}\",", doc.width, doc.height, doc.frame_rate, hex(doc.background));
+    let mut out = String::from(
+        "// Published by animx: the movie runtime.js plays on index.html's canvas.\nvar movie = {\n",
+    );
+    let _ = writeln!(
+        out,
+        "  width: {},\n  height: {},\n  fps: {},\n  background: \"{}\",",
+        doc.width,
+        doc.height,
+        doc.frame_rate,
+        hex(doc.background)
+    );
     let mut files = Vec::new();
     out.push_str("  images: [\n");
     for (i, b) in p.images.iter().enumerate() {
@@ -148,7 +174,11 @@ impl<'a> Publisher<'a> {
         }
         let _ = writeln!(out, "      labels: [{}],", labels.join(","));
         if main {
-            let scenes: Vec<_> = track.scenes.iter().map(|s| format!("[{},{},{}]", js_str(s.name), s.start, s.len)).collect();
+            let scenes: Vec<_> = track
+                .scenes
+                .iter()
+                .map(|s| format!("[{},{},{}]", js_str(s.name), s.start, s.len))
+                .collect();
             let _ = writeln!(out, "      scenes: [{}],", scenes.join(","));
         }
         out.push_str("      frames: [\n");
@@ -166,7 +196,10 @@ impl<'a> Publisher<'a> {
             for (layer, script) in track.scripts(f, dialect) {
                 for stmt in &script.stmts {
                     if let Stmt::Skip { line, source } = stmt {
-                        self.skipped.insert(format!("script `{source}` ({})", track.place(f, layer, *line)));
+                        self.skipped.insert(format!(
+                            "script `{source}` ({})",
+                            track.place(f, layer, *line)
+                        ));
                     }
                 }
                 for line in script::to_js(&script).lines() {
@@ -229,7 +262,9 @@ impl<'a> Publisher<'a> {
             return id;
         }
         let (doc, images) = (self.doc, &mut self.images);
-        let js = shape_js(s, &mut self.skipped, &mut |name| doc.bitmap(name).map(|b| image_index(images, b)));
+        let js = shape_js(s, &mut self.skipped, &mut |name| {
+            doc.bitmap(name).map(|b| image_index(images, b))
+        });
         self.shapes.push(js);
         let id = self.shapes.len() - 1;
         if let Some(k) = key {
@@ -241,26 +276,54 @@ impl<'a> Publisher<'a> {
 
 /// The index of bitmap `b` among the page's images, added if new.
 fn image_index<'a>(images: &mut Vec<&'a BitmapItem>, b: &'a BitmapItem) -> usize {
-    images.iter().position(|i| std::ptr::eq(*i, b)).unwrap_or_else(|| {
-        images.push(b);
-        images.len() - 1
-    })
+    images
+        .iter()
+        .position(|i| std::ptr::eq(*i, b))
+        .unwrap_or_else(|| {
+            images.push(b);
+            images.len() - 1
+        })
 }
 
 /// A shape as the player draws it: each fill as one even-odd path, each stroke style's edges as
 /// one path, in SVG path syntax (the player's Path2D reads it). `image` gives a bitmap's index.
-fn shape_js(s: &Shape, skipped: &mut BTreeSet<String>, image: &mut dyn FnMut(&str) -> Option<usize>) -> String {
+fn shape_js(
+    s: &Shape,
+    skipped: &mut BTreeSet<String>,
+    image: &mut dyn FnMut(&str) -> Option<usize>,
+) -> String {
     let mut fills = Vec::new();
     for (i, paint) in s.fills.iter().enumerate() {
-        let (Some(path), Some(paint)) = (crate::render::fill_path(&s.edges, i as u32 + 1), paint_js(paint, skipped, image)) else { continue };
+        let (Some(path), Some(paint)) = (
+            crate::render::fill_path(&s.edges, i as u32 + 1),
+            paint_js(paint, skipped, image),
+        ) else {
+            continue;
+        };
         let mut d = String::new();
         for seg in path.segments() {
             let _ = match seg {
                 PathSegment::MoveTo(p) => write!(d, "M{} {}", num(p.x, 2), num(p.y, 2)),
                 PathSegment::LineTo(p) => write!(d, "L{} {}", num(p.x, 2), num(p.y, 2)),
-                PathSegment::QuadTo(c, p) => write!(d, "Q{} {} {} {}", num(c.x, 2), num(c.y, 2), num(p.x, 2), num(p.y, 2)),
+                PathSegment::QuadTo(c, p) => write!(
+                    d,
+                    "Q{} {} {} {}",
+                    num(c.x, 2),
+                    num(c.y, 2),
+                    num(p.x, 2),
+                    num(p.y, 2)
+                ),
                 PathSegment::CubicTo(a, b, p) => {
-                    write!(d, "C{} {} {} {} {} {}", num(a.x, 2), num(a.y, 2), num(b.x, 2), num(b.y, 2), num(p.x, 2), num(p.y, 2))
+                    write!(
+                        d,
+                        "C{} {} {} {} {} {}",
+                        num(a.x, 2),
+                        num(a.y, 2),
+                        num(b.x, 2),
+                        num(b.y, 2),
+                        num(p.x, 2),
+                        num(p.y, 2)
+                    )
                 }
                 PathSegment::Close => write!(d, "Z"),
             };
@@ -270,16 +333,30 @@ fn shape_js(s: &Shape, skipped: &mut BTreeSet<String>, image: &mut dyn FnMut(&st
     let mut strokes = Vec::new();
     for (i, stroke) in s.strokes.iter().enumerate() {
         let mut d = String::new();
-        for path in s.edges.iter().filter(|e| e.stroke == i as u32 + 1).flat_map(|e| &e.paths) {
+        for path in s
+            .edges
+            .iter()
+            .filter(|e| e.stroke == i as u32 + 1)
+            .flat_map(|e| &e.paths)
+        {
             let _ = write!(d, "M{} {}", num(path.start.0, 2), num(path.start.1, 2));
             for seg in &path.segs {
                 let _ = match *seg {
                     Seg::Line((x, y)) => write!(d, "L{} {}", num(x, 2), num(y, 2)),
-                    Seg::Quad((cx, cy), (x, y)) => write!(d, "Q{} {} {} {}", num(cx, 2), num(cy, 2), num(x, 2), num(y, 2)),
+                    Seg::Quad((cx, cy), (x, y)) => write!(
+                        d,
+                        "Q{} {} {} {}",
+                        num(cx, 2),
+                        num(cy, 2),
+                        num(x, 2),
+                        num(y, 2)
+                    ),
                 };
             }
         }
-        let Some(paint) = paint_js(&stroke.paint, skipped, image).filter(|_| !d.is_empty()) else { continue };
+        let Some(paint) = paint_js(&stroke.paint, skipped, image).filter(|_| !d.is_empty()) else {
+            continue;
+        };
         let cap = match stroke.cap {
             Cap::None => "butt",
             Cap::Round => "round",
@@ -290,14 +367,21 @@ fn shape_js(s: &Shape, skipped: &mut BTreeSet<String>, image: &mut dyn FnMut(&st
             Join::Round => "round",
             Join::Bevel => "bevel",
         };
-        strokes.push(format!("{{d:\"{d}\",w:{},cap:\"{cap}\",join:\"{join}\",{paint}}}", num(stroke.width, 2)));
+        strokes.push(format!(
+            "{{d:\"{d}\",w:{},cap:\"{cap}\",join:\"{join}\",{paint}}}",
+            num(stroke.width, 2)
+        ));
     }
     format!("{{f:[{}],s:[{}]}}", fills.join(","), strokes.join(","))
 }
 
 /// A fill's or stroke's paint: `c` a colour, `g` a gradient in its ±819.2 px square, or `b` a
 /// bitmap (`i` its image), tiled (`r`) or not.
-fn paint_js(p: &Paint, skipped: &mut BTreeSet<String>, image: &mut dyn FnMut(&str) -> Option<usize>) -> Option<String> {
+fn paint_js(
+    p: &Paint,
+    skipped: &mut BTreeSet<String>,
+    image: &mut dyn FnMut(&str) -> Option<usize>,
+) -> Option<String> {
     match p {
         Paint::Solid(c) => Some(format!("c:{}", rgba(c))),
         Paint::Gradient(g) => {
@@ -309,11 +393,24 @@ fn paint_js(p: &Paint, skipped: &mut BTreeSet<String>, image: &mut dyn FnMut(&st
             if g.spread != Spread::Pad {
                 skipped.insert("gradients' repeat and reflect (they pad)".into());
             }
-            let stops: Vec<_> = g.stops.iter().map(|(t, c)| format!("[{},{}]", num(*t, 4), rgba(c))).collect();
-            Some(format!("g:{{t:\"{kind}\",m:{},f:{},s:[{}]}}", matrix(&g.matrix), num(focal, 4), stops.join(",")))
+            let stops: Vec<_> = g
+                .stops
+                .iter()
+                .map(|(t, c)| format!("[{},{}]", num(*t, 4), rgba(c)))
+                .collect();
+            Some(format!(
+                "g:{{t:\"{kind}\",m:{},f:{},s:[{}]}}",
+                matrix(&g.matrix),
+                num(focal, 4),
+                stops.join(",")
+            ))
         }
         Paint::Bitmap(f) => match image(&f.name) {
-            Some(i) => Some(format!("b:{{i:{i},m:{},r:{}}}", matrix(&f.matrix), u8::from(!f.clipped))),
+            Some(i) => Some(format!(
+                "b:{{i:{i},m:{},r:{}}}",
+                matrix(&f.matrix),
+                u8::from(!f.clipped)
+            )),
             None => {
                 skipped.insert(format!("bitmap fill \"{}\" (not in the library)", f.name));
                 None
@@ -327,7 +424,15 @@ fn paint_js(p: &Paint, skipped: &mut BTreeSet<String>, image: &mut dyn FnMut(&st
 }
 
 fn matrix(m: &Matrix) -> String {
-    format!("[{},{},{},{},{},{}]", num(m.a, 5), num(m.b, 5), num(m.c, 5), num(m.d, 5), num(m.tx, 2), num(m.ty, 2))
+    format!(
+        "[{},{},{},{},{},{}]",
+        num(m.a, 5),
+        num(m.b, 5),
+        num(m.c, 5),
+        num(m.d, 5),
+        num(m.tx, 2),
+        num(m.ty, 2)
+    )
 }
 
 /// `,c:[...]`, the multipliers then the offsets, unless it changes nothing.
@@ -354,7 +459,11 @@ fn num(v: f32, decimals: usize) -> String {
         return "0".into();
     }
     let s = format!("{v:.decimals$}");
-    let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.') } else { &s };
+    let s = if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        &s
+    };
     if s == "-0" { "0".into() } else { s.into() }
 }
 
@@ -364,7 +473,17 @@ mod tests {
 
     #[test]
     fn numbers_stay_short() {
-        assert_eq!([num(1.0, 2), num(-0.001, 2), num(12.345, 2), num(0.5, 5), num(f32::NAN, 2), num(100.0, 0)], ["1", "0", "12.35", "0.5", "0", "100"]);
+        assert_eq!(
+            [
+                num(1.0, 2),
+                num(-0.001, 2),
+                num(12.345, 2),
+                num(0.5, 5),
+                num(f32::NAN, 2),
+                num(100.0, 0)
+            ],
+            ["1", "0", "12.35", "0.5", "0", "100"]
+        );
     }
 
     #[test]

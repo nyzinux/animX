@@ -67,18 +67,40 @@ impl FilterKind {
     /// rest stay in `Filter::extra`.
     fn attrs(self) -> &'static [&'static str] {
         match self {
-            FilterKind::DropShadow => {
-                &["blurX", "blurY", "quality", "strength", "angle", "distance", "color", "alpha", "knockout", "inner", "hideObject"]
-            }
-            FilterKind::Blur => &["blurX", "blurY", "quality"],
-            FilterKind::Glow => &["blurX", "blurY", "quality", "strength", "color", "alpha", "knockout", "inner"],
-            FilterKind::Bevel => &[
-                "blurX", "blurY", "quality", "strength", "angle", "distance", "highlightColor", "highlightAlpha", "shadowColor",
-                "shadowAlpha", "knockout", "type",
+            FilterKind::DropShadow => &[
+                "blurX",
+                "blurY",
+                "quality",
+                "strength",
+                "angle",
+                "distance",
+                "color",
+                "alpha",
+                "knockout",
+                "inner",
+                "hideObject",
             ],
-            FilterKind::GradientGlow | FilterKind::GradientBevel => {
-                &["blurX", "blurY", "quality", "strength", "angle", "distance", "knockout", "type"]
-            }
+            FilterKind::Blur => &["blurX", "blurY", "quality"],
+            FilterKind::Glow => &[
+                "blurX", "blurY", "quality", "strength", "color", "alpha", "knockout", "inner",
+            ],
+            FilterKind::Bevel => &[
+                "blurX",
+                "blurY",
+                "quality",
+                "strength",
+                "angle",
+                "distance",
+                "highlightColor",
+                "highlightAlpha",
+                "shadowColor",
+                "shadowAlpha",
+                "knockout",
+                "type",
+            ],
+            FilterKind::GradientGlow | FilterKind::GradientBevel => &[
+                "blurX", "blurY", "quality", "strength", "angle", "distance", "knockout", "type",
+            ],
             FilterKind::AdjustColor => &["brightness", "contrast", "saturation", "hue"],
         }
     }
@@ -171,7 +193,9 @@ impl Filter {
             // ponytail: the gradient filters' default stops are our reading of Animate's bars.
             gradient: match kind {
                 FilterKind::GradientGlow => vec![(0.0, [1.0, 1.0, 1.0, 0.0]), (1.0, BLACK)],
-                FilterKind::GradientBevel => vec![(0.0, WHITE), (0.5, [1.0, 1.0, 1.0, 0.0]), (1.0, BLACK)],
+                FilterKind::GradientBevel => {
+                    vec![(0.0, WHITE), (0.5, [1.0, 1.0, 1.0, 0.0]), (1.0, BLACK)]
+                }
                 _ => Vec::new(),
             },
             adjust: [0.0; 4],
@@ -186,14 +210,28 @@ impl Filter {
 // ponytail: elements in `<filters>` other than the seven kinds are dropped once the list is set
 // again; Animate writes only these.
 pub fn filters(extra: &Extra) -> Vec<Filter> {
-    let Some(xml) = extra.before.iter().chain(&extra.after).find(|x| is_filters(x)) else { return Vec::new() };
-    let Ok(xml) = roxmltree::Document::parse(xml) else { return Vec::new() };
+    let Some(xml) = extra
+        .before
+        .iter()
+        .chain(&extra.after)
+        .find(|x| is_filters(x))
+    else {
+        return Vec::new();
+    };
+    let Ok(xml) = roxmltree::Document::parse(xml) else {
+        return Vec::new();
+    };
     xml.root_element().children().filter_map(read).collect()
 }
 
 /// Replaces an element's filters; none removes its `<filters>`.
 pub fn set_filters(extra: &mut Extra, filters: &[Filter]) {
-    let xml = (!filters.is_empty()).then(|| format!("<filters>{}</filters>", filters.iter().map(write).collect::<String>()));
+    let xml = (!filters.is_empty()).then(|| {
+        format!(
+            "<filters>{}</filters>",
+            filters.iter().map(write).collect::<String>()
+        )
+    });
     for list in [&mut extra.before, &mut extra.after] {
         if let Some(i) = list.iter().position(|x| is_filters(x)) {
             match xml {
@@ -210,16 +248,20 @@ pub fn set_filters(extra: &mut Extra, filters: &[Filter]) {
 }
 
 fn is_filters(xml: &str) -> bool {
-    xml.strip_prefix("<filters").is_some_and(|rest| rest.starts_with(['>', '/', ' ', '\t', '\r', '\n']))
+    xml.strip_prefix("<filters")
+        .is_some_and(|rest| rest.starts_with(['>', '/', ' ', '\t', '\r', '\n']))
 }
 
 fn read(n: Node) -> Option<Filter> {
-    let kind = FilterKind::ALL.into_iter().find(|k| n.is_element() && k.tag() == n.tag_name().name())?;
+    let kind = FilterKind::ALL
+        .into_iter()
+        .find(|k| n.is_element() && k.tag() == n.tag_name().name())?;
     let mut f = Filter::unset(kind);
     for a in n.attributes() {
         let (name, v) = (a.name(), a.value());
         if a.namespace().is_some() || !(name == "isEnabled" || kind.attrs().contains(&name)) {
-            f.extra.push((n.document().input_text()[a.range_qname()].into(), v.into()));
+            f.extra
+                .push((n.document().input_text()[a.range_qname()].into(), v.into()));
             continue;
         }
         let num = |slot: &mut f32| *slot = v.parse().unwrap_or(*slot);
@@ -242,7 +284,13 @@ fn read(n: Node) -> Option<Filter> {
             "shadowAlpha" => num(&mut f.shadow[3]),
             "knockout" => f.knockout = v == "true",
             "hideObject" => f.hide_object = v == "true",
-            "inner" => f.side = if v == "true" { Side::Inner } else { Side::Outer },
+            "inner" => {
+                f.side = if v == "true" {
+                    Side::Inner
+                } else {
+                    Side::Outer
+                }
+            }
             "type" => {
                 f.side = match v {
                     "inner" => Side::Inner,
@@ -257,7 +305,11 @@ fn read(n: Node) -> Option<Filter> {
             _ => {}
         }
     }
-    let stops: Vec<_> = n.children().filter(|c| c.has_tag_name("GradientEntry")).filter_map(stop).collect();
+    let stops: Vec<_> = n
+        .children()
+        .filter(|c| c.has_tag_name("GradientEntry"))
+        .filter_map(stop)
+        .collect();
     if !stops.is_empty() {
         f.gradient = stops;
     }
@@ -266,7 +318,11 @@ fn read(n: Node) -> Option<Filter> {
 
 fn stop(n: Node) -> Option<(f32, Rgba)> {
     let [r, g, b] = hex_color(n.attribute("color").unwrap_or("#000000")).ok()?;
-    let num = |name: &str, default: f32| n.attribute(name).and_then(|v| v.parse().ok()).unwrap_or(default);
+    let num = |name: &str, default: f32| {
+        n.attribute(name)
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
     Some((num("ratio", 0.0), [r, g, b, num("alpha", 1.0)]))
 }
 
@@ -291,7 +347,10 @@ fn write(f: &Filter) -> String {
     }
     xml += ">";
     for (ratio, [r, g, b, a]) in &f.gradient {
-        xml += &format!("<GradientEntry color=\"{}\" alpha=\"{a}\" ratio=\"{ratio}\"/>", hex([*r, *g, *b]));
+        xml += &format!(
+            "<GradientEntry color=\"{}\" alpha=\"{a}\" ratio=\"{ratio}\"/>",
+            hex([*r, *g, *b])
+        );
     }
     xml + &format!("</{tag}>")
 }
@@ -367,7 +426,10 @@ impl Blend {
     /// An element's, from its `blendMode`.
     pub fn of(extra: &Extra) -> Blend {
         let mode = extra.get("blendMode").unwrap_or("normal");
-        Blend::ALL.iter().find(|b| b.1 == mode).map_or(Blend::Normal, |b| b.0)
+        Blend::ALL
+            .iter()
+            .find(|b| b.1 == mode)
+            .map_or(Blend::Normal, |b| b.0)
     }
 }
 
@@ -395,7 +457,9 @@ impl Effects {
             filters: filters(extra).into_iter().filter(|f| f.enabled).collect(),
             blend: Blend::of(extra),
             hidden: extra.get("isVisible") == Some("false"),
-            cached: [CACHE_AS_BITMAP, EXPORT_AS_BITMAP].iter().any(|a| extra.get(a) == Some("true")),
+            cached: [CACHE_AS_BITMAP, EXPORT_AS_BITMAP]
+                .iter()
+                .any(|a| extra.get(a) == Some("true")),
         }
     }
 
@@ -412,7 +476,9 @@ impl Effects {
 // Pair them up here if that's missed.
 pub(crate) fn tween(a: &Extra, b: &Extra, t: f32) -> Option<Vec<Filter>> {
     let (from, to) = (filters(a), filters(b));
-    let matching = !from.is_empty() && from.len() == to.len() && from.iter().zip(&to).all(|(x, y)| x.kind == y.kind);
+    let matching = !from.is_empty()
+        && from.len() == to.len()
+        && from.iter().zip(&to).all(|(x, y)| x.kind == y.kind);
     matching.then(|| from.iter().zip(&to).map(|(x, y)| x.lerp(y, t)).collect())
 }
 
@@ -421,7 +487,12 @@ impl Filter {
         let mix = |x: f32, y: f32| x + (y - x) * t;
         let rgba = |x: Rgba, y: Rgba| from_fn(|i| mix(x[i], y[i]));
         let gradient = match self.gradient.len() == to.gradient.len() {
-            true => self.gradient.iter().zip(&to.gradient).map(|(&(p, c), &(q, d))| (mix(p, q), rgba(c, d))).collect(),
+            true => self
+                .gradient
+                .iter()
+                .zip(&to.gradient)
+                .map(|(&(p, c), &(q, d))| (mix(p, q), rgba(c, d)))
+                .collect(),
             false => self.gradient.clone(),
         };
         Filter {
@@ -452,21 +523,43 @@ impl Image {
     /// where that part's corner is; None if `pm` is empty.
     pub(crate) fn content(pm: &Pixmap, (rx, ry): (f32, f32)) -> Option<(Image, i32, i32)> {
         let (w, h) = (pm.width() as usize, pm.height() as usize);
-        let rows: Vec<usize> = (0..h).filter(|y| pm.data()[y * w * 4..(y + 1) * w * 4].chunks_exact(4).any(|p| p[3] > 0)).collect();
+        let rows: Vec<usize> = (0..h)
+            .filter(|y| {
+                pm.data()[y * w * 4..(y + 1) * w * 4]
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|p| p[3] > 0)
+            })
+            .collect();
         let (&top, &bottom) = (rows.first()?, rows.last()?);
         let filled = |x: usize| rows.iter().any(|y| pm.data()[(y * w + x) * 4 + 3] > 0);
         let (left, right) = ((0..w).find(|&x| filled(x))?, (0..w).rfind(|&x| filled(x))?);
         // Never past `pm`'s size: a file's blur or distance can be any number.
-        let (gx, gy) = (rx.ceil().min(w as f32) as usize, ry.ceil().min(h as f32) as usize);
+        let (gx, gy) = (
+            rx.ceil().min(w as f32) as usize,
+            ry.ceil().min(h as f32) as usize,
+        );
         let (x0, y0) = (left.saturating_sub(gx), top.saturating_sub(gy));
         let (x1, y1) = ((right + 1 + gx).min(w), (bottom + 1 + gy).min(h));
-        let px = (y0..y1).flat_map(|y| (x0..x1).map(move |x| (y * w + x) * 4)).map(|i| unit(&pm.data()[i..i + 4])).collect();
-        Some((Image { w: x1 - x0, h: y1 - y0, px }, x0 as i32, y0 as i32))
+        let px = (y0..y1)
+            .flat_map(|y| (x0..x1).map(move |x| (y * w + x) * 4))
+            .map(|i| unit(&pm.data()[i..i + 4]))
+            .collect();
+        Some((
+            Image {
+                w: x1 - x0,
+                h: y1 - y0,
+                px,
+            },
+            x0 as i32,
+            y0 as i32,
+        ))
     }
 
     pub(crate) fn to_pixmap(&self) -> Option<Pixmap> {
         let mut pm = Pixmap::new(self.w as u32, self.h as u32)?;
-        for (out, &p) in pm.data_mut().chunks_exact_mut(4).zip(&self.px) {
+        for (out, &p) in pm.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(&self.px) {
             out.copy_from_slice(&bytes(p));
         }
         Some(pm)
@@ -510,13 +603,23 @@ fn over(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
 
 /// How far `filters` can spread what they're given, in pixels at `zoom`, along x and y.
 pub(crate) fn reach(filters: &[Filter], zoom: f32) -> (f32, f32) {
-    filters.iter().filter(|f| f.kind != FilterKind::AdjustColor).fold((0.0, 0.0), |(x, y), f| {
-        // A pass of a box blur spreads by half its width.
-        let spread = |b: f32| b * zoom * f.quality.clamp(1, 3) as f32 / 2.0 + 1.0;
-        let d = if matches!(f.kind, FilterKind::Blur | FilterKind::Glow) { 0.0 } else { f.distance * zoom };
-        let (sin, cos) = f.angle.to_radians().sin_cos();
-        (x + spread(f.blur[0]) + (cos * d).abs(), y + spread(f.blur[1]) + (sin * d).abs())
-    })
+    filters
+        .iter()
+        .filter(|f| f.kind != FilterKind::AdjustColor)
+        .fold((0.0, 0.0), |(x, y), f| {
+            // A pass of a box blur spreads by half its width.
+            let spread = |b: f32| b * zoom * f.quality.clamp(1, 3) as f32 / 2.0 + 1.0;
+            let d = if matches!(f.kind, FilterKind::Blur | FilterKind::Glow) {
+                0.0
+            } else {
+                f.distance * zoom
+            };
+            let (sin, cos) = f.angle.to_radians().sin_cos();
+            (
+                x + spread(f.blur[0]) + (cos * d).abs(),
+                y + spread(f.blur[1]) + (sin * d).abs(),
+            )
+        })
 }
 
 /// Runs `filters` over `img` in order, their sizes scaled by `zoom`: the view's scale, never
@@ -543,9 +646,17 @@ pub(crate) fn apply(img: &mut Image, filters: &[Filter], zoom: f32) {
         let mut cast: Vec<f32> = img.px.iter().map(|p| p[3]).collect();
         blur_plane(&mut cast, w, h, blur, passes);
         let (sin, cos) = f.angle.to_radians().sin_cos();
-        let d = if f.kind == FilterKind::Glow { 0.0 } else { f.distance * zoom };
+        let d = if f.kind == FilterKind::Glow {
+            0.0
+        } else {
+            f.distance * zoom
+        };
         let off = (cos * d, sin * d);
-        let lut = if f.kind.gradient() { gradient_lut(&f.gradient) } else { Vec::new() };
+        let lut = if f.kind.gradient() {
+            gradient_lut(&f.gradient)
+        } else {
+            Vec::new()
+        };
         let shade = |t: f32| lut[(t.clamp(0.0, 1.0) * 255.0).round() as usize];
         for y in 0..h {
             for x in 0..w {
@@ -566,7 +677,13 @@ pub(crate) fn apply(img: &mut Image, filters: &[Filter], zoom: f32) {
                     }
                 } else {
                     let a = at(-off.0, -off.1);
-                    let paint = |t: f32| if lut.is_empty() { scale(premul(f.color), t.min(1.0)) } else { shade(t) };
+                    let paint = |t: f32| {
+                        if lut.is_empty() {
+                            scale(premul(f.color), t.min(1.0))
+                        } else {
+                            shade(t)
+                        }
+                    };
                     let outer = paint(a * f.strength);
                     let inner = scale(paint((1.0 - a) * f.strength), src[3]);
                     match f.side {
@@ -599,7 +716,11 @@ fn sample(plane: &[f32], w: usize, h: usize, x: f32, y: f32) -> f32 {
     let (tx, ty) = (x - x0, y - y0);
     let at = |x: f32, y: f32| {
         let inside = x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32;
-        if inside { plane[y as usize * w + x as usize] } else { 0.0 }
+        if inside {
+            plane[y as usize * w + x as usize]
+        } else {
+            0.0
+        }
     };
     let top = at(x0, y0) * (1.0 - tx) + at(x0 + 1.0, y0) * tx;
     let bottom = at(x0, y0 + 1.0) * (1.0 - tx) + at(x0 + 1.0, y0 + 1.0) * tx;
@@ -622,7 +743,12 @@ fn blur_plane(plane: &mut [f32], w: usize, h: usize, [bx, by]: [f32; 2], passes:
 /// A box blur `width` wide along lines of `n` samples `step` apart, `lines` lines `stride`
 /// apart. Pixel i covers [i, i + 1); each takes the mean of the line over the box around
 /// its middle, nothing past the ends.
-fn box_pass(plane: &mut [f32], (n, step): (usize, usize), (lines, stride): (usize, usize), width: f32) {
+fn box_pass(
+    plane: &mut [f32],
+    (n, step): (usize, usize),
+    (lines, stride): (usize, usize),
+    width: f32,
+) {
     if n == 0 {
         return;
     }
@@ -640,7 +766,8 @@ fn box_pass(plane: &mut [f32], (n, step): (usize, usize), (lines, stride): (usiz
         };
         for i in 0..n {
             let mid = i as f32 + 0.5;
-            plane[l * stride + i * step] = ((integral(mid + width / 2.0) - integral(mid - width / 2.0)) / width as f64) as f32;
+            plane[l * stride + i * step] =
+                ((integral(mid + width / 2.0) - integral(mid - width / 2.0)) / width as f64) as f32;
         }
     }
 }
@@ -678,22 +805,62 @@ pub(crate) fn adjust_matrix([brightness, contrast, saturation, hue]: [f32; 4]) -
     let s = 1.0 + saturation / 100.0;
     let (sin, cos) = hue.to_radians().sin_cos();
     let steps = [
-        [1.0, 0.0, 0.0, 0.0, b, 0.0, 1.0, 0.0, 0.0, b, 0.0, 0.0, 1.0, 0.0, b, 0.0, 0.0, 0.0, 1.0, 0.0],
-        [k, 0.0, 0.0, 0.0, c, 0.0, k, 0.0, 0.0, c, 0.0, 0.0, k, 0.0, c, 0.0, 0.0, 0.0, 1.0, 0.0],
         [
-            0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s, 0.0, 0.0,
-            0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s, 0.0, 0.0,
-            0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s, 0.0, 0.0,
-            0.0, 0.0, 0.0, 1.0, 0.0,
+            1.0, 0.0, 0.0, 0.0, b, 0.0, 1.0, 0.0, 0.0, b, 0.0, 0.0, 1.0, 0.0, b, 0.0, 0.0, 0.0,
+            1.0, 0.0,
         ],
         [
-            0.213 + 0.787 * cos - 0.213 * sin, 0.715 - 0.715 * cos - 0.715 * sin, 0.072 - 0.072 * cos + 0.928 * sin, 0.0, 0.0,
-            0.213 - 0.213 * cos + 0.143 * sin, 0.715 + 0.285 * cos + 0.140 * sin, 0.072 - 0.072 * cos - 0.283 * sin, 0.0, 0.0,
-            0.213 - 0.213 * cos - 0.787 * sin, 0.715 - 0.715 * cos + 0.715 * sin, 0.072 + 0.928 * cos + 0.072 * sin, 0.0, 0.0,
-            0.0, 0.0, 0.0, 1.0, 0.0,
+            k, 0.0, 0.0, 0.0, c, 0.0, k, 0.0, 0.0, c, 0.0, 0.0, k, 0.0, c, 0.0, 0.0, 0.0, 1.0, 0.0,
+        ],
+        [
+            0.213 + 0.787 * s,
+            0.715 - 0.715 * s,
+            0.072 - 0.072 * s,
+            0.0,
+            0.0,
+            0.213 - 0.213 * s,
+            0.715 + 0.285 * s,
+            0.072 - 0.072 * s,
+            0.0,
+            0.0,
+            0.213 - 0.213 * s,
+            0.715 - 0.715 * s,
+            0.072 + 0.928 * s,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+        ],
+        [
+            0.213 + 0.787 * cos - 0.213 * sin,
+            0.715 - 0.715 * cos - 0.715 * sin,
+            0.072 - 0.072 * cos + 0.928 * sin,
+            0.0,
+            0.0,
+            0.213 - 0.213 * cos + 0.143 * sin,
+            0.715 + 0.285 * cos + 0.140 * sin,
+            0.072 - 0.072 * cos - 0.283 * sin,
+            0.0,
+            0.0,
+            0.213 - 0.213 * cos - 0.787 * sin,
+            0.715 - 0.715 * cos + 0.715 * sin,
+            0.072 + 0.928 * cos + 0.072 * sin,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
         ],
     ];
-    steps.into_iter().reduce(|done, next| then(&done, &next)).unwrap_or_default()
+    steps
+        .into_iter()
+        .reduce(|done, next| then(&done, &next))
+        .unwrap_or_default()
 }
 
 /// `first`, then `next`, as one matrix.
@@ -710,7 +877,9 @@ fn recolor(p: [f32; 4], m: &[f32; 20]) -> [f32; 4] {
         return p;
     }
     let c = [p[0] / p[3], p[1] / p[3], p[2] / p[3], p[3]];
-    let out: [f32; 4] = from_fn(|r| ((0..4).map(|k| m[r * 5 + k] * c[k]).sum::<f32>() + m[r * 5 + 4]).clamp(0.0, 1.0));
+    let out: [f32; 4] = from_fn(|r| {
+        ((0..4).map(|k| m[r * 5 + k] * c[k]).sum::<f32>() + m[r * 5 + 4]).clamp(0.0, 1.0)
+    });
     premul(out)
 }
 
@@ -719,7 +888,14 @@ fn recolor(p: [f32; 4], m: &[f32; 20]) -> [f32; 4] {
 /// straight onto the stage (`layered` false) they draw as Normal.
 // ponytail: Alpha acts on the whole box `src` fills, transparent corners included, where Animate
 // leaves what its shapes don't cover alone.
-pub(crate) fn composite(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, blend: Blend, layered: bool) {
+pub(crate) fn composite(
+    dst: &mut Pixmap,
+    src: &Pixmap,
+    x: i32,
+    y: i32,
+    blend: Blend,
+    layered: bool,
+) {
     use sk::BlendMode as M;
     let mode = match blend {
         Blend::Normal | Blend::Layer => M::SourceOver,
@@ -736,34 +912,76 @@ pub(crate) fn composite(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, blend: B
         Blend::Alpha | Blend::Erase => M::SourceOver,
         // What's below, less the object, never under black.
         Blend::Subtract => {
-            return blend_by(dst, src, (x, y), |d, s, _| from_fn(|i| if i == 3 { s[3] + d[3] * (1.0 - s[3]) } else { (d[i] - s[i]).max(0.0) }));
+            return blend_by(dst, src, (x, y), |d, s, _| {
+                from_fn(|i| {
+                    if i == 3 {
+                        s[3] + d[3] * (1.0 - s[3])
+                    } else {
+                        (d[i] - s[i]).max(0.0)
+                    }
+                })
+            });
         }
         // What's below, inverted as far as the object is opaque.
-        Blend::Invert => return blend_by(dst, src, (x, y), |d, s, _| from_fn(|i| if i == 3 { d[3] } else { s[3] * (d[3] - d[i]) + (1.0 - s[3]) * d[i] })),
+        Blend::Invert => {
+            return blend_by(dst, src, (x, y), |d, s, _| {
+                from_fn(|i| {
+                    if i == 3 {
+                        d[3]
+                    } else {
+                        s[3] * (d[3] - d[i]) + (1.0 - s[3]) * d[i]
+                    }
+                })
+            });
+        }
     };
-    let paint = sk::PixmapPaint { blend_mode: mode, ..Default::default() };
+    let paint = sk::PixmapPaint {
+        blend_mode: mode,
+        ..Default::default()
+    };
     dst.draw_pixmap(x, y, src.as_ref(), &paint, sk::Transform::identity(), None);
 }
 
 /// Before `composite` blends `src` straight onto a canvas that's shown over the stage later
 /// (the editor's): puts the stage's `color` under the canvas where `src` lands inside `stage`,
 /// so the blend mixes with the stage, as on Animate's, and not with nothing.
-pub(crate) fn put_under(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, blend: Blend, (color, stage): (Rgba, sk::Rect)) {
+pub(crate) fn put_under(
+    dst: &mut Pixmap,
+    src: &Pixmap,
+    x: i32,
+    y: i32,
+    blend: Blend,
+    (color, stage): (Rgba, sk::Rect),
+) {
     // Drawn over what's below, it makes no difference.
-    if matches!(blend, Blend::Normal | Blend::Layer | Blend::Alpha | Blend::Erase) {
+    if matches!(
+        blend,
+        Blend::Normal | Blend::Layer | Blend::Alpha | Blend::Erase
+    ) {
         return;
     }
     let inside = |(px, py): (i32, i32)| {
         let (cx, cy) = (px as f32 + 0.5, py as f32 + 0.5);
         cx >= stage.left() && cx < stage.right() && cy >= stage.top() && cy < stage.bottom()
     };
-    blend_by(dst, src, (x, y), |d, _, at| if inside(at) { over(d, premul(color)) } else { d });
+    blend_by(dst, src, (x, y), |d, _, at| {
+        if inside(at) {
+            over(d, premul(color))
+        } else {
+            d
+        }
+    });
 }
 
 /// Blends `src` onto `dst` at `at` pixel by pixel: `f(below, src, where on dst)`, premultiplied.
-fn blend_by(dst: &mut Pixmap, src: &Pixmap, (x, y): (i32, i32), f: impl Fn([f32; 4], [f32; 4], (i32, i32)) -> [f32; 4]) {
+fn blend_by(
+    dst: &mut Pixmap,
+    src: &Pixmap,
+    (x, y): (i32, i32),
+    f: impl Fn([f32; 4], [f32; 4], (i32, i32)) -> [f32; 4],
+) {
     let (dw, dh, sw) = (dst.width() as i32, dst.height() as i32, src.width() as i32);
-    for (k, s) in src.data().chunks_exact(4).enumerate() {
+    for (k, s) in src.data().as_chunks::<4>().0.iter().enumerate() {
         let (dx, dy) = (x + k as i32 % sw, y + k as i32 / sw);
         if s[3] == 0 || dx < 0 || dy < 0 || dx >= dw || dy >= dh {
             continue;
@@ -808,7 +1026,11 @@ fn swf_filter(f: &Filter) -> swf::Filter {
     };
     let (blur_x, blur_y) = (Fixed16::from_f32(f.blur[0]), Fixed16::from_f32(f.blur[1]));
     // SWF's angles are radians; its strength saturates just under 128 (12800 %).
-    let (angle, distance, strength) = (Fixed16::from_f32(f.angle.to_radians()), Fixed16::from_f32(f.distance), Fixed8::from_f32(f.strength));
+    let (angle, distance, strength) = (
+        Fixed16::from_f32(f.angle.to_radians()),
+        Fixed16::from_f32(f.distance),
+        Fixed8::from_f32(f.strength),
+    );
     let passes = f.quality.clamp(1, 3);
     let (inner, full) = (f.side == Side::Inner, f.side == Side::Full);
     match f.kind {
@@ -818,18 +1040,34 @@ fn swf_filter(f: &Filter) -> swf::Filter {
             flags.set(F::INNER_SHADOW, inner);
             flags.set(F::KNOCKOUT, f.knockout);
             flags.set(F::COMPOSITE_SOURCE, !f.hide_object);
-            let shadow = swf::DropShadowFilter { color: color(f.color), blur_x, blur_y, angle, distance, strength, flags };
+            let shadow = swf::DropShadowFilter {
+                color: color(f.color),
+                blur_x,
+                blur_y,
+                angle,
+                distance,
+                strength,
+                flags,
+            };
             swf::Filter::DropShadowFilter(Box::new(shadow))
         }
-        FilterKind::Blur => {
-            swf::Filter::BlurFilter(Box::new(swf::BlurFilter { blur_x, blur_y, flags: swf::BlurFilterFlags::from_passes(passes) }))
-        }
+        FilterKind::Blur => swf::Filter::BlurFilter(Box::new(swf::BlurFilter {
+            blur_x,
+            blur_y,
+            flags: swf::BlurFilterFlags::from_passes(passes),
+        })),
         FilterKind::Glow => {
             use swf::GlowFilterFlags as F;
             let mut flags = F::from_passes(passes) | F::COMPOSITE_SOURCE;
             flags.set(F::INNER_GLOW, inner);
             flags.set(F::KNOCKOUT, f.knockout);
-            swf::Filter::GlowFilter(Box::new(swf::GlowFilter { color: color(f.color), blur_x, blur_y, strength, flags }))
+            swf::Filter::GlowFilter(Box::new(swf::GlowFilter {
+                color: color(f.color),
+                blur_x,
+                blur_y,
+                strength,
+                flags,
+            }))
         }
         FilterKind::Bevel => {
             use swf::BevelFilterFlags as F;
@@ -838,7 +1076,16 @@ fn swf_filter(f: &Filter) -> swf::Filter {
             flags.set(F::ON_TOP, full);
             flags.set(F::KNOCKOUT, f.knockout);
             let (shadow_color, highlight_color) = (color(f.shadow), color(f.color));
-            let bevel = swf::BevelFilter { shadow_color, highlight_color, blur_x, blur_y, angle, distance, strength, flags };
+            let bevel = swf::BevelFilter {
+                shadow_color,
+                highlight_color,
+                blur_x,
+                blur_y,
+                angle,
+                distance,
+                strength,
+                flags,
+            };
             swf::Filter::BevelFilter(Box::new(bevel))
         }
         FilterKind::GradientGlow | FilterKind::GradientBevel => {
@@ -848,9 +1095,28 @@ fn swf_filter(f: &Filter) -> swf::Filter {
             flags.set(F::ON_TOP, full);
             flags.set(F::KNOCKOUT, f.knockout);
             let ratio = |t: f32| (t.clamp(0.0, 1.0) * 255.0).round() as u8;
-            let colors = f.gradient.iter().map(|&(t, c)| swf::GradientRecord { ratio: ratio(t), color: color(c) }).collect();
-            let g = Box::new(swf::GradientFilter { colors, blur_x, blur_y, angle, distance, strength, flags });
-            if f.kind == FilterKind::GradientGlow { swf::Filter::GradientGlowFilter(g) } else { swf::Filter::GradientBevelFilter(g) }
+            let colors = f
+                .gradient
+                .iter()
+                .map(|&(t, c)| swf::GradientRecord {
+                    ratio: ratio(t),
+                    color: color(c),
+                })
+                .collect();
+            let g = Box::new(swf::GradientFilter {
+                colors,
+                blur_x,
+                blur_y,
+                angle,
+                distance,
+                strength,
+                flags,
+            });
+            if f.kind == FilterKind::GradientGlow {
+                swf::Filter::GradientGlowFilter(g)
+            } else {
+                swf::Filter::GradientBevelFilter(g)
+            }
         }
         FilterKind::AdjustColor => {
             let mut matrix = adjust_matrix(f.adjust);
@@ -866,7 +1132,10 @@ mod tests {
     use super::*;
 
     fn extra_with(xml: &str) -> Extra {
-        Extra { after: vec![xml.into()], ..Extra::default() }
+        Extra {
+            after: vec![xml.into()],
+            ..Extra::default()
+        }
     }
 
     #[test]
@@ -884,16 +1153,48 @@ mod tests {
         let extra = extra_with(xml);
         let list = filters(&extra);
         let kinds: Vec<_> = list.iter().map(|f| f.kind).collect();
-        assert_eq!(kinds, FilterKind::ALL, "in file order; unknown elements skipped");
+        assert_eq!(
+            kinds,
+            FilterKind::ALL,
+            "in file order; unknown elements skipped"
+        );
         let shadow = &list[0];
-        assert_eq!((shadow.blur, shadow.strength, shadow.quality, shadow.distance), ([10.0, 12.0], 0.5, 3, 7.0));
+        assert_eq!(
+            (
+                shadow.blur,
+                shadow.strength,
+                shadow.quality,
+                shadow.distance
+            ),
+            ([10.0, 12.0], 0.5, 3, 7.0)
+        );
         assert_eq!(shadow.color, [0.2, 0.4, 0.6, 0.75]);
-        assert!(shadow.knockout && shadow.hide_object && !shadow.enabled && shadow.side == Side::Outer);
+        assert!(
+            shadow.knockout && shadow.hide_object && !shadow.enabled && shadow.side == Side::Outer
+        );
         assert_eq!(shadow.extra, [("mystery".to_string(), "\"x\"".to_string())]);
-        assert_eq!(list[1], Filter::unset(FilterKind::Blur), "left out means the defaults");
-        assert_eq!((list[2].side, list[2].color), (Side::Inner, [0.0, 1.0, 0.0, 1.0]));
-        assert_eq!((list[3].side, list[3].color, list[3].shadow[3], list[3].angle), (Side::Full, [1.0, 1.0, 0.0, 1.0], 0.5, 10.0));
-        assert_eq!(list[4].gradient, [(0.0, [1.0, 0.0, 0.0, 0.0]), (0.6, [0.0, 0.0, 1.0, 1.0])]);
+        assert_eq!(
+            list[1],
+            Filter::unset(FilterKind::Blur),
+            "left out means the defaults"
+        );
+        assert_eq!(
+            (list[2].side, list[2].color),
+            (Side::Inner, [0.0, 1.0, 0.0, 1.0])
+        );
+        assert_eq!(
+            (
+                list[3].side,
+                list[3].color,
+                list[3].shadow[3],
+                list[3].angle
+            ),
+            (Side::Full, [1.0, 1.0, 0.0, 1.0], 0.5, 10.0)
+        );
+        assert_eq!(
+            list[4].gradient,
+            [(0.0, [1.0, 0.0, 0.0, 0.0]), (0.6, [0.0, 0.0, 1.0, 1.0])]
+        );
         assert_eq!(list[4].side, Side::Inner);
         assert_eq!(list[6].adjust, [-25.0, 10.0, -100.0, 90.0]);
 
@@ -901,7 +1202,11 @@ mod tests {
         let mut saved = extra.clone();
         set_filters(&mut saved, &list);
         assert_eq!(filters(&saved), list);
-        assert!(saved.after[0].contains(r#"mystery="&quot;x&quot;""#), "{}", saved.after[0]);
+        assert!(
+            saved.after[0].contains(r#"mystery="&quot;x&quot;""#),
+            "{}",
+            saved.after[0]
+        );
         assert_eq!(saved.after.len(), 1, "replaced in place");
 
         // Effects keep the enabled ones; none at all removes the element.
@@ -921,11 +1226,18 @@ mod tests {
         extra.set("isVisible", Some("false"));
         extra.set(EXPORT_AS_BITMAP, Some("true"));
         let fx = Effects::of(&extra);
-        assert_eq!((fx.blend, fx.hidden, fx.cached, fx.plain()), (Blend::HardLight, true, true, false));
+        assert_eq!(
+            (fx.blend, fx.hidden, fx.cached, fx.plain()),
+            (Blend::HardLight, true, true, false)
+        );
     }
 
     fn image(px: Vec<[f32; 4]>, w: usize) -> Image {
-        Image { w, h: px.len() / w, px }
+        Image {
+            w,
+            h: px.len() / w,
+            px,
+        }
     }
 
     #[test]
@@ -935,13 +1247,20 @@ mod tests {
         blur_plane(&mut line, 21, 1, [5.0, 0.0], 1);
         assert!((line.iter().sum::<f32>() - 1.0).abs() < 1e-5);
         assert_eq!(line[10], 0.2);
-        assert_eq!((line[7], line[12], line[13]), (0.0, 0.2, 0.0), "five pixels wide");
+        assert_eq!(
+            (line[7], line[12], line[13]),
+            (0.0, 0.2, 0.0),
+            "five pixels wide"
+        );
         // A fractional width takes part of the pixels at its ends (2 px each way for 4), and
         // each pass spreads as far again.
         let mut line = vec![0.0; 21];
         line[10] = 1.0;
         blur_plane(&mut line, 21, 1, [4.0, 0.0], 3);
-        assert!((line.iter().sum::<f32>() - 1.0).abs() < 1e-5 && line[4] > 0.0 && line[3] == 0.0, "{line:?}");
+        assert!(
+            (line.iter().sum::<f32>() - 1.0).abs() < 1e-5 && line[4] > 0.0 && line[3] == 0.0,
+            "{line:?}"
+        );
     }
 
     #[test]
@@ -950,12 +1269,27 @@ mod tests {
         let red = [1.0, 0.0, 0.0, 1.0];
         assert!(near(recolor(red, &adjust_matrix([0.0; 4])), red));
         let grey = recolor(red, &adjust_matrix([0.0, 0.0, -100.0, 0.0]));
-        assert!(near(grey, [grey[0], grey[0], grey[0], 1.0]), "no saturation is grey: {grey:?}");
-        assert!(near(recolor([0.2, 0.4, 0.6, 1.0], &adjust_matrix([0.0, -100.0, 0.0, 0.0])), [0.5, 0.5, 0.5, 1.0]));
+        assert!(
+            near(grey, [grey[0], grey[0], grey[0], 1.0]),
+            "no saturation is grey: {grey:?}"
+        );
+        assert!(near(
+            recolor(
+                [0.2, 0.4, 0.6, 1.0],
+                &adjust_matrix([0.0, -100.0, 0.0, 0.0])
+            ),
+            [0.5, 0.5, 0.5, 1.0]
+        ));
         let brighter = recolor([0.2, 0.2, 0.2, 0.5], &adjust_matrix([51.0, 0.0, 0.0, 0.0]));
-        assert!(near(brighter, [0.3, 0.3, 0.3, 0.5]), "premultiplied in and out, 51/255 brighter: {brighter:?}");
+        assert!(
+            near(brighter, [0.3, 0.3, 0.3, 0.5]),
+            "premultiplied in and out, 51/255 brighter: {brighter:?}"
+        );
         let turned = recolor(red, &adjust_matrix([0.0, 0.0, 0.0, 120.0]));
-        assert!(turned[1] > turned[0] && turned[1] > turned[2], "a third of a turn takes red toward green: {turned:?}");
+        assert!(
+            turned[1] > turned[0] && turned[1] > turned[2],
+            "a third of a turn takes red toward green: {turned:?}"
+        );
     }
 
     #[test]
@@ -974,13 +1308,27 @@ mod tests {
     fn shadows_fall_away_from_the_light() {
         // A 5 × 5 opaque square in a 25 × 25 transparent image, a shadow 6 px down and right.
         let w = 25;
-        let px = (0..w * w).map(|i| if (10..15).contains(&(i % w)) && (10..15).contains(&(i / w)) { [1.0; 4] } else { [0.0; 4] });
+        let px = (0..w * w).map(|i| {
+            if (10..15).contains(&(i % w)) && (10..15).contains(&(i / w)) {
+                [1.0; 4]
+            } else {
+                [0.0; 4]
+            }
+        });
         let mut img = image(px.collect(), w);
-        let shadow = Filter { blur: [0.0; 2], distance: 6.0 * 2f32.sqrt(), ..Filter::new(FilterKind::DropShadow) };
+        let shadow = Filter {
+            blur: [0.0; 2],
+            distance: 6.0 * 2f32.sqrt(),
+            ..Filter::new(FilterKind::DropShadow)
+        };
         apply(&mut img, &[shadow], 1.0);
         let at = |x: usize, y: usize| img.px[y * w + x];
         assert_eq!(at(12, 12), [1.0; 4], "the object stays on top");
-        assert!(at(19, 19)[3] > 0.99 && at(19, 19)[0] < 0.01, "black shadow below right: {:?}", at(19, 19));
+        assert!(
+            at(19, 19)[3] > 0.99 && at(19, 19)[0] < 0.01,
+            "black shadow below right: {:?}",
+            at(19, 19)
+        );
         assert_eq!(at(8, 8), [0.0; 4], "nothing above left");
     }
 }
