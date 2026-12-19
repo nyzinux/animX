@@ -149,7 +149,7 @@ pub fn settle(ed: &mut Editor, resp: &Response) {
 /// A one-line text field: a dark box with a 1 px outline. Its hint names it
 /// for screen readers.
 pub fn text_input(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> Response {
-    let shown = RichText::new(hint).italics().color(theme::TEXT_DISABLED);
+    let shown = RichText::new(hint).font(theme::italic(12.0)).color(theme::TEXT_DISABLED);
     let resp = ui.add(TextEdit::singleline(text).hint_text(shown).desired_width(width).min_size(vec2(width, FIELD_H)).vertical_align(Align::Center));
     let (enabled, value) = (ui.is_enabled(), text.clone());
     resp.widget_info(|| WidgetInfo { label: Some(hint.to_string()), ..WidgetInfo::text_edit(enabled, &value, &value, hint) });

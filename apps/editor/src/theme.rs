@@ -144,18 +144,18 @@ pub const ICON_BUTTON: f32 = 22.0;
 
 pub fn install(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
-    // Animate's own UI font isn't ours to ship; Segoe UI is the closest stock Windows face.
-    let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
-    if let Ok(bytes) = std::fs::read(format!("{windir}\\Fonts\\segoeui.ttf")) {
-        fonts.font_data.insert("ui".into(), FontData::from_owned(bytes).into());
-        fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "ui".into());
-    }
-    // Semibold for headings and tile names; without Segoe UI it falls back to regular.
+    // Inter is the UI font, embedded so every platform gets the same face; egui's own
+    // fonts stay behind it for glyphs Inter lacks (arrows, symbols).
+    fonts.font_data.insert("inter".into(), FontData::from_static(include_bytes!("../../../assets/fonts/Inter.ttf")).into());
+    fonts.font_data.insert("inter-italic".into(), FontData::from_static(include_bytes!("../../../assets/fonts/InterItalic.ttf")).into());
+    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "inter".into());
+    // Inter Italic has its own family: egui's `.italics()` only slants regular glyphs.
+    let mut italic = fonts.families[&FontFamily::Proportional].clone();
+    italic.insert(0, "inter-italic".into());
+    fonts.families.insert(FontFamily::Name("italic".into()), italic);
+    // Headings and tile names: Inter.ttf is one variable font, so this is its Regular weight.
     let mut semibold = fonts.families[&FontFamily::Proportional].clone();
-    if let Ok(bytes) = std::fs::read(format!("{windir}\\Fonts\\seguisb.ttf")) {
-        fonts.font_data.insert("ui-semibold".into(), FontData::from_owned(bytes).into());
-        semibold.insert(0, "ui-semibold".into());
-    }
+    semibold.insert(0, "inter".into());
     fonts.families.insert(FontFamily::Name("semibold".into()), semibold);
     ctx.set_fonts(fonts);
     ctx.set_theme(egui::Theme::Dark);
@@ -212,6 +212,11 @@ pub fn install(ctx: &egui::Context) {
 /// Semibold UI text at `size`.
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("semibold".into()))
+}
+
+/// Inter Italic UI text at `size`: placeholder hints, empty messages and help descriptions.
+pub fn italic(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("italic".into()))
 }
 
 // Menus: light, native-style popups on Windows even in the dark theme (docs/animate-ui.md §2.3).

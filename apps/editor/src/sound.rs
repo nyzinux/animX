@@ -271,7 +271,7 @@ pub fn section(ui: &mut Ui, ed: &mut Editor, (l, k): (usize, usize), key: &Frame
             let channels = if i.channels > 1 { "Stereo" } else { "Mono" };
             format!("{} kHz {channels} {} Bit {:.1} s {size:.1} kB", i.rate / 1000, i.bits, i.seconds())
         });
-        widgets::row(ui, |ui| ui.label(RichText::new(about.as_deref().unwrap_or("No sound selected")).color(theme::TEXT_DIM)));
+        widgets::row(ui, |ui| ui.label(RichText::new(about.as_deref().unwrap_or("No sound selected")).font(theme::italic(12.0)).color(theme::TEXT_DIM)));
     });
     if s != had {
         // Scrubbing the count is one undo step, as typing it is.

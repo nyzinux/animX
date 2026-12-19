@@ -2148,7 +2148,7 @@ impl Editor {
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new("AnimX").heading().strong());
                         ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-                        ui.label(egui::RichText::new("An open-source animation editor.").color(theme::TEXT_DIM));
+                        ui.label(egui::RichText::new("An open-source animation editor.").font(theme::italic(12.0)).color(theme::TEXT_DIM));
                     });
                 });
                 ui.add_space(8.0);

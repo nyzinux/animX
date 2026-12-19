@@ -360,7 +360,7 @@ fn properties_dialog(ctx: &egui::Context, ed: &mut Editor) {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 widgets::text_input(ui, &mut d.new_name, "Name", 300.0);
-                let dim = |ui: &mut Ui, text: &str| ui.add(egui::Label::new(RichText::new(text).size(11.0).color(theme::TEXT_DIM)).truncate()).on_hover_text(text);
+                let dim = |ui: &mut Ui, text: &str| ui.add(egui::Label::new(RichText::new(text).font(theme::italic(11.0)).color(theme::TEXT_DIM)).truncate()).on_hover_text(text);
                 dim(ui, b.extra.get("sourceExternalFilepath").unwrap_or("Not imported from a file"));
                 if let Some((w, h)) = b.size() {
                     dim(ui, &format!("{w} x {h} pixels at 32 bits per pixel"));

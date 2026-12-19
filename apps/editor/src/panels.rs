@@ -58,7 +58,7 @@ fn assets(ui: &mut Ui) {
             }
         });
         ui.add_space(8.0);
-        ui.label(RichText::new("No assets yet.").color(theme::TEXT_DIM));
+        ui.label(RichText::new("No assets yet.").font(theme::italic(12.0)).color(theme::TEXT_DIM));
     });
 }
 
@@ -180,7 +180,7 @@ fn flyout(ui: &Ui, ed: &mut Editor, panel: Flyout, right_top: egui::Pos2) {
 
 fn coming(ui: &mut Ui, name: &str) {
     ui.set_min_height(120.0);
-    ui.label(RichText::new(format!("The {name} panel isn't built yet.")).color(theme::TEXT_DIM));
+    ui.label(RichText::new(format!("The {name} panel isn't built yet.")).font(theme::italic(12.0)).color(theme::TEXT_DIM));
 }
 
 // ---- Properties -------------------------------------------------------------------------
@@ -319,7 +319,7 @@ fn doc_props(ui: &mut Ui, ed: &mut Editor) {
     theme::section(ui, "Publish Settings", |ui| crate::publish::doc_section(ui, ed));
     theme::section(ui, "Document Settings", |ui| document_settings(ui, ed));
     theme::section_with(ui, "SWF History", false, |ui| {
-        ui.label(RichText::new("No SWF published yet.").color(theme::TEXT_DIM));
+        ui.label(RichText::new("No SWF published yet.").font(theme::italic(12.0)).color(theme::TEXT_DIM));
         widgets::row(ui, |ui| {
             ui.add_enabled_ui(false, |ui| {
                 widgets::button(ui, "Log", 60.0);
@@ -1256,7 +1256,7 @@ fn frame_props(ui: &mut Ui, ed: &mut Editor) {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add_space(16.0);
-            ui.label(RichText::new("No frame here").color(theme::TEXT_DIM));
+            ui.label(RichText::new("No frame here").font(theme::italic(12.0)).color(theme::TEXT_DIM));
         });
         return;
     };
@@ -1289,7 +1289,7 @@ fn frame_props(ui: &mut Ui, ed: &mut Editor) {
         theme::section(ui, "Tweening", |ui| match &mut tween {
             Tween::Unsupported(other) => {
                 let what = if other == "shape" { "Shape tween".to_string() } else { format!("Motion tween ({other})") };
-                ui.label(RichText::new(what).color(theme::TEXT_DIM));
+                ui.label(RichText::new(what).font(theme::italic(12.0)).color(theme::TEXT_DIM));
             }
             Tween::Motion(m) => crate::tweens::motion_settings(ui, m, &mut let_go),
             Tween::Shape { ease, angular, .. } => crate::tweens::shape_settings(ui, ease, angular, &mut let_go),

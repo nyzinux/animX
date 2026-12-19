@@ -350,7 +350,7 @@ pub fn screen(ui: &mut Ui, ed: &mut Editor) {
     p.text(pos2(left, y), Align2::LEFT_TOP, "Recent", theme::semibold(16.0), Color32::WHITE);
     y += 36.0;
     if ed.recent.is_empty() {
-        p.text(pos2(left + 12.0, y + 8.0), Align2::LEFT_TOP, "Documents you open show up here.", FontId::proportional(13.0), theme::TEXT_DIM);
+        p.text(pos2(left + 12.0, y + 8.0), Align2::LEFT_TOP, "Documents you open show up here.", theme::italic(13.0), theme::TEXT_DIM);
     }
     let mut picked = None;
     for (i, path) in ed.recent.iter().enumerate() {
@@ -607,7 +607,7 @@ fn details(ui: &mut Ui, panel: Rect, nd: &mut NewDoc, defaults: Setup) -> (bool,
     if advanced {
         // Advanced names the platform and says what it makes, instead of a dropdown.
         p.text(pos2(left, row(3.0)), Align2::LEFT_TOP, PLATFORMS[platform].0, FontId::proportional(13.0), theme::TEXT_DIM);
-        let about = p.layout([CANVAS_ABOUT, AS3_ABOUT][platform].into(), FontId::proportional(12.0), theme::TEXT_DIM, 211.0);
+        let about = p.layout([CANVAS_ABOUT, AS3_ABOUT][platform].into(), theme::italic(12.0), theme::TEXT_DIM, 211.0);
         p.galley(pos2(left, row(3.0) + 22.0), about, theme::TEXT_DIM);
     } else {
         label(left, row(3.0), "Platform Type");

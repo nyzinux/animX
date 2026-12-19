@@ -1651,7 +1651,7 @@ fn paint(ui: &Ui, ed: &Editor, rect: Rect, geo: &Geo, thumbs: [Option<Rect>; 2])
     for f in range {
         let (x, number) = (x_of(f), f + 1);
         if number % fps == 0 {
-            let format = egui::TextFormat { font_id: FontId::proportional(10.0), color: theme::RULER_TEXT, italics: true, ..Default::default() };
+            let format = egui::TextFormat { font_id: theme::italic(10.0), color: theme::RULER_TEXT, ..Default::default() };
             let galley = p.layout_job(egui::text::LayoutJob::single_section(format!("{}s", number / fps), format));
             p.galley(pos2(x + 2.0, ruler.top() + 1.0), galley, theme::RULER_TEXT);
         }

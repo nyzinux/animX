@@ -140,7 +140,7 @@ fn panel(ui: &mut Ui, ed: &mut Editor, open: &mut bool) {
     match target {
         Some(at) => cursor = editor(&mut ui.new_child(egui::UiBuilder::new().max_rect(code)), ed, at),
         None => {
-            let message = egui::RichText::new("Current selection cannot have actions applied to it.").color(theme::TEXT_DIM);
+            let message = egui::RichText::new("Current selection cannot have actions applied to it.").font(theme::italic(12.0)).color(theme::TEXT_DIM);
             ui.put(code, egui::Label::new(message));
         }
     }

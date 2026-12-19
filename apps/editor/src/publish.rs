@@ -423,7 +423,7 @@ fn options(ui: &mut Ui, d: &mut Dialog, stem: &str, dir: Option<&Path>, stage: (
         Shown::Html => {
             output(ui, &mut p.html, stem, "html", "Web page", dir);
             ui.add_space(4.0);
-            ui.label(RichText::new("A page the size of the stage that plays the SWF through Ruffle, the open-source player.").color(theme::TEXT_DIM));
+            ui.label(RichText::new("A page the size of the stage that plays the SWF through Ruffle, the open-source player.").font(theme::italic(12.0)).color(theme::TEXT_DIM));
             ui.add_enabled_ui(false, |ui| {
                 widgets::row(ui, |ui| {
                     widgets::label(ui, "Template:", 92.0);
@@ -439,7 +439,7 @@ fn options(ui: &mut Ui, d: &mut Dialog, stem: &str, dir: Option<&Path>, stage: (
             output(ui, &mut p.html, stem, "html", "Web page", dir);
             ui.add_space(4.0);
             let about = "The page, and its movie as a script of the same name beside it, which runtime.js (animx's player) plays on a canvas. Bitmaps go in images/.";
-            ui.label(RichText::new(about).color(theme::TEXT_DIM));
+            ui.label(RichText::new(about).font(theme::italic(12.0)).color(theme::TEXT_DIM));
         }
         Shown::Gif => {
             output(ui, &mut p.gif.target, stem, "gif", "GIF Image", dir);
