@@ -1,10 +1,12 @@
-<p align="center"><img src="assets/logo.png" width="160" alt="minnamate logo"></p>
+<p align="center"><img src="assets/logo.png" width="500" alt="AnimX Logo"></p>
 
-# minnamate
+# 
+An open-source, AI-assisted clean-room alternative to Adobe Animate, written in Rust. It opens Animate's `.fla` files in an editor laid out like Animate's, and publishes SWF movies that play in Ruffle.
 
-An open-source, vibecoded clean-room alternative to Adobe Animate, written in Rust. It opens Animate's `.fla` files in an editor laid out like Animate's, and publishes SWF movies that play in Ruffle.
 
-It's early. Expect gaps; the Output panel (F2) lists anything a document uses that minnamate can't show yet.
+> [!WARNING]
+> **AnimX is in very early development.** Expect great instability and breaking changes. 
+> If you're using AnimX for serious work, it's recommended to keep backups of your project often.
 
 ## Run the editor
 
@@ -40,7 +42,7 @@ The commands take a `.fla` file or an unpacked XFL folder. They print `warning: 
 
 ## Development
 
-Run `cargo test`. Contributors should read the clean-room rules in [CLAUDE.md](CLAUDE.md) first.
+Run `cargo test`. Contributors should read the clean-room rules in [AGENTS.md](AGENTS.md) first.
 
 ## Note
 Minnamate is not something I am proud of due to it's vibecoded nature, but hey, fuck big corpos.
