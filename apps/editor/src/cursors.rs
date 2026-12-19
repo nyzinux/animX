@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use eframe::egui::{self, CustomCursorImage};
-use minnamate_core::tiny_skia as sk;
+use animx_core::tiny_skia as sk;
 
 use crate::icons::svg_path;
 
@@ -104,7 +104,7 @@ struct Cache(HashMap<(Cursor, u32), CustomCursorImage>);
 /// Shows `cursor` as the pointer this frame, drawn once per size.
 pub fn show(ctx: &egui::Context, cursor: Cursor) {
     let px = (32.0 * ctx.pixels_per_point()).round().clamp(32.0, 128.0) as u32;
-    let id = egui::Id::new("minnamate-cursors");
+    let id = egui::Id::new("animx-cursors");
     let cached = ctx.data_mut(|d| d.get_temp_mut_or_default::<Cache>(id).0.get(&(cursor, px)).cloned());
     let image = cached.or_else(|| {
         let image = draw(cursor, px)?;

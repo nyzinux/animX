@@ -7,9 +7,9 @@ use eframe::egui::{
     self, Area, Color32, CursorIcon, Frame, Id, LayerId, Mesh, Order, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense, Shape,
     Stroke, StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
-use minnamate_core::doc::{Cap, Element, Gradient, GradientKind, Join, Paint, Rgba, Spread};
-use minnamate_core::hit;
-use minnamate_core::paint::{self, Picked};
+use animx_core::doc::{Cap, Element, Gradient, GradientKind, Join, Paint, Rgba, Spread};
+use animx_core::hit;
+use animx_core::paint::{self, Picked};
 
 use crate::app::{Editor, rgba};
 use crate::icons::{self, Icon};
@@ -338,8 +338,8 @@ fn sample(ed: &Editor, pos: Pos2) -> Option<Color32> {
     let on_stage = (0.0..=ed.doc.width).contains(&scene.0) && (0.0..=ed.doc.height).contains(&scene.1);
     let picked = paint::pick(&ed.doc, ed.timeline(), ed.frame, (x, y), 1.0 / ed.zoom);
     let c = match picked {
-        Some(Picked::Fill(Paint::Solid(c)) | Picked::Stroke(minnamate_core::doc::Stroke { paint: Paint::Solid(c), .. })) => c,
-        Some(Picked::Fill(Paint::Gradient(g)) | Picked::Stroke(minnamate_core::doc::Stroke { paint: Paint::Gradient(g), .. })) => {
+        Some(Picked::Fill(Paint::Solid(c)) | Picked::Stroke(animx_core::doc::Stroke { paint: Paint::Solid(c), .. })) => c,
+        Some(Picked::Fill(Paint::Gradient(g)) | Picked::Stroke(animx_core::doc::Stroke { paint: Paint::Gradient(g), .. })) => {
             g.color_at_point((x, y))
         }
         _ if on_stage => ed.doc.background,
@@ -454,7 +454,7 @@ pub fn restyle_all(ed: &mut Editor, styles: &[Style]) {
     let gradients = [ed.stroke_gradient.clone(), ed.fill_gradient.clone()];
     for r in shapes {
         let Some(Element::Shape(s)) = ed.element_mut(r) else { continue };
-        let b = minnamate_core::gradient::edge_box(s);
+        let b = animx_core::gradient::edge_box(s);
         for &style in styles {
             match style {
                 Style::Gradient(fill) => {
@@ -1192,7 +1192,7 @@ mod tests {
         click_at(&mut h, grid.min + vec2(1.0 + 2.0 * PITCH + 5.0, 1.0 + 12.0 * PITCH + 5.0));
         let Paint::Gradient(g) = fill(&h) else { panic!("not a gradient") };
         assert_eq!((g.kind, g.stops[0].1), (GradientKind::Radial { focal: 0.0 }, [1.0, 0.0, 0.0, 1.0]), "the red radial");
-        assert!((g.matrix.a * 2.0 * minnamate_core::gradient::HALF - 200.0).abs() < 1e-3, "as wide as the rectangle: {:?}", g.matrix);
+        assert!((g.matrix.a * 2.0 * animx_core::gradient::HALF - 200.0).abs() < 1e-3, "as wide as the rectangle: {:?}", g.matrix);
         assert!(h.query_by_label("Swatch grid").is_none());
         // The chip shows it; a solid swatch puts the solid back.
         h.get_by_label("Fill color").click();

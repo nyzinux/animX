@@ -6,8 +6,8 @@ use eframe::egui::{
     self, Color32, Key, Modifiers, Painter, Rect, Response, Stroke, StrokeKind, Ui, emath::GuiRounding,
     epaint::CubicBezierShape, vec2,
 };
-use minnamate_core::doc::Point;
-use minnamate_core::pen::{Anchor, pen_shape};
+use animx_core::doc::Point;
+use animx_core::pen::{Anchor, pen_shape};
 
 use crate::app::Editor;
 use crate::stage::{local_point, screen_point};
@@ -175,8 +175,8 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
 #[cfg(test)]
 mod tests {
     use eframe::egui::Event;
-    use minnamate_core::doc::{Element, Seg, Shape};
-    use minnamate_core::hit;
+    use animx_core::doc::{Element, Seg, Shape};
+    use animx_core::hit;
 
     use super::*;
     use crate::app::testkit::*;
@@ -264,7 +264,7 @@ mod tests {
 
     /// Editing in place an empty symbol placed at (100, 50) at twice its size, with the Pen.
     fn editing_a_symbol() -> Harness<'static, Editor> {
-        use minnamate_core::doc::{ColorTransform, Extra, Instance, Loop, Matrix, Symbol, SymbolKind, Timeline};
+        use animx_core::doc::{ColorTransform, Extra, Instance, Loop, Matrix, Symbol, SymbolKind, Timeline};
         let mut h = blank();
         let ed = h.state_mut();
         let timeline = Timeline { name: "Symbol 1".into(), ..ed.doc.scenes[0].clone() };

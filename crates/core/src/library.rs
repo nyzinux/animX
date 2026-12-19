@@ -246,7 +246,7 @@ mod tests {
         assert!(rename(&mut doc, "Props/Toys/Ball", "Props/ /Ball").is_err());
 
         // Saved and read back, the empty folder is still there.
-        let dir = std::env::temp_dir().join(format!("minnamate-folders-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("animx-folders-{}", std::process::id()));
         crate::xfl_write::save(&doc, &dir).unwrap();
         let back = crate::xfl::load(&dir).unwrap();
         let _ = std::fs::remove_dir_all(&dir);

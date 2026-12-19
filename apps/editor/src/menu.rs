@@ -3,8 +3,8 @@
 //! The menus follow docs/animate-ui.md §7.4; their shortcuts are the editor's.
 
 use eframe::egui::{self, Align, Color32, CursorIcon, Key, Layout, Modifiers, Rect, ResizeDirection, RichText, Sense, Ui, ViewportCommand, vec2};
-use minnamate_core::arrange::{Align::*, Arrange::*};
-use minnamate_core::doc::Element;
+use animx_core::arrange::{Align::*, Arrange::*};
+use animx_core::doc::Element;
 
 use crate::app::{Action, Editor, Go, PanelId};
 use crate::icons::{self, Icon};
@@ -448,7 +448,7 @@ const CONTROL: &[Item] = &[
     Do("Step Backward To Previous Keyframe", "Alt+,", PrevKeyframe),
     Sep,
     Do("Test", "Ctrl+Enter", TestMovie),
-    Sub("Test Movie", &[Do("In minnamate", "", TestMovie), Do("In Browser", "", Todo)]),
+    Sub("Test Movie", &[Do("In animx", "", TestMovie), Do("In Browser", "", Todo)]),
     Do("Test Scene", "Ctrl+Alt+Enter", Todo),
     Sep,
     Do("Clear Publish Cache", "", Todo),
@@ -467,7 +467,7 @@ const CONTROL: &[Item] = &[
 const DEBUG: &[Item] = &[
     Do("Debug", "Ctrl+Shift+Enter", Todo),
     Sub("Debug Movie", &[
-        Do("In minnamate", "", Todo),
+        Do("In animx", "", Todo),
         Do("AIR Debug Launcher (Desktop)", "", Todo),
         Do("AIR Debug Launcher (Mobile)", "", Todo),
         Do("On Device via USB", "", Todo),
@@ -544,12 +544,12 @@ const WINDOW: &[Item] = &[
 
 // Animate's Sign In / Sign Out are for an Adobe account, so they're left out.
 const HELP: &[Item] = &[
-    Do("minnamate Help", "F1", Todo),
+    Do("animx Help", "F1", Todo),
     Do("Support Center", "", Todo),
     Sep,
     Do("Updates...", "", Todo),
     Sep,
-    Do("About minnamate", "", About),
+    Do("About animx", "", About),
 ];
 
 const MENUS: &[(&str, &[Item])] = &[
@@ -898,7 +898,7 @@ pub fn window_resize(ctx: &egui::Context) {
 
 #[cfg(test)]
 mod tests {
-    use minnamate_core::hit::ElementRef;
+    use animx_core::hit::ElementRef;
 
     use super::*;
     use crate::app::testkit::*;
@@ -995,7 +995,7 @@ mod tests {
         let mut h = harness(true);
         h.run();
         let ed = h.state();
-        let b = minnamate_core::hit::bounds(&ed.doc, ed.timeline(), ed.frame, &[BLINK]).unwrap();
+        let b = animx_core::hit::bounds(&ed.doc, ed.timeline(), ed.frame, &[BLINK]).unwrap();
         let at = on_stage(&h, ((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0));
         h.hover_at(at);
         h.step();

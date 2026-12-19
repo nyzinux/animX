@@ -2,9 +2,9 @@
 //! §7.3), and beside it the collapsed icon strip whose panels open as flyouts (§4.6).
 
 use eframe::egui::{self, Align, Color32, FontId, Id, Layout, Margin, Order, Rect, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
-use minnamate_core::doc::{Cap, ColorTransform, Element, Instance, Join, Loop, Paint, Rgba, SymbolKind, TextAlign, Tween};
-use minnamate_core::filters::{Blend, CACHE_AS_BITMAP, EXPORT_AS_BITMAP};
-use minnamate_core::{fonts, hit};
+use animx_core::doc::{Cap, ColorTransform, Element, Instance, Join, Loop, Paint, Rgba, SymbolKind, TextAlign, Tween};
+use animx_core::filters::{Blend, CACHE_AS_BITMAP, EXPORT_AS_BITMAP};
+use animx_core::{fonts, hit};
 
 use crate::app::{Action, Editor, PanelId, PropsTab, rgba};
 use crate::color::{self, Style};
@@ -407,7 +407,7 @@ fn resize_stage(ed: &mut Editor, w: f32, h: f32, scale: bool) {
     if scale {
         let elements = ed.doc.scenes.iter_mut().flat_map(|t| &mut t.layers).flat_map(|l| &mut l.frames).flat_map(|f| &mut f.elements);
         for el in elements {
-            minnamate_core::transform::transform(el, &minnamate_core::doc::Matrix::scale(sx, sy));
+            animx_core::transform::transform(el, &animx_core::doc::Matrix::scale(sx, sy));
         }
     }
     (ed.doc.width, ed.doc.height) = (w, h);
@@ -803,7 +803,7 @@ fn shape_props(ui: &mut Ui, ed: &mut Editor) {
 fn text_props(ui: &mut Ui, ed: &mut Editor) {
     let Some(Element::Text(t)) = ed.selection.first().and_then(|&r| ed.element(r)).cloned() else { return };
     let Some(run) = t.runs.first().cloned() else { return };
-    let edit = |ed: &mut Editor, field: &'static str, change: &dyn Fn(&mut minnamate_core::doc::Text)| {
+    let edit = |ed: &mut Editor, field: &'static str, change: &dyn Fn(&mut animx_core::doc::Text)| {
         ed.checkpoint_gesture(field);
         for r in ed.selection.clone() {
             if let Some(Element::Text(t)) = ed.element_mut(r) {
@@ -1130,7 +1130,7 @@ fn instance_props(ui: &mut Ui, ed: &mut Editor, r: hit::ElementRef) {
 }
 
 /// Display (movie clips and buttons): Visible, Blending and Render, kept in the
-/// instance's XFL attributes, which minnamate_core::filters draws and publishes.
+/// instance's XFL attributes, which animx_core::filters draws and publishes.
 // ponytail: no Transparent / Opaque background choice once Render caches.
 fn display(ui: &mut Ui, ed: &mut Editor, r: hit::ElementRef, inst: &Instance) {
     let attr = |ed: &mut Editor, name: &'static str, value: Option<&str>| {
@@ -1230,7 +1230,7 @@ fn looping(ui: &mut Ui, ed: &mut Editor, r: hit::ElementRef, inst: &Instance) {
 
 /// The Frame tab: the keyframe's label and its tween, both editable.
 fn frame_props(ui: &mut Ui, ed: &mut Editor) {
-    use minnamate_core::doc::Rotate;
+    use animx_core::doc::Rotate;
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width() - 48.0, 48.0), Sense::hover());
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
@@ -1389,7 +1389,7 @@ fn frame_props(ui: &mut Ui, ed: &mut Editor) {
 mod tests {
     use eframe::egui::{Pos2, vec2};
     use egui_kittest::kittest::Queryable;
-    use minnamate_core::hit::ElementRef;
+    use animx_core::hit::ElementRef;
 
     use super::*;
     use crate::app::testkit::*;
@@ -1620,7 +1620,7 @@ mod tests {
         let mut h = new_doc(false);
         crate::tools::select(h.state_mut(), Tool::Brush);
         h.run();
-        assert_eq!(h.state().brush_smoothing, minnamate_core::draw::BRUSH_SMOOTHING);
+        assert_eq!(h.state().brush_smoothing, animx_core::draw::BRUSH_SMOOTHING);
         let field = h.get_by_label("Smoothing").rect().center();
         drag(&mut h, field, field + vec2(-200.0, 0.0));
         h.run();

@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-use minnamate_core::doc::*;
-use minnamate_core::filters::{self, Blend, Effects, Filter, FilterKind};
-use minnamate_core::tiny_skia::Pixmap;
-use minnamate_core::render::{render, render_timeline};
-use minnamate_core::{draw, swf_export, xfl, xfl_write};
+use animx_core::doc::*;
+use animx_core::filters::{self, Blend, Effects, Filter, FilterKind};
+use animx_core::tiny_skia::Pixmap;
+use animx_core::render::{render, render_timeline};
+use animx_core::{draw, swf_export, xfl, xfl_write};
 use swf::Tag;
 
 const RED: Rgba = [1.0, 0.0, 0.0, 1.0];
@@ -149,7 +149,7 @@ fn classic_tweens_tween_matching_filters() {
     filters::set_filters(&mut i.extra, &[shadow(20.0)]);
     layer.frames.push(end);
     let shown = |doc: &Document, frame| {
-        let list = minnamate_core::display::display_list(doc, &doc.scenes[0], frame, &mut Default::default());
+        let list = animx_core::display::display_list(doc, &doc.scenes[0], frame, &mut Default::default());
         list[0].effects.filters.clone()
     };
     assert_eq!(shown(&doc, 5)[0].distance, 10.0, "halfway");

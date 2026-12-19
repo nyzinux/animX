@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn a_png_sequence_numbers_its_files() {
-        let dir = std::env::temp_dir().join(format!("minnamate-sequence-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("animx-sequence-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (files, _) = png_sequence(&movie(), &dir.join("walk.png"), 0.5, false).unwrap();
         let names: Vec<_> = files.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect();
@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn video_goes_through_ffmpeg_or_says_it_cant() {
-        let path = std::env::temp_dir().join(format!("minnamate-video-{}.mp4", std::process::id()));
+        let path = std::env::temp_dir().join(format!("animx-video-{}.mp4", std::process::id()));
         match video(&movie(), &path, 1.0) {
             Ok(_) => assert!(std::fs::metadata(&path).is_ok_and(|m| m.len() > 0)),
             Err(e) => assert!(!ffmpeg_found() && e.to_string() == FFMPEG_MISSING, "{e}"),

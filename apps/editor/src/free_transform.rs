@@ -7,9 +7,9 @@
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 use eframe::egui::{self, Color32, CursorIcon, Painter, Pos2, Rect, Response, Stroke, Ui, emath::GuiRounding, pos2, vec2};
-use minnamate_core::doc::{Element, Instance, Matrix, Point};
-use minnamate_core::hit::{self, ElementRef};
-use minnamate_core::transform::transform;
+use animx_core::doc::{Element, Instance, Matrix, Point};
+use animx_core::hit::{self, ElementRef};
+use animx_core::transform::transform;
 
 use crate::app::{Action, Editor};
 use crate::cursors::{self, Cursor};
@@ -203,7 +203,7 @@ fn transform_selection(ed: &mut Editor, m: &Matrix) {
     let frame = ed.frame;
     for r in ed.selection.clone() {
         let m = held(ed, r, m);
-        minnamate_core::motion::edit_shown(ed.timeline_mut(), r, frame, |el| transform(el, &m));
+        animx_core::motion::edit_shown(ed.timeline_mut(), r, frame, |el| transform(el, &m));
     }
 }
 
@@ -306,7 +306,7 @@ fn lone_instance(ed: &Editor) -> Option<Instance> {
 /// What layer parenting maps `r`'s layer through now: from the space its keyframe holds
 /// its objects in to the edited timeline's, where the box and the drags are.
 fn rig(ed: &Editor, r: ElementRef) -> Matrix {
-    minnamate_core::layer_motion::parenting(ed.timeline(), r.layer, ed.frame)
+    animx_core::layer_motion::parenting(ed.timeline(), r.layer, ed.frame)
 }
 
 /// `m`, made in the edited timeline's coordinates, as it applies to `r` where its layer keeps it.
@@ -448,10 +448,10 @@ fn update(ed: &mut Editor, g: &mut Gesture, p: Point, shift: bool, alt: bool, re
     let frame = ed.frame;
     for (r, before) in &g.originals {
         // A motion tween's target is keyed by the step since the last update; the rest start over.
-        if minnamate_core::motion::tweening(ed.timeline(), *r, frame) {
+        if animx_core::motion::tweening(ed.timeline(), *r, frame) {
             if let Some(step) = step {
                 let step = held(ed, *r, &step);
-                minnamate_core::motion::edit_shown(ed.timeline_mut(), *r, frame, |el| transform(el, &step));
+                animx_core::motion::edit_shown(ed.timeline_mut(), *r, frame, |el| transform(el, &step));
             }
         } else {
             let m = held(ed, *r, &m);
@@ -723,11 +723,11 @@ mod tests {
 
     #[test]
     fn a_parented_symbols_transformation_point_is_where_it_shows() {
-        use minnamate_core::doc::{Extra, SymbolKind};
+        use animx_core::doc::{Extra, SymbolKind};
         let mut h = rectangle();
         let ed = h.state_mut();
         let sel = ed.selection.clone();
-        minnamate_core::symbols::convert_to_symbol(&mut ed.doc, 0, 0, &sel, "Box", SymbolKind::Graphic, (100.0, 100.0)).unwrap();
+        animx_core::symbols::convert_to_symbol(&mut ed.doc, 0, 0, &sel, "Box", SymbolKind::Graphic, (100.0, 100.0)).unwrap();
         // A parent layer above, its object a quarter turn round and off to the side.
         let tl = ed.timeline_mut();
         let mut parent = tl.layers[0].clone();
@@ -799,10 +799,10 @@ mod tests {
 
     #[test]
     fn properties_showing_a_hairthin_selection_edits_nothing() {
-        use minnamate_core::doc::Paint;
+        use animx_core::doc::Paint;
         let mut h = blank();
         let ed = h.state_mut();
-        let sliver = minnamate_core::draw::rectangle([(100.0, 100.0), (100.02, 150.0)], 0.0, None, Some(Paint::Solid([0.0, 0.0, 0.0, 1.0])));
+        let sliver = animx_core::draw::rectangle([(100.0, 100.0), (100.02, 150.0)], 0.0, None, Some(Paint::Solid([0.0, 0.0, 0.0, 1.0])));
         ed.timeline_mut().layers[0].frames[0].elements.push(Element::Shape(sliver));
         ed.selection = vec![ElementRef { layer: 0, keyframe: 0, element: 0 }];
         ed.props_tab = crate::app::PropsTab::Object;

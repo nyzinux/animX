@@ -3,9 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use minnamate_core::doc::{Document, Element, Gradient, GradientKind, Matrix, Paint, Shape, Spread};
-use minnamate_core::render::{render, render_timeline};
-use minnamate_core::{draw, swf_export, xfl, xfl_write};
+use animx_core::doc::{Document, Element, Gradient, GradientKind, Matrix, Paint, Shape, Spread};
+use animx_core::render::{render, render_timeline};
+use animx_core::{draw, swf_export, xfl, xfl_write};
 use swf::{FillStyle, GradientInterpolation, GradientSpread, Tag};
 
 /// A 400 × 200 stage: a linear red-to-blue square at 0..100, a radial white-to-black one
@@ -95,7 +95,7 @@ fn shapes(doc: &Document) -> Vec<&Shape> {
     elements.iter().map(|el| if let Element::Shape(s) = el { s } else { panic!("{el:?}") }).collect()
 }
 
-fn gradient(p: &Paint) -> &minnamate_core::doc::Gradient {
+fn gradient(p: &Paint) -> &animx_core::doc::Gradient {
     let Paint::Gradient(g) = p else { panic!("{p:?}") };
     g
 }

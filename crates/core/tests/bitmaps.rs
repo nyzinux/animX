@@ -6,10 +6,10 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use minnamate_core::doc::*;
-use minnamate_core::hit::{self, ElementRef};
-use minnamate_core::tiny_skia::Pixmap;
-use minnamate_core::{arrange, bitmap, draw, render::render, swf_export, xfl, xfl_write};
+use animx_core::doc::*;
+use animx_core::hit::{self, ElementRef};
+use animx_core::tiny_skia::Pixmap;
+use animx_core::{arrange, bitmap, draw, render::render, swf_export, xfl, xfl_write};
 
 /// An 8 × 8 red JPEG.
 const RED_JPEG: &str = "FFD8FFE000104A46494600010101006000600000FFDB0043000402030303020403030304040404050906050505050B080806090D0B0D0D0D0B0C0C0E1014110E0F130F0C0C1218121315161717170E11191B19161A14161716FFDB0043010404040505050A06060A160F0C0F1616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616FFC00011080008000803012200021101031101FFC4001F0000010501010101010100000000000000000102030405060708090A0BFFC400B5100002010303020403050504040000017D01020300041105122131410613516107227114328191A1082342B1C11552D1F02433627282090A161718191A25262728292A3435363738393A434445464748494A535455565758595A636465666768696A737475767778797A838485868788898A92939495969798999AA2A3A4A5A6A7A8A9AAB2B3B4B5B6B7B8B9BAC2C3C4C5C6C7C8C9CAD2D3D4D5D6D7D8D9DAE1E2E3E4E5E6E7E8E9EAF1F2F3F4F5F6F7F8F9FAFFC4001F0100030101010101010101010000000000000102030405060708090A0BFFC400B51100020102040403040705040400010277000102031104052131061241510761711322328108144291A1B1C109233352F0156272D10A162434E125F11718191A262728292A35363738393A434445464748494A535455565758595A636465666768696A737475767778797A82838485868788898A92939495969798999AA2A3A4A5A6A7A8A9AAB2B3B4B5B6B7B8B9BAC2C3C4C5C6C7C8C9CAD2D3D4D5D6D7D8D9DAE2E3E4E5E6E7E8E9EAF2F3F4F5F6F7F8F9FAFFDA000C03010002110311003F00F17A28A2BF293FBF8FFFD9";
@@ -168,7 +168,7 @@ fn each_bitmap_keeps_files_of_its_own() {
     // Names apart only by case, which Windows' and macOS' file names aren't.
     doc.media.push(Media::Bitmap(BitmapItem::new("Sky.png", solid(RED))));
     doc.media.push(Media::Bitmap(BitmapItem::new("sky.png", solid(BLUE))));
-    // One minnamate can't read keeps its files' names, which the next one's would be.
+    // One animx can't read keeps its files' names, which the next one's would be.
     let mut kept = BitmapItem::new("kept.png", b"not an image".to_vec());
     kept.extra.set("href", Some("new.png"));
     kept.extra.set("bitmapDataHRef", Some("M 4 0.dat"));
@@ -261,7 +261,7 @@ fn flate2_read(data: &[u8], out: &mut Vec<u8>) {
 fn display_list_names_the_bitmap() {
     let dir = scratch("bitmaps_display");
     let doc = document(&dir);
-    let list = minnamate_core::display::display_list(&doc, &doc.scenes[0], 0, &mut BTreeSet::new());
-    assert!(matches!(list[0].item, minnamate_core::display::Item::Bitmap(b) if b.name == "checker.png"));
+    let list = animx_core::display::display_list(&doc, &doc.scenes[0], 0, &mut BTreeSet::new());
+    assert!(matches!(list[0].item, animx_core::display::Item::Bitmap(b) if b.name == "checker.png"));
     assert_eq!(list[0].matrix, scale(10.0, 10.0, 10.0));
 }

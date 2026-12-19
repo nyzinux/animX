@@ -5,9 +5,9 @@
 use std::ops::RangeInclusive;
 
 use eframe::egui::{self, Align2, Color32, Id, Margin, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, pos2, vec2};
-use minnamate_core::doc::{Element, Extra, Rgba};
-use minnamate_core::filters::{self, Filter, FilterKind, Side};
-use minnamate_core::hit::ElementRef;
+use animx_core::doc::{Element, Extra, Rgba};
+use animx_core::filters::{self, Filter, FilterKind, Side};
+use animx_core::hit::ElementRef;
 
 use crate::app::{Editor, rgba};
 use crate::color;
@@ -386,9 +386,9 @@ fn gradient(ui: &mut Ui, ed: &Editor, edits: &mut Edits, id: Id, stops: &mut [(f
 #[cfg(test)]
 mod tests {
     use egui_kittest::kittest::Queryable;
-    use minnamate_core::doc::{Element, Extra, Matrix, Paint, TextAlign, TextKind, TextRun};
-    use minnamate_core::filters::{Effects, Filter, FilterKind};
-    use minnamate_core::{doc, draw};
+    use animx_core::doc::{Element, Extra, Matrix, Paint, TextAlign, TextKind, TextRun};
+    use animx_core::filters::{Effects, Filter, FilterKind};
+    use animx_core::{doc, draw};
 
     use super::*;
     use crate::app::testkit::*;

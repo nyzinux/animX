@@ -194,7 +194,7 @@ pub fn import(doc: &mut Document, path: &Path) -> Result<String> {
     let file = path.file_name().map_or("Bitmap".into(), |n| n.to_string_lossy().into_owned());
     let mut b = BitmapItem::new(&free_name(doc, &file), bytes);
     if b.data.pixels().is_none() {
-        return Err(format!("{file} isn't a PNG, JPEG or GIF image minnamate can read.").into());
+        return Err(format!("{file} isn't a PNG, JPEG or GIF image animx can read.").into());
     }
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()).to_string();
     // ponytail: the source path is kept as given (absolute from the editor), where Animate keeps it
@@ -219,7 +219,7 @@ pub fn update(b: &mut BitmapItem, base: Option<&Path>) -> Result<bool> {
     }
     let data = BitmapData::new(bytes);
     if data.pixels().is_none() {
-        return Err(format!("{} isn't an image minnamate can read.", path.display()).into());
+        return Err(format!("{} isn't an image animx can read.", path.display()).into());
     }
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()).to_string();
     b.extra.set("sourceLastImported", Some(&now));
@@ -412,7 +412,7 @@ pub(crate) fn read_media(media: Node, read: &mut dyn FnMut(&str) -> Result<Vec<u
 
 fn read_item(n: Node, read: &mut dyn FnMut(&str) -> Result<Vec<u8>>) -> Result<BitmapItem> {
     // The image as imported (in LIBRARY/, in XFL folders), else Animate's copy in bin/;
-    // one minnamate can't read is kept, to save back.
+    // one animx can't read is kept, to save back.
     let paths = [("LIBRARY", "href"), ("bin", "bitmapDataHRef")].map(|(dir, a)| n.attribute(a).filter(|h| safe(h)).map(|h| format!("{dir}/{h}")));
     let found: Vec<Vec<u8>> = paths.into_iter().flatten().filter_map(|p| read(&p).ok()).filter(|b| !b.is_empty()).collect();
     let bytes = found.iter().find(|b| Format::of(b).is_some()).or(found.first());
@@ -531,7 +531,7 @@ pub(crate) fn files(media: &[Media]) -> Vec<(String, Vec<u8>)> {
                 out.extend(b.data.pixels().and_then(to_lossless).map(|dat| (bin, dat)));
                 out.push((library, bytes));
             }
-            // Bytes minnamate can't read stay where they were read from: saving copies the source's files.
+            // Bytes animx can't read stay where they were read from: saving copies the source's files.
             None => {}
         }
     }

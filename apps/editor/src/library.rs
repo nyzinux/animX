@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use eframe::egui::{self, Align2, Color32, FontId, Id, Margin, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2};
-use minnamate_core::doc::{Document, Element, Extra, SymbolKind};
+use animx_core::doc::{Document, Element, Extra, SymbolKind};
 
 use crate::app::Editor;
 use crate::icons::{self, Icon};
@@ -130,7 +130,7 @@ struct Sort {
 
 /// Every folder, outermost first: empty ones, and those the items' names make.
 fn folders(doc: &Document) -> Vec<String> {
-    minnamate_core::library::folders(doc)
+    animx_core::library::folders(doc)
 }
 
 /// How many instances of each symbol (and bitmap) the document holds, in scenes and symbols,
@@ -562,7 +562,7 @@ fn commands(ui: &mut Ui, ed: &mut Editor, target: Option<&str>, context: bool) {
             Some(t) => vec![t.clone()],
             None => Vec::new(),
         };
-        let sheet: Vec<String> = picked_items.into_iter().filter(|i| !minnamate_core::spritesheet::symbols_in(&ed.doc, i).is_empty()).collect();
+        let sheet: Vec<String> = picked_items.into_iter().filter(|i| !animx_core::spritesheet::symbols_in(&ed.doc, i).is_empty()).collect();
         item(ui, "Generate Sprite Sheet...", (!sheet.is_empty()).then_some(Command::SpriteSheet(sheet)));
         greyed(&mut item, ui, &["Generate Texture Atlas...", "Export PNG Sequence..."]);
         ui.separator();
@@ -610,7 +610,7 @@ fn run(ed: &mut Editor, command: Command) {
                 None => String::new(),
             };
             ed.checkpoint();
-            let path = minnamate_core::library::new_folder(&mut ed.doc, &parent);
+            let path = animx_core::library::new_folder(&mut ed.doc, &parent);
             if !parent.is_empty() {
                 ed.library_open.insert(parent);
             }
@@ -659,7 +659,7 @@ pub(crate) fn rename(ed: &mut Editor, old: &str, new: &str) {
 /// use is refused.
 fn rename_to(ed: &mut Editor, old: &str, to: &str) {
     let mut doc = ed.doc.clone();
-    if let Err(e) = minnamate_core::library::rename(&mut doc, old, to) {
+    if let Err(e) = animx_core::library::rename(&mut doc, old, to) {
         ed.error = Some(e.to_string());
         return;
     }
@@ -698,7 +698,7 @@ pub(crate) fn delete(ed: &mut Editor, path: &str) {
     }
     ed.checkpoint();
     if folder {
-        minnamate_core::library::forget_folder(&mut ed.doc, path);
+        animx_core::library::forget_folder(&mut ed.doc, path);
     }
     crate::bitmaps::delete_all(ed, &under);
     crate::sound::delete(&mut ed.doc, &sounds);
@@ -729,7 +729,7 @@ pub(crate) fn delete(ed: &mut Editor, path: &str) {
 
 #[cfg(test)]
 mod tests {
-    use minnamate_core::doc::{Document, Element, Instance, Symbol, SymbolKind};
+    use animx_core::doc::{Document, Element, Instance, Symbol, SymbolKind};
 
     use super::*;
     use crate::app::testkit::*;
@@ -747,10 +747,10 @@ mod tests {
         let instance = Instance {
             symbol: "Folder/Ball".into(),
             kind: SymbolKind::MovieClip,
-            matrix: minnamate_core::doc::Matrix::IDENTITY,
+            matrix: animx_core::doc::Matrix::IDENTITY,
             pivot: (0.0, 0.0),
-            color: minnamate_core::doc::ColorTransform::IDENTITY,
-            looping: minnamate_core::doc::Loop::Loop,
+            color: animx_core::doc::ColorTransform::IDENTITY,
+            looping: animx_core::doc::Loop::Loop,
             first_frame: 0,
             extra: Default::default(),
         };
@@ -857,9 +857,9 @@ mod tests {
     #[test]
     fn a_symbol_dragged_onto_the_stage_lands_centred_there() {
         use egui_kittest::kittest::Queryable;
-        use minnamate_core::doc::{Matrix, Paint};
+        use animx_core::doc::{Matrix, Paint};
         let mut doc = library_doc();
-        let square = minnamate_core::draw::rectangle([(0.0, 0.0), (40.0, 20.0)], 0.0, None, Some(Paint::Solid([1.0, 0.0, 0.0, 1.0])));
+        let square = animx_core::draw::rectangle([(0.0, 0.0), (40.0, 20.0)], 0.0, None, Some(Paint::Solid([1.0, 0.0, 0.0, 1.0])));
         doc.library.get_mut("Star").unwrap().timeline.layers[0].frames[0].elements.push(Element::Shape(square));
         let mut h = blank();
         h.state_mut().load(doc, "lib".into(), None);
@@ -870,7 +870,7 @@ mod tests {
         screen_drag(&mut h, row.center(), target, eframe::egui::Modifiers::NONE);
         h.run();
         let ed = h.state();
-        let at = minnamate_core::hit::ElementRef { layer: 0, keyframe: 0, element: 1 };
+        let at = animx_core::hit::ElementRef { layer: 0, keyframe: 0, element: 1 };
         let Some(Element::Instance(i)) = ed.element(at) else { panic!("no instance placed") };
         assert_eq!(i.symbol, "Star");
         assert!((i.matrix.tx - 180.0).abs() < 0.5 && (i.matrix.ty - 90.0).abs() < 0.5, "its box centred on the drop: {:?}", i.matrix);

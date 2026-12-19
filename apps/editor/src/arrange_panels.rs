@@ -3,10 +3,10 @@
 //! (panels.rs), and Modify > Transform > Scale and Rotate.
 
 use eframe::egui::{self, Color32, DragValue, Id, Key, Order, Painter, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
-use minnamate_core::arrange::Align;
-use minnamate_core::doc::{Element, Matrix, Point};
-use minnamate_core::hit::{self, ElementRef};
-use minnamate_core::render::render_timeline;
+use animx_core::arrange::Align;
+use animx_core::doc::{Element, Matrix, Point};
+use animx_core::hit::{self, ElementRef};
+use animx_core::render::render_timeline;
 
 use crate::app::{Action, Editor};
 use crate::icons::{self, Icon};

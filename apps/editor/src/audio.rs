@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use minnamate_core::sound::{self, FrameSound, Pcm};
+use animx_core::sound::{self, FrameSound, Pcm};
 
 /// The output's sample rate, in stereo.
 const RATE: f64 = 44100.0;

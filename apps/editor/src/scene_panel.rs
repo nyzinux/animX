@@ -3,7 +3,7 @@
 //! duplicate and delete scenes, Delete asking first (docs/animate-ui.md §7.4).
 
 use eframe::egui::{self, Align, Align2, Color32, FontId, Frame, Id, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
-use minnamate_core::scenes;
+use animx_core::scenes;
 
 use crate::app::{Action, Editor};
 use crate::icons::{self, Icon};

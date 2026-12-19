@@ -6,9 +6,9 @@
 use eframe::egui::{
     self, Color32, CursorIcon, Painter, PointerButton, Rect, Response, Stroke, StrokeKind, Ui, Vec2,
 };
-use minnamate_core::doc::{Element, LayerKind, Point, Shape};
-use minnamate_core::erase::{self, Area, Target, Tip};
-use minnamate_core::hit::ElementRef;
+use animx_core::doc::{Element, LayerKind, Point, Shape};
+use animx_core::erase::{self, Area, Target, Tip};
+use animx_core::hit::ElementRef;
 
 use crate::app::Editor;
 use crate::stage::{local_point, screen_point};
@@ -259,8 +259,8 @@ fn commit(ed: &mut Editor, erased: Vec<(ElementRef, Shape)>) {
 
 #[cfg(test)]
 mod tests {
-    use minnamate_core::doc::SymbolKind;
-    use minnamate_core::{hit, symbols};
+    use animx_core::doc::SymbolKind;
+    use animx_core::{hit, symbols};
 
     use super::*;
     use crate::app::testkit::*;
@@ -401,7 +401,7 @@ mod tests {
     fn faucet_slack_is_on_screen_inside_a_scaled_symbol() {
         let mut h = blank();
         let ed = h.state_mut();
-        let line = minnamate_core::draw::line((100.0, 100.0), (300.0, 100.0), ed.stroke());
+        let line = animx_core::draw::line((100.0, 100.0), (300.0, 100.0), ed.stroke());
         ed.add_shape(line);
         let all = ed.all_elements();
         let r = symbols::convert_to_symbol(&mut ed.doc, 0, 0, &all, "Line", SymbolKind::Graphic, (100.0, 100.0)).unwrap();

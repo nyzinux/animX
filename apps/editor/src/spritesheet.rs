@@ -1,5 +1,5 @@
 //! The Library's Generate Sprite Sheet: every frame of a symbol, or of every symbol in a
-//! folder, packed into a PNG with a data file for a game engine (minnamate_core::spritesheet),
+//! folder, packed into a PNG with a data file for a game engine (animx_core::spritesheet),
 //! its options beside a preview of the sheet. The sheet is made in the background as the
 //! options change, and Export writes the one shown.
 
@@ -7,8 +7,8 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
 use eframe::egui::{self, Align, Color32, ColorImage, Frame, Key, Layout, Margin, Rect, RichText, Sense, TextureHandle, TextureOptions, pos2, vec2};
-use minnamate_core::spritesheet::{self, Algorithm, DataFormat, Options, Sheet};
-use minnamate_core::tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
+use animx_core::spritesheet::{self, Algorithm, DataFormat, Options, Sheet};
+use animx_core::tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 
 use crate::app::Editor;
 use crate::widgets::{self, Number};

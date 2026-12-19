@@ -5,10 +5,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use minnamate_core::doc::*;
-use minnamate_core::render::{render, render_layer, render_timeline};
-use minnamate_core::tiny_skia::Pixmap;
-use minnamate_core::{draw, hit, swf_export, xfl, xfl_write};
+use animx_core::doc::*;
+use animx_core::render::{render, render_layer, render_timeline};
+use animx_core::tiny_skia::Pixmap;
+use animx_core::{draw, hit, swf_export, xfl, xfl_write};
 use swf::Tag;
 
 const RED: Rgba = [1.0, 0.0, 0.0, 1.0];

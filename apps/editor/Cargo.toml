@@ -1,14 +1,14 @@
 [package]
-name = "minnamate-editor"
+name = "animx-editor"
 version.workspace = true
 edition.workspace = true
 
 [[bin]]
-name = "minnamate"
+name = "animx"
 path = "src/main.rs"
 
 [dependencies]
-minnamate-core = { path = "../../crates/core" }
+animx-core = { path = "../../crates/core" }
 # No "links" feature: its webbrowser crate needs shlwapi, which the bundled MinGW linker lacks.
 eframe = { version = "0.36", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11"] }
 rfd = "0.17"

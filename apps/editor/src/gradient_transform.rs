@@ -7,10 +7,10 @@
 use std::f32::consts::{FRAC_PI_4, TAU};
 
 use eframe::egui::{self, Color32, CursorIcon, Painter, Pos2, Rect, Response, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
-use minnamate_core::doc::{Element, Gradient, GradientKind, Matrix, Paint, Point};
-use minnamate_core::gradient::HALF;
-use minnamate_core::hit::ElementRef;
-use minnamate_core::paint;
+use animx_core::doc::{Element, Gradient, GradientKind, Matrix, Paint, Point};
+use animx_core::gradient::HALF;
+use animx_core::hit::ElementRef;
+use animx_core::paint;
 
 use crate::app::Editor;
 use crate::cursors::{self, Cursor};
@@ -266,7 +266,7 @@ pub fn overlay(p: &Painter, ed: &Editor, stage: Rect) {
 #[cfg(test)]
 mod tests {
     use eframe::egui::{Key, Modifiers};
-    use minnamate_core::doc::Shape as DocShape;
+    use animx_core::doc::Shape as DocShape;
 
     use super::*;
     use crate::app::testkit::*;

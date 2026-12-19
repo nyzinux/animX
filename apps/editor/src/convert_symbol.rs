@@ -3,8 +3,8 @@
 //! Symbol: no registration, and an empty symbol that opens for editing.
 
 use eframe::egui::{self, Align, Color32, Key, Layout, RichText, Sense, Stroke, StrokeKind, vec2};
-use minnamate_core::doc::SymbolKind;
-use minnamate_core::{hit, symbols};
+use animx_core::doc::SymbolKind;
+use animx_core::{hit, symbols};
 
 use crate::app::{Editor, PropsTab};
 use crate::theme;

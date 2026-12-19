@@ -7,8 +7,8 @@ use eframe::egui::{
     self, Align, Align2, Color32, ComboBox, DragValue, FontId, Frame, Grid, Id, Key, Layout, Margin, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
-use minnamate_core::doc::{Element, Matrix, Rgba};
-use minnamate_core::hit;
+use animx_core::doc::{Element, Matrix, Rgba};
+use animx_core::hit;
 
 use crate::app::{Action, Editor, PropsTab};
 use crate::icons::{self, Icon};
@@ -65,7 +65,7 @@ const TABS: [(&str, Icon, &[(&str, f32, f32, f32)]); 7] = [
 ];
 const ADVANCED: usize = 6;
 
-/// New Document > Advanced: name, glyph, and whether minnamate makes it.
+/// New Document > Advanced: name, glyph, and whether animx makes it.
 const PLATFORMS: [(&str, Icon, bool); 2] = [("HTML5 Canvas", Icon::NdCanvas, true), ("ActionScript 3.0", Icon::NdActionScript, true)];
 const CANVAS: usize = 0;
 const AS3: usize = 1;
@@ -561,7 +561,7 @@ fn tile(ui: &mut Ui, rect: Rect, name: &str, icon: Icon, size: Option<&str>, sel
         p.text(pos2(rect.center().x, rect.bottom() - 32.0), Align2::CENTER_TOP, size, FontId::proportional(12.0), theme::TEXT_DIM);
     }
     resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, selected, name));
-    if enabled { resp } else { resp.on_hover_text("minnamate makes ActionScript 3.0 and HTML5 Canvas documents") }
+    if enabled { resp } else { resp.on_hover_text("animx makes ActionScript 3.0 and HTML5 Canvas documents") }
 }
 
 /// New Document's Details panel: size, units, frame rate and platform, then
@@ -798,7 +798,7 @@ fn apply(ed: &mut Editor, s: Settings) {
 
 /// Scales `el` by (sx, sy) about its timeline's origin.
 fn scale(el: &mut Element, sx: f32, sy: f32) {
-    minnamate_core::transform::transform(el, &Matrix::scale(sx, sy));
+    animx_core::transform::transform(el, &Matrix::scale(sx, sy));
 }
 
 #[cfg(test)]

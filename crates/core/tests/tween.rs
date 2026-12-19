@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use minnamate_core::{doc::Document, render::render, swf_export, tiny_skia::Pixmap, xfl};
+use animx_core::{doc::Document, render::render, swf_export, tiny_skia::Pixmap, xfl};
 use swf::Tag;
 
 const WHITE: [u8; 3] = [255, 255, 255];

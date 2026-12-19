@@ -5,10 +5,10 @@
 use std::collections::BTreeSet;
 
 use eframe::egui::{self, Align2, CursorIcon, FontId, Painter, Rect, pos2};
-use minnamate_core::button::{self, Live};
-use minnamate_core::display::display_list_shown;
-use minnamate_core::doc::{Point, SymbolKind};
-use minnamate_core::render::render_timeline_live;
+use animx_core::button::{self, Live};
+use animx_core::display::display_list_shown;
+use animx_core::doc::{Point, SymbolKind};
+use animx_core::render::render_timeline_live;
 
 use crate::app::{Editor, ViewPort, hash};
 use crate::theme;
@@ -70,8 +70,8 @@ pub fn stage_texture(ed: &mut Editor, ctx: &egui::Context, vp: &ViewPort, stage:
 #[cfg(test)]
 mod tests {
     use eframe::egui::{Key, Modifiers, vec2};
-    use minnamate_core::doc::{Element, SymbolKind};
-    use minnamate_core::hit::ElementRef;
+    use animx_core::doc::{Element, SymbolKind};
+    use animx_core::hit::ElementRef;
 
     use super::*;
     use crate::app::testkit::*;
@@ -85,8 +85,8 @@ mod tests {
         ball.kind = SymbolKind::Button;
         let layer = &mut ball.timeline.layers[0];
         layer.insert_blank_keyframe(3);
-        let square = minnamate_core::draw::rectangle([(-60.0, -60.0), (60.0, 60.0)], 0.0, None, Some(minnamate_core::doc::Paint::Solid([0.0; 4])));
-        minnamate_core::draw::add(layer.frames.last_mut().unwrap(), square);
+        let square = animx_core::draw::rectangle([(-60.0, -60.0), (60.0, 60.0)], 0.0, None, Some(animx_core::doc::Paint::Solid([0.0; 4])));
+        animx_core::draw::add(layer.frames.last_mut().unwrap(), square);
         if let Some(Element::Instance(i)) = ed.element_mut(ElementRef { layer: 1, keyframe: 0, element: 0 }) {
             i.kind = SymbolKind::Button;
         }

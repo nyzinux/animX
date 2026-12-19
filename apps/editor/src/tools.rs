@@ -237,7 +237,7 @@ impl Tool {
         }
     }
 
-    /// Whether minnamate has this tool yet. The others show dimmed, and
+    /// Whether animx has this tool yet. The others show dimmed, and
     /// neither a click nor their key picks them.
     pub fn ready(self) -> bool {
         !matches!(
@@ -271,7 +271,7 @@ impl Tool {
     fn tooltip(self) -> String {
         let keys = self.keys();
         let name = if keys.is_empty() { self.name().to_string() } else { format!("{} ({keys})", self.name()) };
-        if self.ready() { name } else { format!("{name}\nNot in minnamate yet") }
+        if self.ready() { name } else { format!("{name}\nNot in animx yet") }
     }
 }
 
@@ -369,7 +369,7 @@ fn swappable(ed: &Editor) -> bool {
 }
 
 /// Tool keys, then D, X and J. egui ignores extra Shift and Alt when matching,
-/// so the most-modified keys go first; keys of tools minnamate lacks are taken
+/// so the most-modified keys go first; keys of tools animx lacks are taken
 /// too, so Shift+R can't fall through to R. Alt+letter is a menu's on Windows.
 pub fn keys(ctx: &egui::Context, ed: &mut Editor) {
     let alt = ctx.input(|i| i.modifiers.alt);
@@ -806,7 +806,7 @@ fn colors(ui: &mut Ui, ed: &mut Editor, more: Rect) {
 /// A 22×22 swatch, 1 px black then 1 px white around it. The fill is a
 /// square of color, or of its gradient; the stroke a 2 px band of it around a
 /// dark hole. "No color" is white, with a red slash.
-fn swatch(p: &Painter, r: Rect, color: Color32, gradient: Option<&minnamate_core::doc::Gradient>, ring: bool) {
+fn swatch(p: &Painter, r: Rect, color: Color32, gradient: Option<&animx_core::doc::Gradient>, ring: bool) {
     let none = no_color(color) && gradient.is_none();
     p.rect_filled(r, 0.0, Color32::BLACK);
     p.rect_filled(r.shrink(1.0), 0.0, Color32::WHITE);
@@ -877,7 +877,7 @@ fn gap_icon(gap: Gap) -> Icon {
 }
 
 /// One option slot: a toggle, a one-shot command, or a mode menu (a glyph
-/// with the corner triangle). Options minnamate lacks show faint.
+/// with the corner triangle). Options animx lacks show faint.
 fn option(ui: &mut Ui, ed: &mut Editor, opt: Opt, rect: Rect) {
     // ponytail: Smooth, Straighten and the Brush and Pencil modes aren't built (shapes don't smooth, brushes only paint normally).
     let (icon, label, on, enabled, menu) = match opt {
@@ -1019,7 +1019,7 @@ mod tests {
     use eframe::egui::accesskit::Role;
     use eframe::egui::{Key, Modifiers};
     use egui_kittest::kittest::Queryable;
-    use minnamate_core::doc::Element;
+    use animx_core::doc::Element;
 
     use super::*;
     use crate::app::testkit::*;
@@ -1116,7 +1116,7 @@ mod tests {
             press(&mut h, mods, key);
             assert_eq!(h.state().tool, tool, "{mods:?} {key:?}");
         }
-        // Keys of tools minnamate lacks do nothing, rather than fall through to the plain key.
+        // Keys of tools animx lacks do nothing, rather than fall through to the plain key.
         for (mods, key) in [(shift, Key::R), (shift, Key::B), (shift, Key::H), (Modifiers::ALT.plus(shift), Key::H), (none, Key::Y)] {
             press(&mut h, mods, key);
             assert_eq!(h.state().tool, Selection, "{mods:?} {key:?}");

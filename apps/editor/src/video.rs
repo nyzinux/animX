@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use minnamate_core::doc::{BitmapInstance, BitmapItem, Element, Frame, Matrix, Media, Tween};
-use minnamate_core::video;
+use animx_core::doc::{BitmapInstance, BitmapItem, Element, Frame, Matrix, Media, Tween};
+use animx_core::video;
 
 use crate::app::Editor;
 
@@ -41,7 +41,7 @@ pub fn import(ed: &mut Editor, path: &Path) {
 // ponytail: Animate embeds a video as one video item its timeline plays; as bitmaps the frames
 // play wherever bitmaps do (the SWF, HTML5 Canvas), at the cost of the file's size.
 fn place(ed: &mut Editor, name: &str, frames: Vec<Vec<u8>>) {
-    let folder = (1..).map(|n| if n == 1 { name.to_string() } else { format!("{name} {n}") }).find(|f| !minnamate_core::library::in_use(&ed.doc, f)).unwrap_or_default();
+    let folder = (1..).map(|n| if n == 1 { name.to_string() } else { format!("{name} {n}") }).find(|f| !animx_core::library::in_use(&ed.doc, f)).unwrap_or_default();
     ed.new_layer();
     let (l, start) = (ed.layer, ed.frame);
     let (tx, ty) = ed.to_local((0.0, 0.0));
@@ -63,7 +63,7 @@ fn place(ed: &mut Editor, name: &str, frames: Vec<Vec<u8>>) {
 
 #[cfg(test)]
 mod tests {
-    use minnamate_core::tiny_skia::Pixmap;
+    use animx_core::tiny_skia::Pixmap;
 
     use super::*;
     use crate::app::Action;

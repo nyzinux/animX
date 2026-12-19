@@ -1,8 +1,8 @@
 //! Paint Bucket (K), Ink Bottle (S) and Eyedropper (I): click-to-apply color tools.
 
 use eframe::egui::{Color32, CursorIcon, Painter, PointerButton, Rect, Response, Ui, Vec2, vec2};
-use minnamate_core::doc::{Element, Paint, Point, Rgba, Stroke};
-use minnamate_core::paint::{self, Picked};
+use animx_core::doc::{Element, Paint, Point, Rgba, Stroke};
+use animx_core::paint::{self, Picked};
 
 use crate::app::Editor;
 use crate::icons;
@@ -181,7 +181,7 @@ fn eyedrop(ed: &mut Editor, picked: Picked) {
         Picked::Stroke(Stroke { paint: Paint::Gradient(g), width, .. }) => {
             (ed.stroke_gradient, ed.stroke_width, ed.tool) = (Some(g), width, Tool::InkBottle);
         }
-        _ => ed.log("The Eyedropper can't pick a stroke's bitmap, or fills minnamate doesn't read, yet."),
+        _ => ed.log("The Eyedropper can't pick a stroke's bitmap, or fills animx doesn't read, yet."),
     }
 }
 
@@ -236,7 +236,7 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
 #[cfg(test)]
 mod tests {
     use eframe::egui::{self, Color32, Key, Modifiers, PointerButton, vec2};
-    use minnamate_core::doc::{Element, Paint, Shape};
+    use animx_core::doc::{Element, Paint, Shape};
 
     use crate::app::testkit::*;
     use crate::app::{Editor, PropsTab};
@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn gradients_pour_into_each_area_or_lock_across_them() {
-        use minnamate_core::doc::{Gradient, GradientKind, Matrix};
+        use animx_core::doc::{Gradient, GradientKind, Matrix};
         let mut h = blank();
         h.state_mut().tool = Tool::Rectangle;
         mouse_drag(&mut h, (100.0, 100.0), (200.0, 150.0));
@@ -399,7 +399,7 @@ mod tests {
         };
         let fit = |(x0, y0): (f32, f32), (x1, y1): (f32, f32)| {
             let mut g = Gradient::new(GradientKind::Linear);
-            g.fit(minnamate_core::hit::Rect { min: (x0, y0), max: (x1, y1) });
+            g.fit(animx_core::hit::Rect { min: (x0, y0), max: (x1, y1) });
             g.matrix
         };
         // Each area takes the gradient across itself.

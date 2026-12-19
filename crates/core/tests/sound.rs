@@ -4,9 +4,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use minnamate_core::doc::{Document, Element, Instance, Symbol, SymbolKind};
-use minnamate_core::sound::{Codec, Compression, Effect, FrameSound, Sound, Sync};
-use minnamate_core::{swf_export, xfl, xfl_write};
+use animx_core::doc::{Document, Element, Instance, Symbol, SymbolKind};
+use animx_core::sound::{Codec, Compression, Effect, FrameSound, Sound, Sync};
+use animx_core::{swf_export, xfl, xfl_write};
 use swf::{AudioCompression, SoundEvent, Tag};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -64,10 +64,10 @@ fn doc_with_sounds() -> Document {
     let instance = Instance {
         symbol: "Clip".into(),
         kind: SymbolKind::MovieClip,
-        matrix: minnamate_core::doc::Matrix::IDENTITY,
+        matrix: animx_core::doc::Matrix::IDENTITY,
         pivot: (0.0, 0.0),
-        color: minnamate_core::doc::ColorTransform::IDENTITY,
-        looping: minnamate_core::doc::Loop::Loop,
+        color: animx_core::doc::ColorTransform::IDENTITY,
+        looping: animx_core::doc::Loop::Loop,
         first_frame: 0,
         extra: Default::default(),
     };

@@ -4,8 +4,8 @@
 //! playback on the stage honours stop, play and goto.
 
 use eframe::egui::{self, Align, Align2, Color32, FontId, Id, Layout, Rect, ScrollArea, Sense, Stroke, TextFormat, Ui, pos2, text::LayoutJob, vec2};
-use minnamate_core::doc::LayerKind;
-use minnamate_core::script::{self, Command, Dialect, Lex, Step, Stmt, Track};
+use animx_core::doc::LayerKind;
+use animx_core::script::{self, Command, Dialect, Lex, Step, Stmt, Track};
 
 use crate::app::Editor;
 use crate::icons::{self, Icon};
@@ -380,7 +380,7 @@ fn run_frame(ed: &mut Editor, now: f64, depth: u32) {
 mod tests {
     use eframe::egui::{Key, Modifiers};
     use egui_kittest::kittest::Queryable;
-    use minnamate_core::doc::Document;
+    use animx_core::doc::Document;
 
     use super::*;
     use crate::app::Action;

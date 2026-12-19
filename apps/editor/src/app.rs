@@ -8,10 +8,10 @@ use eframe::egui::{
     self, Color32, ColorImage, CornerRadius, FontId, Frame, Key, Modifiers, Rect, Sense, Stroke,
     TextureHandle, TextureOptions, Ui, Vec2, pos2, vec2,
 };
-use minnamate_core::doc::{Document, Element, LayerKind, Matrix, Paint, Point, Rgba, Shape, Timeline};
-use minnamate_core::hit::{self, ElementRef};
-use minnamate_core::render::{render_layer, render_timeline};
-use minnamate_core::{arrange, draw, symbols, transform, xfl, xfl_write};
+use animx_core::doc::{Document, Element, LayerKind, Matrix, Paint, Point, Rgba, Shape, Timeline};
+use animx_core::hit::{self, ElementRef};
+use animx_core::render::{render_layer, render_timeline};
+use animx_core::{arrange, draw, symbols, transform, xfl, xfl_write};
 
 use crate::icons::Icon;
 use crate::tools::Tool;
@@ -84,8 +84,8 @@ pub enum Action {
     CreateMotionTween,
     CreateShapeTween,
     /// Insert Keyframe and Clear Keyframe inside a motion tween: one property, or all.
-    InsertPropertyKeyframe(Option<minnamate_core::motion::Kind>),
-    ClearPropertyKeyframe(Option<minnamate_core::motion::Kind>),
+    InsertPropertyKeyframe(Option<animx_core::motion::Kind>),
+    ClearPropertyKeyframe(Option<animx_core::motion::Kind>),
     SplitMotion,
     /// Modify > Shape: a shape tween's hints.
     AddShapeHint,
@@ -292,7 +292,7 @@ fn cached<K: std::hash::Hash + Eq>(
     cache: &mut std::collections::HashMap<K, (TextureHandle, u64)>,
     id: K,
     key: u64,
-    render: impl FnOnce() -> Option<minnamate_core::tiny_skia::Pixmap>,
+    render: impl FnOnce() -> Option<animx_core::tiny_skia::Pixmap>,
 ) -> Option<egui::TextureId> {
     use std::collections::hash_map::Entry;
     if cache.get(&id).map(|(_, k)| *k) == Some(key) {
@@ -424,11 +424,11 @@ pub struct Editor {
     pub stroke_color: Color32,
     pub fill_color: Color32,
     /// The fill and stroke as gradients (color.rs); None draws the solid colors above.
-    pub fill_gradient: Option<minnamate_core::doc::Gradient>,
-    pub stroke_gradient: Option<minnamate_core::doc::Gradient>,
+    pub fill_gradient: Option<animx_core::doc::Gradient>,
+    pub stroke_gradient: Option<animx_core::doc::Gradient>,
     pub stroke_width: f32,
-    pub stroke_cap: minnamate_core::doc::Cap,
-    pub stroke_join: minnamate_core::doc::Join,
+    pub stroke_cap: animx_core::doc::Cap,
+    pub stroke_join: animx_core::doc::Join,
     pub brush_size: f32,
     /// The Brush's Smoothing, 0 to 100.
     pub brush_smoothing: f32,
@@ -536,7 +536,7 @@ impl Editor {
         // Ctrl+= and Ctrl+- zoom the stage. egui would zoom its whole UI with them
         // while a dialog keeps them from `shortcuts`.
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        let logo = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/logo.png")).ok().map(|icon| {
+        let logo = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png")).ok().map(|icon| {
             let image = ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
             ctx.load_texture("logo", image, TextureOptions::LINEAR)
         });
@@ -584,10 +584,10 @@ impl Editor {
             fill_gradient: None,
             stroke_gradient: None,
             stroke_width: 1.0,
-            stroke_cap: minnamate_core::doc::Cap::Round,
-            stroke_join: minnamate_core::doc::Join::Round,
+            stroke_cap: animx_core::doc::Cap::Round,
+            stroke_join: animx_core::doc::Join::Round,
             brush_size: 10.0,
-            brush_smoothing: minnamate_core::draw::BRUSH_SMOOTHING,
+            brush_smoothing: animx_core::draw::BRUSH_SMOOTHING,
             corner_radius: 0.0,
             polystar_sides: 5,
             polystar_star: false,
@@ -968,7 +968,7 @@ impl Editor {
         // A motion tween's target, inside its span, gets a position keyframe instead.
         let frame = self.frame;
         for r in self.selection.clone() {
-            minnamate_core::motion::edit_shown(self.timeline_mut(), r, frame, |el| hit::translate(el, dx, dy));
+            animx_core::motion::edit_shown(self.timeline_mut(), r, frame, |el| hit::translate(el, dx, dy));
         }
     }
 
@@ -1056,7 +1056,7 @@ impl Editor {
                 self.edit_timeline(|_, tl| {
                     for (&(r, _), m) in boxes.iter().zip(&moves) {
                         // A motion tween's target, inside its span, gets keyframes instead.
-                        minnamate_core::motion::edit_shown(tl, r, frame, |el| transform::transform(el, m));
+                        animx_core::motion::edit_shown(tl, r, frame, |el| transform::transform(el, m));
                     }
                     sel.clone()
                 });
@@ -1080,7 +1080,7 @@ impl Editor {
                     .collect();
                 self.edit_timeline(|_, tl| {
                     for &(r, p) in &fixed {
-                        minnamate_core::motion::edit_shown(tl, r, frame, |el| transform::remove_transform(el, p));
+                        animx_core::motion::edit_shown(tl, r, frame, |el| transform::remove_transform(el, p));
                     }
                     sel.clone()
                 });
@@ -1139,7 +1139,7 @@ impl Editor {
             tl.layers[l].insert_blank_keyframe(f);
         }
         // A parented layer's keyframe holds its drawings in its parent's object's space.
-        if let Some(into) = minnamate_core::layer_motion::parenting(tl, l, f).inverse().filter(|m| *m != Matrix::IDENTITY) {
+        if let Some(into) = animx_core::layer_motion::parenting(tl, l, f).inverse().filter(|m| *m != Matrix::IDENTITY) {
             let mut el = Element::Shape(shape);
             transform::transform(&mut el, &into);
             let Element::Shape(s) = el else { unreachable!() };
@@ -1152,8 +1152,8 @@ impl Editor {
     }
 
     /// The stroke the drawing tools use now.
-    pub fn stroke(&self) -> minnamate_core::doc::Stroke {
-        use minnamate_core::doc::Stroke;
+    pub fn stroke(&self) -> animx_core::doc::Stroke {
+        use animx_core::doc::Stroke;
         let paint = self.stroke_gradient.clone().map_or(Paint::Solid(rgba(self.stroke_color)), Paint::Gradient);
         Stroke { width: self.stroke_width, paint, cap: self.stroke_cap, join: self.stroke_join }
     }
@@ -1595,7 +1595,7 @@ impl Editor {
             Action::CutFrames | Action::CopyFrames if timeline::available(self, action) => {
                 timeline::command(self, action);
                 // Ctrl+Alt+V only reaches us as egui-winit's Paste event, which needs text on the clipboard.
-                ctx.copy_text("Minnamate frames".into());
+                ctx.copy_text("AnimX frames".into());
             }
             Action::CutFrames | Action::CopyFrames => {}
             Action::SelectAll | Action::InvertSelection => {
@@ -1884,7 +1884,7 @@ impl Editor {
         ctx: &egui::Context,
         name: &str,
         key: u64,
-        render: impl FnOnce(&Editor) -> Option<minnamate_core::tiny_skia::Pixmap>,
+        render: impl FnOnce(&Editor) -> Option<animx_core::tiny_skia::Pixmap>,
     ) -> Option<egui::TextureId> {
         let mut textures = std::mem::take(&mut self.textures);
         let id = cached(ctx, &mut textures, name.to_string(), key, || render(self));
@@ -2100,7 +2100,7 @@ impl Editor {
             let title = self.title.clone();
             let modal = egui::Modal::new(egui::Id::new("save-changes")).show(ctx, |ui| {
                 ui.set_width(400.0);
-                ui.label(egui::RichText::new("Minnamate").strong());
+                ui.label(egui::RichText::new("AnimX").strong());
                 ui.add_space(6.0);
                 ui.label(format!("Save changes to \"{title}\" before closing?"));
                 ui.add_space(12.0);
@@ -2127,7 +2127,7 @@ impl Editor {
         if let Some(message) = self.error.clone() {
             let modal = egui::Modal::new(egui::Id::new("error")).show(ctx, |ui| {
                 ui.set_max_width(420.0);
-                ui.label(egui::RichText::new("Minnamate").strong());
+                ui.label(egui::RichText::new("AnimX").strong());
                 ui.add_space(6.0);
                 ui.label(message);
                 ui.add_space(10.0);
@@ -2146,7 +2146,7 @@ impl Editor {
                         ui.add(egui::Image::new((logo, vec2(64.0, 64.0))).corner_radius(8));
                     }
                     ui.vertical(|ui| {
-                        ui.label(egui::RichText::new("Minnamate").heading().strong());
+                        ui.label(egui::RichText::new("AnimX").heading().strong());
                         ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                         ui.label(egui::RichText::new("An open-source animation editor.").color(theme::TEXT_DIM));
                     });
@@ -2212,7 +2212,7 @@ fn recent_file() -> Option<PathBuf> {
     if cfg!(test) {
         return None;
     }
-    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("Minnamate").join("recent.txt"))
+    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("AnimX").join("recent.txt"))
 }
 
 fn load_recent() -> Vec<PathBuf> {
@@ -2237,8 +2237,8 @@ impl eframe::App for Editor {
             self.end_gesture();
         }
         let title = match self.home.doc_open {
-            true => format!("{}{} - Minnamate", self.title, if self.dirty { "*" } else { "" }),
-            false => "Minnamate".to_string(),
+            true => format!("{}{} - AnimX", self.title, if self.dirty { "*" } else { "" }),
+            false => "AnimX".to_string(),
         };
         if ctx.data_mut(|d| d.get_temp::<String>(egui::Id::new("window-title"))) != Some(title.clone()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -2750,7 +2750,7 @@ mod tests {
         assert!(!timeline::available(h.state(), Action::PasteFrames));
         clipboard(&mut h, Modifiers::COMMAND | Modifiers::ALT, egui::Event::Copy);
         click_cell(&mut h, (2, 3), Modifiers::NONE);
-        clipboard(&mut h, Modifiers::COMMAND | Modifiers::ALT, egui::Event::Paste("Minnamate frames".into()));
+        clipboard(&mut h, Modifiers::COMMAND | Modifiers::ALT, egui::Event::Paste("AnimX frames".into()));
         assert_eq!(keys(h.state())[2], [(0, 3), (3, 1), (4, 8)]);
     }
 
@@ -2764,7 +2764,7 @@ mod tests {
         drag_cells(&mut h, (1, 10), (1, 14), Modifiers::NONE);
         let ed = h.state();
         assert_eq!(keys(ed)[1], [(0, 14), (14, 1)]);
-        assert!(matches!(ed.timeline().layers[1].frames[0].tween, minnamate_core::doc::Tween::Classic { .. }));
+        assert!(matches!(ed.timeline().layers[1].frames[0].tween, animx_core::doc::Tween::Classic { .. }));
         assert_eq!((ed.tl.sel.iter().copied().collect::<Vec<_>>(), ed.layer), (vec![(1, 14)], 1));
 
         // Alt+drag copies Blink's keyframe to frame 5.
@@ -2921,7 +2921,7 @@ mod tests {
         h.state_mut().resolve(Answer::Cancel, &ctx);
         assert_eq!((h.state().all_elements().len(), h.state().confirm), (1, None));
 
-        let dir = std::env::temp_dir().join(format!("minnamate-save-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("animx-save-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("drawing.fla");
         assert!(h.state_mut().save_to(path.clone()), "{:?}", h.state().error);
@@ -3907,7 +3907,7 @@ mod tests {
     fn escape_leaves_a_value_entered_before_be() {
         use egui::{Event, Key};
         use egui_kittest::kittest::Queryable;
-        use minnamate_core::doc::Tween;
+        use animx_core::doc::Tween;
         let ease = |h: &Harness<'_, Editor>| match h.state().timeline().layers[1].frames[0].tween {
             Tween::Classic { ease, .. } => ease,
             _ => f32::NAN,

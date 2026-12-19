@@ -1,4 +1,4 @@
-// minnamate's HTML5 Canvas player. It plays `movie` (movie.js) on <canvas id="movie">:
+// animx's HTML5 Canvas player. It plays `movie` (movie.js) on <canvas id="movie">:
 // every timeline's frames come as display lists, so playing is moving each timeline's
 // playhead, keeping movie clips in step with what their parents show, running the
 // frame scripts of the frames entered, and drawing.

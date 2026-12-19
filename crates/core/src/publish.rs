@@ -1,6 +1,6 @@
 //! Publish settings and File > Publish. A document's settings live in its XFL's
 //! PublishSettings.xml: a `<flash_profile>` per profile, made of sections (`<PublishFormatProperties>`,
-//! `<PublishFlashProperties>`...) of one-value elements. The model reads the settings minnamate
+//! `<PublishFlashProperties>`...) of one-value elements. The model reads the settings animx
 //! publishes with and writes them back into the sections as read, everything else as it was.
 
 use std::collections::BTreeSet;
@@ -425,7 +425,7 @@ fn page(title: &str, swf: &str, doc: &Document) -> String {
 mod tests {
     use super::*;
 
-    /// A trimmed PublishSettings.xml as Animate writes them, with a setting minnamate doesn't read.
+    /// A trimmed PublishSettings.xml as Animate writes them, with a setting animx doesn't read.
     const ANIMATES: &str = r#"<?xml version="1.0" encoding="UTF-8" ?>
 <flash_profiles>
 <flash_profile version="1.0" name="Default" current="false">
@@ -466,7 +466,7 @@ mod tests {
         assert_eq!((p.png.target.on, p.png.size, p.png.transparent), (true, Some((275, 200)), true));
         assert!(s.profiles[1].gif.target.on && !s.profiles[1].swf.on);
 
-        // Written and read back: the same settings, and what minnamate doesn't read as it was.
+        // Written and read back: the same settings, and what animx doesn't read as it was.
         let mut s = s;
         s.profiles[0].png.size = None;
         let xml = s.to_xml("movie");
@@ -496,7 +496,7 @@ mod tests {
 
     #[test]
     fn publish_writes_each_format_beside_the_document() {
-        let dir = std::env::temp_dir().join(format!("minnamate-publish-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("animx-publish-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let fla = dir.join("movie.fla");
         let mut doc = Document::new(100.0, 50.0, 12.0);

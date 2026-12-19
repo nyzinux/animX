@@ -7,11 +7,11 @@ use eframe::egui::{
     self, Align, Color32, CursorIcon, FontId, Key, Layout, Margin, Modifiers, Painter, Pos2, Rect, RichText, Sense, Stroke,
     StrokeKind, Ui, emath::GuiRounding, pos2, vec2,
 };
-use minnamate_core::doc::{self, Element, Frame, Instance, Layer, LayerKind, Matrix, Paint, Point, Seg, Shape, TextKind, Timeline, Tween};
-use minnamate_core::hit::{self, ElementRef, Grip};
-use minnamate_core::render::render_timeline;
-use minnamate_core::tiny_skia as sk;
-use minnamate_core::{draw, text};
+use animx_core::doc::{self, Element, Frame, Instance, Layer, LayerKind, Matrix, Paint, Point, Seg, Shape, TextKind, Timeline, Tween};
+use animx_core::hit::{self, ElementRef, Grip};
+use animx_core::render::render_timeline;
+use animx_core::tiny_skia as sk;
+use animx_core::{draw, text};
 
 use crate::app::{Action, Editor, PropsTab, ViewPort, hash};
 use crate::cursors::{self, Cursor};
@@ -747,7 +747,7 @@ fn dots(ed: &mut Editor, ctx: &egui::Context, vp: &ViewPort) -> Option<egui::Tex
 /// Instance `r` as it shows at the current frame: a classic tween moves it
 /// between its keyframes (along a motion guide), and parenting after its parent.
 pub(crate) fn shown_instance(ed: &Editor, r: ElementRef) -> Option<Instance> {
-    minnamate_core::layer_motion::shown_instance(ed.timeline(), r, ed.frame)
+    animx_core::layer_motion::shown_instance(ed.timeline(), r, ed.frame)
 }
 
 /// The Selection tool's look for every selected object but raw shapes (they
@@ -1659,10 +1659,10 @@ mod tests {
         let mut h = blank();
         let ed = h.state_mut();
         for name in ["character_walk_cycle_body", "left_arm_upper_rig"] {
-            minnamate_core::symbols::new_symbol(&mut ed.doc, name, doc::SymbolKind::MovieClip).unwrap();
+            animx_core::symbols::new_symbol(&mut ed.doc, name, doc::SymbolKind::MovieClip).unwrap();
         }
         ed.edit_library_symbol("character_walk_cycle_body");
-        let transform = minnamate_core::doc::Matrix::IDENTITY;
+        let transform = animx_core::doc::Matrix::IDENTITY;
         ed.editing.push(crate::app::EditTarget { symbol: "left_arm_upper_rig".into(), transform, frame: 0, layer: 0, isolated: true });
         h.set_size(egui::vec2(960.0, 600.0));
         h.run();

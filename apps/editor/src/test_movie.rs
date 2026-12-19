@@ -1,17 +1,17 @@
 //! Control > Test (Ctrl+Enter): plays the whole movie in its own window, the main
 //! timeline and each movie clip on its own frames, running the frame scripts
-//! (minnamate_core::player), with the sounds. What they trace goes to the Output panel.
+//! (animx_core::player), with the sounds. What they trace goes to the Output panel.
 //! Its buttons answer the pointer: Over under it, Down while pressed, as far as their Hit
 //! frame reaches.
 
 use std::collections::BTreeSet;
 
 use eframe::egui::{self, Color32, ColorImage, CursorIcon, Frame, Rect, TextureHandle, TextureOptions, ViewportBuilder, ViewportId, pos2, vec2};
-use minnamate_core::button::{self, Live};
-use minnamate_core::display::display_list;
-use minnamate_core::doc::{Document, Point};
-use minnamate_core::player::Player;
-use minnamate_core::render::render_playing;
+use animx_core::button::{self, Live};
+use animx_core::display::display_list;
+use animx_core::doc::{Document, Point};
+use animx_core::player::Player;
+use animx_core::render::render_playing;
 
 use crate::app::{Editor, PanelId};
 

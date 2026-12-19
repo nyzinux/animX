@@ -4,7 +4,7 @@
 //! view, where a layer's head is dragged onto the layer it should follow.
 
 use eframe::egui::{self, Align, Layout, Painter, Pos2, Rect, Stroke, Ui, pos2, vec2};
-use minnamate_core::doc::{LayerKind, Timeline};
+use animx_core::doc::{LayerKind, Timeline};
 
 use crate::app::{Action, Editor};
 use crate::icons::{self, Icon};
@@ -75,7 +75,7 @@ pub(crate) fn paint_kind(p: &Painter, tl: &Timeline, l: usize, at: Pos2) {
         LayerKind::Guide if tl.parent(l + 1) == Some(l) => Icon::LayerMotionGuide,
         LayerKind::Guide => Icon::LayerGuide,
         // A layer with a motion tween is a tween layer.
-        LayerKind::Normal if layer.frames.iter().any(|k| matches!(k.tween, minnamate_core::doc::Tween::Motion(_))) => Icon::MotionTween,
+        LayerKind::Normal if layer.frames.iter().any(|k| matches!(k.tween, animx_core::doc::Tween::Motion(_))) => Icon::MotionTween,
         LayerKind::Normal => Icon::Layer,
     };
     icons::paint(p, Rect::from_center_size(at + vec2(TYPE_ICON_X, 0.0), vec2(15.0, 15.0)), icon, theme::TEXT_DIM);
@@ -274,8 +274,8 @@ pub(crate) fn parent_menu(ui: &Ui, ed: &mut Editor, open: bool) {
 mod tests {
     use eframe::egui::{self, Modifiers, Pos2, pos2, vec2};
     use egui_kittest::kittest::Queryable;
-    use minnamate_core::doc::{Cap, Element, Join, LayerKind, Paint, Path, Point, Seg, Stroke};
-    use minnamate_core::draw;
+    use animx_core::doc::{Cap, Element, Join, LayerKind, Paint, Path, Point, Seg, Stroke};
+    use animx_core::draw;
 
     use super::PARENTING_W;
     use crate::app::testkit::*;

@@ -1,11 +1,11 @@
 [package]
-name = "minnamate-cli"
+name = "animx-cli"
 version.workspace = true
 edition.workspace = true
 
 [[bin]]
-name = "minnamate-cli"
+name = "animx-cli"
 path = "src/main.rs"
 
 [dependencies]
-minnamate-core = { path = "../../crates/core" }
+animx-core = { path = "../../crates/core" }

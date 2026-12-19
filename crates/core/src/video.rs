@@ -16,7 +16,7 @@ pub fn ffmpeg() -> bool {
 pub fn frames(path: &Path, fps: f32) -> Result<Vec<Vec<u8>>> {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("minnamate-video-{}-{n}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("animx-video-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
     let run = Command::new("ffmpeg")
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"])
@@ -49,7 +49,7 @@ mod tests {
             eprintln!("skipped: no ffmpeg on the PATH");
             return;
         }
-        let dir = std::env::temp_dir().join(format!("minnamate-video-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("animx-video-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let video = dir.join("clip.mp4");
         let made = Command::new("ffmpeg")

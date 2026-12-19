@@ -4,9 +4,9 @@
 //! (docs/animate-ui.md §7.3, §7.2.4). The dialogs stack: Swap Symbol can open Duplicate Symbol.
 
 use eframe::egui::{self, Align, Align2, Color32, FontId, Frame, Key, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
-use minnamate_core::doc::{Element, SymbolKind};
-use minnamate_core::hit::ElementRef;
-use minnamate_core::{library, symbols};
+use animx_core::doc::{Element, SymbolKind};
+use animx_core::hit::ElementRef;
+use animx_core::{library, symbols};
 
 use crate::app::{Action, Editor};
 use crate::icons::{self, Icon};
@@ -365,7 +365,7 @@ fn apply_swap(ed: &mut Editor, s: &Swap) {
 mod tests {
     use eframe::egui::Modifiers;
     use egui_kittest::kittest::Queryable;
-    use minnamate_core::doc::Matrix;
+    use animx_core::doc::Matrix;
 
     use super::*;
     use crate::app::testkit::*;

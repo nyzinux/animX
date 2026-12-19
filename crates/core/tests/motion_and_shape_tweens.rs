@@ -4,9 +4,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use minnamate_core::doc::*;
-use minnamate_core::hit::ElementRef;
-use minnamate_core::{draw, hit, motion, render::render, swf_export, symbols, transform, xfl, xfl_write};
+use animx_core::doc::*;
+use animx_core::hit::ElementRef;
+use animx_core::{draw, hit, motion, render::render, swf_export, symbols, transform, xfl, xfl_write};
 use swf::{PlaceObjectAction, Tag};
 
 fn scratch(name: &str) -> PathBuf {
@@ -97,7 +97,7 @@ fn tweens_round_trip() {
 fn tweens_play() {
     let doc = doc();
     let (start, mid) = (render(&doc, 0, 1.0).unwrap().0, render(&doc, 6, 1.0).unwrap().0);
-    let rgb = |p: &minnamate_core::tiny_skia::Pixmap, x: u32, y: u32| {
+    let rgb = |p: &animx_core::tiny_skia::Pixmap, x: u32, y: u32| {
         let c = p.pixel(x, y).unwrap().demultiply();
         [c.red(), c.green(), c.blue()]
     };

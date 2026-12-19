@@ -8,8 +8,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use eframe::egui::{self, Color32, Painter, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
-use minnamate_core::doc::{Document, Frame, LayerKind, Timeline};
-use minnamate_core::sound::{self, Effect, FrameSound, Pcm, Sound, Sync};
+use animx_core::doc::{Document, Frame, LayerKind, Timeline};
+use animx_core::sound::{self, Effect, FrameSound, Pcm, Sound, Sync};
 
 use crate::app::Editor;
 use crate::audio::{Owner, Player, Voice};
@@ -485,7 +485,7 @@ pub fn movie(state: &mut State, doc: &Document, frame: Option<u32>) {
 mod tests {
     use eframe::egui::Modifiers;
     use egui_kittest::kittest::Queryable;
-    use minnamate_core::doc::Document;
+    use animx_core::doc::Document;
 
     use super::*;
     use crate::app::testkit::*;
@@ -530,7 +530,7 @@ mod tests {
 
     /// An empty folder for one test.
     fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("minnamate-sound-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("animx-sound-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

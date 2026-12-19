@@ -8,9 +8,9 @@ use eframe::egui::{
     self, Align, Align2, Color32, ColorImage, FontId, Frame, Key, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind,
     TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
-use minnamate_core::export::{self, Format};
-use minnamate_core::publish::{self, Image, Settings, Target};
-use minnamate_core::swf_export;
+use animx_core::export::{self, Format};
+use animx_core::publish::{self, Image, Settings, Target};
+use animx_core::swf_export;
 
 use crate::app::{Action, Editor};
 use crate::icons::{self, Icon};
@@ -401,7 +401,7 @@ fn options(ui: &mut Ui, d: &mut Dialog, stem: &str, dir: Option<&Path>, stage: (
             widgets::row(ui, |ui| {
                 widgets::checkbox(ui, &mut p.compress, "Compress movie");
                 ui.add_enabled_ui(p.compress, |ui| {
-                    // ponytail: LZMA needs an encoder minnamate doesn't have; Deflate it is.
+                    // ponytail: LZMA needs an encoder animx doesn't have; Deflate it is.
                     widgets::pick(ui, "Compression", 0, &[(0, "Deflate", true), (1, "LZMA", false)], 90.0);
                 });
             });
@@ -438,7 +438,7 @@ fn options(ui: &mut Ui, d: &mut Dialog, stem: &str, dir: Option<&Path>, stage: (
         Shown::Canvas => {
             output(ui, &mut p.html, stem, "html", "Web page", dir);
             ui.add_space(4.0);
-            let about = "The page, and its movie as a script of the same name beside it, which runtime.js (minnamate's player) plays on a canvas. Bitmaps go in images/.";
+            let about = "The page, and its movie as a script of the same name beside it, which runtime.js (animx's player) plays on a canvas. Bitmaps go in images/.";
             ui.label(RichText::new(about).color(theme::TEXT_DIM));
         }
         Shown::Gif => {
@@ -579,7 +579,7 @@ fn export_dialog(ctx: &egui::Context, ed: &mut Editor) {
         if clear {
             doc.to_mut().background[3] = 0.0;
         }
-        if let Ok((pixmap, _)) = minnamate_core::render::render(&doc, frame, fit) {
+        if let Ok((pixmap, _)) = animx_core::render::render(&doc, frame, fit) {
             let image = ColorImage::from_rgba_premultiplied([pixmap.width() as usize, pixmap.height() as usize], pixmap.data());
             x.preview = Some((ctx.load_texture("export-preview", image, TextureOptions::LINEAR), key));
         }
@@ -723,7 +723,7 @@ fn export_to(ed: &mut Editor, x: &Export, frame: u32, path: &Path) {
 }
 
 /// Logs what an export wrote, or shows why it couldn't.
-fn report(ed: &mut Editor, done: minnamate_core::Result<(Vec<PathBuf>, std::collections::BTreeSet<String>)>) {
+fn report(ed: &mut Editor, done: animx_core::Result<(Vec<PathBuf>, std::collections::BTreeSet<String>)>) {
     match done {
         Ok((files, skipped)) => {
             match &files[..] {
@@ -808,9 +808,9 @@ mod tests {
 
     #[test]
     fn saving_keeps_a_settings_file_it_cant_read() {
-        let dir = std::env::temp_dir().join(format!("minnamate-unread-settings-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("animx-unread-settings-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        minnamate_core::xfl_write::save(&minnamate_core::doc::Document::new(550.0, 400.0, 24.0), &dir).unwrap();
+        animx_core::xfl_write::save(&animx_core::doc::Document::new(550.0, 400.0, 24.0), &dir).unwrap();
         let mangled = "<flash_profiles><flash_profile name=\"Mine\">";
         std::fs::write(dir.join(publish::FILE), mangled).unwrap();
         let mut h = Harness::builder().with_size(vec2(1600.0, 900.0)).build_eframe(|cc| Editor::new(&cc.egui_ctx, Some(dir.clone())));

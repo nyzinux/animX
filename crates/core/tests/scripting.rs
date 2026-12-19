@@ -4,10 +4,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use minnamate_core::doc::{Document, Timeline};
-use minnamate_core::player::Player;
-use minnamate_core::render::{render, render_playing};
-use minnamate_core::{html5, swf_export, xfl, xfl_write};
+use animx_core::doc::{Document, Timeline};
+use animx_core::player::Player;
+use animx_core::render::{render, render_playing};
+use animx_core::{html5, swf_export, xfl, xfl_write};
 use swf::avm1::read::Reader;
 use swf::avm1::types::Action;
 use swf::Tag;
@@ -142,13 +142,13 @@ fn html5_canvas_publishing() {
 
 #[test]
 fn html5_canvas_publishes_bitmaps() {
-    use minnamate_core::doc::{BitmapFill, BitmapInstance, BitmapItem, Element, Extra, Matrix, Media, Paint};
+    use animx_core::doc::{BitmapFill, BitmapInstance, BitmapItem, Element, Extra, Matrix, Media, Paint};
     let mut doc = Document::new(100.0, 100.0, 24.0);
-    let mut pm = minnamate_core::tiny_skia::Pixmap::new(4, 2).unwrap();
-    pm.fill(minnamate_core::tiny_skia::Color::from_rgba8(255, 0, 0, 255));
+    let mut pm = animx_core::tiny_skia::Pixmap::new(4, 2).unwrap();
+    pm.fill(animx_core::tiny_skia::Color::from_rgba8(255, 0, 0, 255));
     doc.media.push(Media::Bitmap(BitmapItem::new("red.png", pm.encode_png().unwrap())));
     let fill = BitmapFill { name: "red.png".into(), matrix: Matrix::IDENTITY, clipped: false, extra: Extra::default() };
-    let tiled = minnamate_core::draw::rectangle([(0.0, 0.0), (50.0, 50.0)], 0.0, None, Some(Paint::Bitmap(fill)));
+    let tiled = animx_core::draw::rectangle([(0.0, 0.0), (50.0, 50.0)], 0.0, None, Some(Paint::Bitmap(fill)));
     let placed = BitmapInstance { name: "red.png".into(), matrix: Matrix { tx: 60.0, ..Matrix::IDENTITY }, extra: Extra::default() };
     doc.scenes[0].layers[0].frames[0].elements.extend([Element::Shape(tiled), Element::Bitmap(placed)]);
 
@@ -165,7 +165,7 @@ fn html5_canvas_publishes_bitmaps() {
 
 #[test]
 fn the_swf_knows_the_main_timelines_scenes() {
-    use minnamate_core::doc::{ColorTransform, Element, Extra, Instance, Loop, Matrix, Symbol, SymbolKind};
+    use animx_core::doc::{ColorTransform, Element, Extra, Instance, Loop, Matrix, Symbol, SymbolKind};
     // Scene 1 is frames 0..5 and Scene 2 frames 5..8 of the SWF's one timeline.
     let mut doc = Document::new(100.0, 100.0, 24.0);
     doc.scenes[0].layers[0].insert_frames(0, 4);
@@ -224,7 +224,7 @@ console.log(page.exportRoot.currentFrame, page.exportRoot.playing);
 
 #[test]
 fn the_published_page_plays_as_test_movie_does() {
-    use minnamate_core::doc::{ColorTransform, Element, Extra, Instance, Loop, Matrix, Symbol, SymbolKind};
+    use animx_core::doc::{ColorTransform, Element, Extra, Instance, Loop, Matrix, Symbol, SymbolKind};
     let dir = scratch("html5_page");
     html5::publish(&doc(), &dir, "movie").unwrap();
     let Some(printed) = play_page(&dir, 20) else { return eprintln!("node isn't installed, so the page isn't played") };
@@ -257,7 +257,7 @@ fn the_published_page_plays_as_test_movie_does() {
 
 #[test]
 fn hidden_clips_play_on_undrawn() {
-    use minnamate_core::doc::{ColorTransform, Element, Extra, Instance, Loop, Matrix, Symbol, SymbolKind};
+    use animx_core::doc::{ColorTransform, Element, Extra, Instance, Loop, Matrix, Symbol, SymbolKind};
     let instance = |symbol: &str, kind, (tx, ty), hidden: bool| {
         let mut extra = Extra::default();
         extra.set("isVisible", hidden.then_some("false"));
@@ -299,7 +299,7 @@ fn test_movie_plays_clips_on_their_own_frames() {
     // Frame 2: the clip is on its own second frame, blank; drawn alone, a clip shows its first.
     let (playing, _) = render_playing(&fixture, &player, 1.0, None).unwrap();
     let (still, _) = render(&fixture, 1, 1.0).unwrap();
-    let at = |p: &minnamate_core::tiny_skia::Pixmap| {
+    let at = |p: &animx_core::tiny_skia::Pixmap| {
         let c = p.pixel(520, 30).unwrap().demultiply();
         [c.red(), c.green(), c.blue()]
     };
@@ -319,7 +319,7 @@ fn test_movie_plays_clips_on_their_own_frames() {
 
 #[test]
 fn clips_keep_their_instance_names_in_the_swf() {
-    use minnamate_core::doc::{Element, LayerKind};
+    use animx_core::doc::{Element, LayerKind};
     // The clip, named, under a mask (the background's rectangle), which takes the depth before it.
     let mut doc = doc();
     let tl = &mut doc.scenes[0];

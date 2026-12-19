@@ -1,5 +1,5 @@
 [package]
-name = "minnamate-core"
+name = "animx-core"
 version.workspace = true
 edition.workspace = true
 

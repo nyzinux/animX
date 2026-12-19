@@ -2,7 +2,7 @@
 //! §3.2): File > Import to the stage or the library, and image files dropped on
 //! the window; the Library's bitmap preview, Bitmap Properties and Update; a
 //! bitmap's Object tab; the Color panel's Bitmap fill; the Magic Wand; and
-//! Modify > Bitmap > Trace Bitmap. minnamate_core::bitmap and ::trace do the work.
+//! Modify > Bitmap > Trace Bitmap. animx_core::bitmap and ::trace do the work.
 
 use std::path::{Path, PathBuf};
 
@@ -10,11 +10,11 @@ use eframe::egui::{
     self, Align, Color32, ColorImage, CursorIcon, Id, Key, Layout, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind,
     TextureHandle, TextureOptions, Ui, pos2, vec2,
 };
-use minnamate_core::bitmap;
-use minnamate_core::doc::{BitmapFill, BitmapInstance, BitmapItem, Element, Extra, Matrix, Media, Paint, Shape};
-use minnamate_core::hit::ElementRef;
-use minnamate_core::tiny_skia as sk;
-use minnamate_core::trace::{self, Smoothing};
+use animx_core::bitmap;
+use animx_core::doc::{BitmapFill, BitmapInstance, BitmapItem, Element, Extra, Matrix, Media, Paint, Shape};
+use animx_core::hit::ElementRef;
+use animx_core::tiny_skia as sk;
+use animx_core::trace::{self, Smoothing};
 
 use crate::app::{Action, Editor};
 use crate::icons::{self, Icon};
@@ -193,7 +193,7 @@ pub fn trace_selected(ed: &mut Editor, threshold: f32, area: f32) {
         .filter_map(|(r, b)| Some((r, Shape { matrix: b.matrix, ..trace::trace(ed.doc.bitmap(&b.name)?, threshold as u32, area as u32)? })))
         .collect();
     if traced.is_empty() {
-        return ed.log("Trace Bitmap needs a bitmap on stage whose image minnamate can read.");
+        return ed.log("Trace Bitmap needs a bitmap on stage whose image animx can read.");
     }
     ed.checkpoint();
     for (r, s) in traced {
@@ -574,7 +574,7 @@ pub fn set_fill(ed: &mut Editor, name: &str) {
     ed.checkpoint();
     for r in shapes {
         let Some(Element::Shape(s)) = ed.element_mut(r) else { continue };
-        let at = minnamate_core::gradient::edge_box(s).map_or((0.0, 0.0), |b| b.min);
+        let at = animx_core::gradient::edge_box(s).map_or((0.0, 0.0), |b| b.min);
         for p in &mut s.fills {
             *p = match p {
                 Paint::Bitmap(b) => Paint::Bitmap(BitmapFill { name: name.into(), ..b.clone() }),
@@ -627,7 +627,7 @@ pub fn fill_swatches(ui: &mut Ui, ed: &mut Editor, shown: &Paint) {
 #[cfg(test)]
 mod tests {
     use eframe::egui::{Key, Modifiers};
-    use minnamate_core::doc::{Element, Paint};
+    use animx_core::doc::{Element, Paint};
 
     use super::*;
     use crate::app::testkit::*;
@@ -712,7 +712,7 @@ mod tests {
         let ed = h.state();
         let Some(Element::Shape(s)) = ed.element(AT) else { panic!("broken apart into a shape") };
         assert!(matches!(&s.fills[..], [Paint::Bitmap(f)] if f.name == "wand.png"));
-        assert_eq!(shape_bounds(ed), minnamate_core::hit::Rect { min: (100.0, 100.0), max: (200.0, 200.0) });
+        assert_eq!(shape_bounds(ed), animx_core::hit::Rect { min: (100.0, 100.0), max: (200.0, 200.0) });
 
         // The wand on the red block: it becomes a shape of its own, selected.
         h.state_mut().tool = Tool::MagicWand;
@@ -722,7 +722,7 @@ mod tests {
         assert_eq!(ed.all_elements().len(), 2);
         let part = ElementRef { element: 1, ..AT };
         assert_eq!(ed.selection, [part]);
-        let b = minnamate_core::hit::bounds(&ed.doc, ed.timeline(), 0, &[part]).unwrap();
+        let b = animx_core::hit::bounds(&ed.doc, ed.timeline(), 0, &[part]).unwrap();
         assert_eq!((b.min, b.max), ((100.0, 100.0), (150.0, 150.0)));
         // Recoloured, then deleted: the rest of the bitmap stays.
         crate::color::restyle(h.state_mut(), crate::color::Style::Fill(Color32::BLACK));

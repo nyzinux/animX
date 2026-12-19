@@ -11,9 +11,9 @@ use eframe::egui::{
     self, Align, Align2, Color32, CursorIcon, FontId, Key, Layout, Modifiers, Painter, Pos2, Rect, Response, RichText,
     Sense, Stroke, StrokeKind, Ui, pos2, vec2,
 };
-use minnamate_core::doc::{Frame, Layer, LayerKind, Rgba, Timeline, Tween};
-use minnamate_core::hit::ElementRef;
-use minnamate_core::symbols;
+use animx_core::doc::{Frame, Layer, LayerKind, Rgba, Timeline, Tween};
+use animx_core::hit::ElementRef;
+use animx_core::symbols;
 
 use crate::app::{Action, Editor, PanelId, PropsTab};
 use crate::icons::{self, Icon};
@@ -1093,7 +1093,7 @@ fn edit_frames(ed: &mut Editor, action: Action, cells: &Cells) {
             _ => {}
         }
         if let Some(before) = before {
-            minnamate_core::layer_motion::keep_shown(&before, tl);
+            animx_core::layer_motion::keep_shown(&before, tl);
         }
         objects
     });

@@ -1,4 +1,4 @@
-# Adobe Animate UI reference for minnamate — part 2: interaction
+# Adobe Animate UI reference for animx — part 2: interaction
 
 Companion to `animate-ui.md` (part 1: layout, theme, panels). Part 2 covers what happens while you work: selection and transform feedback on the stage, timeline gestures and menus, colour controls and tool properties, and the path from the Home screen through New Document to Document Settings.
 
@@ -32,7 +32,7 @@ Ranked by how much each item affects day-to-day resemblance.
 - **R** means recall: a researcher's memory, not verified. A few recall items carry [high · R] because the researcher judged the behaviour long-stable since Flash; they are still unverified.
 - **P1** means the part-1 research behind `animate-ui.md`. It is cited where it covers the same ground, with its own evidence in brackets.
 - **Resolved:** marks a place where sources disagreed. The higher confidence wins. On a tie, newer evidence wins (2024, then 2020–23, then older). Where this document overlaps part 1, it follows part 1 unless its own claim is stronger, so both documents give one answer. §5 lists every resolution.
-- **Clean room.** Everything is described in our own words. Adobe text appears only as short UI labels: menu items, dialog titles, buttons, tooltips, preset names. The researchers measured screenshots printed in books and posted in forums but reproduced nothing from them. minnamate draws all its own glyphs and uses its own fonts (Source Sans 3 or Segoe UI instead of the proprietary Adobe Clean).
+- **Clean room.** Everything is described in our own words. Adobe text appears only as short UI labels: menu items, dialog titles, buttons, tooltips, preset names. The researchers measured screenshots printed in books and posted in forums but reproduced nothing from them. animx draws all its own glyphs and uses its own fonts (Source Sans 3 or Segoe UI instead of the proprietary Adobe Clean).
 - **Research limits.**
   - helpx.adobe.com returns HTTP 403 to scripted fetches, so its pages were read as text from Wayback snapshots (Dec 2024 to Jan 2025) or from search-engine extracts.
   - The shared web-search budget ran out before the fact-check passes, so no new searches were possible.
@@ -66,7 +66,7 @@ All overlays are drawn in screen space and never scale with stage zoom.
 | Default highlight colour (all five types) | Light blue; placeholder #3FA9F5. theme.rs `SELECTION_BOX` is #1F8FFF; both are placeholders. | [low · R; BOX says "blue"] |
 | Outline colour of the first layer | **Resolved:** #00FFFF (cyan). This area recalled #4F80FF from saved XFL [med · R]; P1 found "Layer_1" with color="#00FFFF" in several Animate-saved files and in 2020–24 screenshots [high · P1], and #4F80FF belongs to older files whose first layer is "Layer 1". Always draw the colour stored in the document. | [high · P1] |
 | Free Transform box | 1 px #000000 | [med · R] |
-| Free Transform handle | 6×6 px solid #000000 square. An optional 1 px #FFFFFF rim is a minnamate choice for visibility on the dark pasteboard, not Animate behaviour. | fill [med · R]; size [low]; rim [our choice] |
+| Free Transform handle | 6×6 px solid #000000 square. An optional 1 px #FFFFFF rim is a animx choice for visibility on the dark pasteboard, not Animate behaviour. | fill [med · R]; size [low]; rim [our choice] |
 | Transformation point | Circle, 8 px diameter, #FFFFFF fill, 1 px #000000 ring | shape [high · CIB24, which calls it a circle icon]; fill [med · R]; size [low] |
 | Registration point (instance) | "+" 9×9 px, 1 px #000000 | [low · R] |
 | Symbol-edit origin | "+" about 16×16 px, 1 px #000000 | existence [high · SYM]; size [low] |
@@ -1183,11 +1183,11 @@ Top to bottom. Every tool starts with the header row, then its quick actions (su
 
 ### 4.1 Launch sequence
 
-1. **Splash window.** A splash window appears first [med · R]. minnamate: show its own logo, or skip it.
+1. **Splash window.** A splash window appears first [med · R]. animx: show its own logo, or skip it.
 2. **First-launch question.** Animate asks whether you are new to it or experienced [high · CIB23, LIL-MOD].
    - New users get the **Basic** workspace and beginner preferences; everyone else gets **Essentials** and expert preferences.
    - From v20.5, new users also see the tutorial onboarding panel [high · H-wn20.5].
-   - minnamate: skip both and always use Essentials.
+   - animx: skip both and always use Essentials.
 3. **Home at launch.**
    - Home is the default workspace at launch. It fills the window under the application bar, with no panels and no timeline [high · CIB23]. It shows whenever no document is open [med · P1].
    - It cannot be switched off [med · CF-start, a 2020 user reply].
@@ -1209,7 +1209,7 @@ Top to bottom. Every tool starts with the header row, then its quick actions (su
   - **More Presets** opens the New Document dialog [high · CIB23, CIB24].
   - LIL-ET's presenter finds the HD preset by clicking a small arrow, so some arrow reveals more presets. Where it sits is unknown [low].
 - **Recent documents** are listed [high · H-wn20, CIB23]. The columns are unknown [low].
-- **Tutorials** appear on Home [high for v20 · H-wn20; low for v24]. minnamate: skip them.
+- **Tutorials** appear on Home [high for v20 · H-wn20; low for v24]. animx: skip them.
 
 **Quick-tile strip, measured** [med · CIB23-fig]
 - **Background:** about #232323.
@@ -1292,7 +1292,7 @@ Top to bottom. Every tool starts with the header row, then its quick actions (su
   1. **Width** and **Height** side by side, each 93 px wide, 25 px apart. The values have **no "px" suffix** [high].
   2. **Units:** a full-width dropdown (about 212 px) with a small V-shaped chevron at the right. On the intent tabs it shows "Pixels" and is **greyed out and disabled** [high · CIB23-fig]; on the Advanced tab it is enabled [high · CIB24-fig].
   3. **Frame Rate:** 93 px wide, shown with two decimals, for example "30.00" [high].
-  4. On the intent tabs, a **Platform Type** dropdown at full width, for example "ActionScript 3.0" [high · CIB23-fig]. On the Advanced tab this is **replaced** by the platform name in grey and a one-line description of the platform; for HTML5 Canvas it talks about canvas-based assets, interactivity and publishing web content [high · CIB24-fig]. minnamate writes its own descriptions.
+  4. On the intent tabs, a **Platform Type** dropdown at full width, for example "ActionScript 3.0" [high · CIB23-fig]. On the Advanced tab this is **replaced** by the platform name in grey and a one-line description of the platform; for HTML5 Canvas it talks about canvas-based assets, interactivity and publishing web content [high · CIB24-fig]. animx writes its own descriptions.
 
 **Buttons** (inside the Details panel, bottom right, about 23 px from its right and bottom edges)
 - **Create:** a blue pill about 72 × 31 px with bold white text. The printed sample is about #4673BF; the screen colour is in the Spectrum accent-blue family (about #378EF0).
@@ -1336,10 +1336,10 @@ Top to bottom. Every tool starts with the header row, then its quick actions (su
   - **VR Panorama:** a curved panorama frame with mountains.
   - **VR 360:** a wireframe sphere marked "360°".
   - **WebGL:** a rounded badge.
-  - minnamate must draw its own generic glyphs and not copy the HTML5 or AIR marks.
+  - animx must draw its own generic glyphs and not copy the HTML5 or AIR marks.
 - **Factory Details values:** frame rate **24.00** [high · CIB23, CIB24-fig]; size **550 × 400 px**, units **Pixels** [med · H-doc, H-stage].
 - **Default selection:** HTML5 Canvas is selected when the tab opens [low–med].
-- **minnamate:** enable only ActionScript 3.0 and show the other tiles disabled.
+- **animx:** enable only ActionScript 3.0 and show the other tiles disabled.
 
 ### 4.4 The default new document and "Untitled-1"
 

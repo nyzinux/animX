@@ -194,6 +194,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "animx-cli"
+version = "0.1.0"
+dependencies = [
+ "animx-core",
+]
+
+[[package]]
+name = "animx-core"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "i_overlay",
+ "nanomp3",
+ "roxmltree",
+ "skrifa",
+ "swf",
+ "tiny-skia",
+ "weezl",
+ "zip",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "animx-editor"
+version = "0.1.0"
+dependencies = [
+ "animx-core",
+ "eframe",
+ "egui_kittest",
+ "rfd",
+ "tinyaudio",
+ "winit",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.104"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1898,42 +1934,6 @@ checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
 dependencies = [
  "adler2",
  "simd-adler32",
-]
-
-[[package]]
-name = "minnamate-cli"
-version = "0.1.0"
-dependencies = [
- "minnamate-core",
-]
-
-[[package]]
-name = "minnamate-core"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "i_overlay",
- "nanomp3",
- "roxmltree",
- "skrifa",
- "swf",
- "tiny-skia",
- "weezl",
- "zip",
- "zune-core",
- "zune-jpeg",
-]
-
-[[package]]
-name = "minnamate-editor"
-version = "0.1.0"
-dependencies = [
- "eframe",
- "egui_kittest",
- "minnamate-core",
- "rfd",
- "tinyaudio",
- "winit",
 ]
 
 [[package]]

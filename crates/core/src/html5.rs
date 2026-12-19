@@ -23,7 +23,7 @@ const RUNTIME: &str = include_str!("html5_runtime.js");
 
 // ponytail: Animate's own mark for a Canvas document isn't publicly known, so ours is an
 // attribute of our own, which Animate passes over: there such a document opens as ActionScript 3.0.
-const PLATFORM: &str = "minnamatePlatform";
+const PLATFORM: &str = "animxPlatform";
 
 impl Document {
     /// An HTML5 Canvas document, as New Document's platform type makes one: its scripts are
@@ -91,7 +91,7 @@ fn movie_js(doc: &Document) -> (String, BTreeSet<String>, Vec<(String, Vec<u8>)>
             timelines.push((name, js));
         }
     }
-    let mut out = String::from("// Published by minnamate: the movie runtime.js plays on index.html's canvas.\nvar movie = {\n");
+    let mut out = String::from("// Published by animx: the movie runtime.js plays on index.html's canvas.\nvar movie = {\n");
     let _ = writeln!(out, "  width: {},\n  height: {},\n  fps: {},\n  background: \"{}\",", doc.width, doc.height, doc.frame_rate, hex(doc.background));
     let mut files = Vec::new();
     out.push_str("  images: [\n");

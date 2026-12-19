@@ -8,10 +8,10 @@
 use std::collections::BTreeSet;
 
 use eframe::egui::{self, Color32, Id, Painter, Pos2, Rect, Response, RichText, Stroke, Ui, pos2, vec2};
-use minnamate_core::doc::{Element, Frame, LayerKind, Matrix, Point, Rotate, SymbolKind, Tween};
-use minnamate_core::hit::{self, ElementRef};
-use minnamate_core::motion::{self, Kind, Motion};
-use minnamate_core::{display, shape_tween, symbols};
+use animx_core::doc::{Element, Frame, LayerKind, Matrix, Point, Rotate, SymbolKind, Tween};
+use animx_core::hit::{self, ElementRef};
+use animx_core::motion::{self, Kind, Motion};
+use animx_core::{display, shape_tween, symbols};
 
 use crate::app::{Action, Editor};
 use crate::cursors::Cursor;
@@ -148,7 +148,7 @@ pub fn property_keys(ed: &mut Editor, action: Action, cells: &BTreeSet<(usize, u
             let Some(key) = tl.layers.get_mut(l).and_then(|layer| layer.keyframe_at(f).map(|k| &mut layer.frames[k])) else { continue };
             let own = match key.elements.first() {
                 Some(Element::Instance(i)) => i.color,
-                _ => minnamate_core::doc::ColorTransform::IDENTITY,
+                _ => animx_core::doc::ColorTransform::IDENTITY,
             };
             let at = f - key.index;
             let Tween::Motion(m) = &mut key.tween else { continue };
@@ -324,7 +324,7 @@ fn ease_row(ui: &mut Ui, ease: &mut f32, let_go: &mut bool) {
 }
 
 /// Sets instance `r`'s color effect, or keys it where the playhead is inside its motion tween.
-pub fn set_color(ed: &mut Editor, r: ElementRef, c: minnamate_core::doc::ColorTransform) {
+pub fn set_color(ed: &mut Editor, r: ElementRef, c: animx_core::doc::ColorTransform) {
     let frame = ed.frame;
     motion::edit_shown(ed.timeline_mut(), r, frame, |el| {
         if let Element::Instance(i) = el {
@@ -691,7 +691,7 @@ mod tests {
         h.state_mut().selection = vec![r];
         crate::free_transform::about_pivot(h.state_mut(), Matrix::rotate(0.5), None);
         h.state_mut().align_to_stage = true;
-        h.state_mut().run(Action::Align(minnamate_core::arrange::Align::Edges { y: false, at: 0.0 }), &ctx);
+        h.state_mut().run(Action::Align(animx_core::arrange::Align::Edges { y: false, at: 0.0 }), &ctx);
         let left = |h: &Harness<'_, Editor>, f| {
             let ed = h.state();
             hit::bounds(&ed.doc, ed.timeline(), f, &[r]).unwrap().min.0
@@ -730,7 +730,7 @@ mod tests {
         // The Text tool types in it where it shows: a click at its start, a Shift+click at its
         // end selects it all, and typing replaces it. It keeps its own place.
         let Some(Element::Text(b)) = before else { panic!("text") };
-        let width = minnamate_core::text::layout(&b).width;
+        let width = animx_core::text::layout(&b).width;
         h.state_mut().tool = Tool::Text;
         mouse_click(&mut h, (300.5, 88.0));
         let end = on_stage(&h, (299.0 + width, 88.0));
@@ -738,7 +738,7 @@ mod tests {
         h.event(egui::Event::Text("d".into()));
         h.step();
         let Some(Element::Text(t)) = h.state().element(r).cloned() else { panic!("text") };
-        assert_eq!((minnamate_core::text::string(&t).as_str(), t.matrix), ("d", b.matrix));
+        assert_eq!((animx_core::text::string(&t).as_str(), t.matrix), ("d", b.matrix));
     }
 
     #[test]
@@ -777,11 +777,11 @@ mod tests {
 
     /// A shape tween from a red square at (100, 100) to a blue one at (300, 150), frames 1 to 11.
     fn squares(gpu: bool) -> Harness<'static, Editor> {
-        use minnamate_core::doc::Paint;
+        use animx_core::doc::Paint;
         let builder = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0);
         let mut h = if gpu { builder.wgpu() } else { builder }.build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.state_mut().new_document(550.0, 400.0, 24.0);
-        let square = |x: f32, y: f32, c| Element::Shape(minnamate_core::draw::rectangle([(x, y), (x + 100.0, y + 100.0)], 0.0, None, Some(Paint::Solid(c))));
+        let square = |x: f32, y: f32, c| Element::Shape(animx_core::draw::rectangle([(x, y), (x + 100.0, y + 100.0)], 0.0, None, Some(Paint::Solid(c))));
         let shape = Tween::Shape { ease: 0.0, angular: false, hints: Vec::new() };
         h.state_mut().timeline_mut().layers[0].frames = vec![
             Frame { index: 0, duration: 10, tween: shape, elements: vec![square(100.0, 100.0, [1.0, 0.0, 0.0, 1.0])], extra: Default::default() },
@@ -983,7 +983,7 @@ mod tests {
     /// The tween fixture with the ball's layer a motion tween bent into a curve, a shape
     /// tween on a new layer (one keyframe a shape, the next a circle), and a broken one.
     fn showcase() -> Harness<'static, Editor> {
-        use minnamate_core::doc::{Paint, Stroke};
+        use animx_core::doc::{Paint, Stroke};
         let mut h = harness(true);
         h.run();
         let ed = h.state_mut();
@@ -999,17 +999,17 @@ mod tests {
             let from = (**m).clone();
             m.bend(&from, 15, (0.0, -120.0));
         }
-        let pivot = |tl: &minnamate_core::doc::Timeline, f: u32| match motion::target_at(&tl.layers[1].frames[0], f) {
+        let pivot = |tl: &animx_core::doc::Timeline, f: u32| match motion::target_at(&tl.layers[1].frames[0], f) {
             Some(Element::Instance(i)) => i.matrix.apply(i.pivot),
             _ => panic!("the ball"),
         };
         let grow = Matrix::scale(1.5, 1.5).about(pivot(tl, 12));
-        motion::edit_shown(tl, ball, 12, |el| minnamate_core::transform::transform(el, &grow));
+        motion::edit_shown(tl, ball, 12, |el| animx_core::transform::transform(el, &grow));
         let turn = Matrix::rotate(0.8).about(pivot(tl, 20));
-        motion::edit_shown(tl, ball, 20, |el| minnamate_core::transform::transform(el, &turn));
-        let black = Stroke { width: 2.0, paint: Paint::Solid([0.0, 0.0, 0.0, 1.0]), cap: minnamate_core::doc::Cap::Round, join: minnamate_core::doc::Join::Round };
-        let square = minnamate_core::draw::rectangle([(60.0, 300.0), (140.0, 380.0)], 0.0, Some(black.clone()), Some(Paint::Solid([1.0, 0.6, 0.0, 1.0])));
-        let circle = minnamate_core::draw::oval([(420.0, 290.0), (520.0, 390.0)], Some(black), Some(Paint::Solid([0.2, 0.4, 1.0, 1.0])));
+        motion::edit_shown(tl, ball, 20, |el| animx_core::transform::transform(el, &turn));
+        let black = Stroke { width: 2.0, paint: Paint::Solid([0.0, 0.0, 0.0, 1.0]), cap: animx_core::doc::Cap::Round, join: animx_core::doc::Join::Round };
+        let square = animx_core::draw::rectangle([(60.0, 300.0), (140.0, 380.0)], 0.0, Some(black.clone()), Some(Paint::Solid([1.0, 0.6, 0.0, 1.0])));
+        let circle = animx_core::draw::oval([(420.0, 290.0), (520.0, 390.0)], Some(black), Some(Paint::Solid([0.2, 0.4, 1.0, 1.0])));
         let at = tl.insert_layer(0, "Morph");
         let morph = &mut tl.layers[at];
         morph.frames[0].elements = vec![Element::Shape(square)];

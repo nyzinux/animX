@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.png" width="500" alt="AnimX Logo"></p>
+<p align="center"><img src="assets/logo.png" width="600" alt="AnimX Logo"></p>
 
 # 
 An open-source, AI-assisted clean-room alternative to Adobe Animate, written in Rust. It opens Animate's `.fla` files in an editor laid out like Animate's, and publishes SWF movies that play in Ruffle.
@@ -13,22 +13,22 @@ An open-source, AI-assisted clean-room alternative to Adobe Animate, written in 
 On Windows, with [Rust](https://rustup.rs) installed:
 
 ```powershell
-cargo run -p minnamate-editor --release                    # the Home screen: new document or recent files
-cargo run -p minnamate-editor --release -- path\to\movie.fla
+cargo run -p animx-editor --release                    # the Home screen: new document or recent files
+cargo run -p animx-editor --release -- path\to\movie.fla
 ```
 
-After the first build you can start `target\release\minnamate.exe` directly, and drag `.fla` files onto its window.
+After the first build you can start `target\release\animx.exe` directly, and drag `.fla` files onto its window.
 
 The editor follows Animate's shortcuts: Enter plays, `,` and `.` step frames, F5/F6/F7 insert frames and keyframes, F8 converts the selection to a symbol, Ctrl+Enter tests the movie, Ctrl+Z undoes, and the tool letters (V, R, O, N, Y, L, H, Z...) pick tools.
 
 ## Command line
 
 ```sh
-cargo run -p minnamate-cli -- render movie.fla --frame 12 -o frame.png   # one frame as PNG; frames start at 1
-cargo run -p minnamate-cli -- swf movie.fla -o movie.swf                 # SWF, plays in Ruffle
-cargo run -p minnamate-cli -- html5 movie.fla -o movie-web               # HTML5 Canvas page
-cargo run -p minnamate-cli -- gif movie.fla -o movie.gif                 # also: image, png-sequence, video (ffmpeg), publish
-cargo run -p minnamate-cli -- spritesheet movie.fla --symbol EXPORT -o sheet   # sheet.png + sheet.xml (Sparrow v2)
+cargo run -p animx-cli -- render movie.fla --frame 12 -o frame.png   # one frame as PNG; frames start at 1
+cargo run -p animx-cli -- swf movie.fla -o movie.swf                 # SWF, plays in Ruffle
+cargo run -p animx-cli -- html5 movie.fla -o movie-web               # HTML5 Canvas page
+cargo run -p animx-cli -- gif movie.fla -o movie.gif                 # also: image, png-sequence, video (ffmpeg), publish
+cargo run -p animx-cli -- spritesheet movie.fla --symbol EXPORT -o sheet   # sheet.png + sheet.xml (Sparrow v2)
 ```
 
 `spritesheet` takes a symbol, or a library folder for every symbol in it, and `--format` sparrow-v2, starling, json, json-array, cocos2d-v2, cocos2d-v3 or easeljs. In the editor it's the Library's right-click Generate Sprite Sheet.
@@ -44,5 +44,7 @@ The commands take a `.fla` file or an unpacked XFL folder. They print `warning: 
 
 Run `cargo test`. Contributors should read the clean-room rules in [AGENTS.md](AGENTS.md) first.
 
-## Note
-Minnamate is not something I am proud of due to it's vibecoded nature, but hey, fuck big corpos.
+## License
+AnimX is free and open-source software, released under the MIT License. See [LICENSE](LICENSE) for the full text.
+
+Copyright (c) 2026 Nyzinux.

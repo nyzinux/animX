@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use eframe::egui::{self, Color32, ColorImage, Painter, Rect, TextureHandle, TextureOptions, pos2, vec2};
-use minnamate_core::tiny_skia::{self as sk, FillRule, LineCap, LineJoin, PathBuilder, Pixmap, Transform};
+use animx_core::tiny_skia::{self as sk, FillRule, LineCap, LineJoin, PathBuilder, Pixmap, Transform};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Icon {
@@ -673,7 +673,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, tint: Color32) {
     let ctx = painter.ctx();
     let ppp = ctx.pixels_per_point();
     let px = (rect.width().min(rect.height()) * ppp).round().max(1.0) as u32;
-    let id = egui::Id::new("minnamate-icons");
+    let id = egui::Id::new("animx-icons");
     let cached = ctx.data_mut(|d| d.get_temp_mut_or_default::<Cache>(id).0.get(&(icon, px)).cloned());
     let tex = cached.unwrap_or_else(|| {
         let tex = ctx.load_texture(format!("icon-{icon:?}-{px}"), rasterize(icon, px), TextureOptions::LINEAR);

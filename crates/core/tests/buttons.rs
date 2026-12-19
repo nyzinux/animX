@@ -3,11 +3,11 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use minnamate_core::button::{self, Live};
-use minnamate_core::display::display_list;
-use minnamate_core::doc::*;
-use minnamate_core::render::render_live;
-use minnamate_core::{draw, swf_export};
+use animx_core::button::{self, Live};
+use animx_core::display::display_list;
+use animx_core::doc::*;
+use animx_core::render::render_live;
+use animx_core::{draw, swf_export};
 use swf::{ButtonState, Tag};
 
 const COLORS: [Rgba; 4] = [[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0], [0.0, 0.0, 0.0, 1.0]];

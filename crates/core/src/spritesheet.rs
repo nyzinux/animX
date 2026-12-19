@@ -419,7 +419,7 @@ impl Sheet {
     fn texture_atlas(&self, image_name: &str, pivot: bool) -> String {
         let mut s = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
         let _ = writeln!(s, "<TextureAtlas imagePath=\"{}\">", xml(image_name));
-        s.push_str("\t<!-- Created with minnamate -->\n");
+        s.push_str("\t<!-- Created with animx -->\n");
         for f in &self.frames {
             let (x, y, w, h) = f.rect;
             let _ = write!(s, "\t<SubTexture name=\"{}\" x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\"", xml(&f.name));
@@ -456,7 +456,7 @@ impl Sheet {
         s.push_str(if array { "],\n" } else { "},\n" });
         let _ = write!(
             s,
-            "\"meta\": {{\n\t\"app\": \"minnamate\",\n\t\"version\": \"{}\",\n\t\"image\": {},\n\t\"format\": \"RGBA8888\",\n\t\"size\": {{\"w\":{},\"h\":{}}},\n\t\"scale\": \"1\"\n}}\n}}\n",
+            "\"meta\": {{\n\t\"app\": \"animx\",\n\t\"version\": \"{}\",\n\t\"image\": {},\n\t\"format\": \"RGBA8888\",\n\t\"size\": {{\"w\":{},\"h\":{}}},\n\t\"scale\": \"1\"\n}}\n}}\n",
             env!("CARGO_PKG_VERSION"),
             json(image_name),
             self.image.width(),
@@ -694,7 +694,7 @@ mod tests {
 
     #[test]
     fn export_writes_the_png_and_its_data() {
-        let dir = std::env::temp_dir().join(format!("minnamate-sheet-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("animx-sheet-{}", std::process::id()));
         let doc = doc();
         let opts = Options { format: DataFormat::Cocos2dV3, ..Options::default() };
         let (files, _) = export(&doc, &symbols_in(&doc, "Anims/Walk"), &opts, &dir.join("walk.whatever")).unwrap();

@@ -6,8 +6,8 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use minnamate_core::doc::{Document, Element, Matrix, Paint, Rotate, TextAlign, TextKind, Tween};
-use minnamate_core::{render::render, text, xfl, xfl_write};
+use animx_core::doc::{Document, Element, Matrix, Paint, Rotate, TextAlign, TextKind, Tween};
+use animx_core::{render::render, text, xfl, xfl_write};
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tween")

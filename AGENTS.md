@@ -1,4 +1,4 @@
-# minnamate
+# animx
 
 Clean-room, open-source alternative to Adobe Animate, in Rust.
 
@@ -8,7 +8,7 @@ Clean-room, open-source alternative to Adobe Animate, in Rust.
 - Don't brand anything "Flash" or "Animate".
 
 ## Layout
-- `crates/core` (minnamate-core): the document model and everything that reads, plays, draws or writes it.
+- `crates/core` (animx-core): the document model and everything that reads, plays, draws or writes it.
   - `doc.rs`: the model. Geometry is in pixels; XFL edge strings are in twips (1/20 px).
   - `xfl.rs` / `xfl_write.rs`: .fla and XFL folders. Saving keeps every attribute and element the model doesn't read (`Extra`).
   - `display.rs`: playback rules (keyframes, tweens, graphic symbols, masks). The renderer, hit testing and the SWF export all go through it.
@@ -26,8 +26,8 @@ Clean-room, open-source alternative to Adobe Animate, in Rust.
   - Publishing: `publish.rs` (PublishSettings.xml profiles, File > Publish), `export.rs` (image, animated GIF, PNG sequence, video through ffmpeg), `encode.rs` (JPEG and GIF encoders), `spritesheet.rs` (Generate Sprite Sheet: symbols' frames drawn as published, trimmed, duplicates stacked, packed Basic or MaxRects into a PNG, with Sparrow v2, Starling, JSON, JSON-Array, cocos2D v2/v3 or EaselJS data; frames named `Symbol0000`).
   - Text: `text.rs` (layout, glyph outlines), `fonts.rs` (installed fonts).
   - Sound: `sound.rs` (library sounds in `doc.sounds`, WAV and MP3 bytes as imported; a keyframe's sound via `Frame::sound`/`set_sound`, kept as its DOMFrame attributes; decoding; which sounds a timeline plays), `sound_swf.rs` (DefineSound, StartSound, a stream per timeline in ADPCM). `video.rs`: Import Video's frames through ffmpeg.
-- `apps/cli` (minnamate-cli): `render <fla|folder> --frame N`, `swf`, `html5` (HTML5 Canvas publish), the exports `image`, `gif`, `png-sequence`, `video` and `publish`, and `spritesheet --symbol NAME` (a symbol, or a library folder for all its symbols). The render command is the oracle loop: diff its PNG against Animate's PNG export of the same frame. `swf` output should play in Ruffle; the tests parse it back with the `swf` crate.
-- `apps/editor` (binary `minnamate`), egui 0.36 / eframe, laid out like Animate 2024's Essentials workspace:
+- `apps/cli` (animx-cli): `render <fla|folder> --frame N`, `swf`, `html5` (HTML5 Canvas publish), the exports `image`, `gif`, `png-sequence`, `video` and `publish`, and `spritesheet --symbol NAME` (a symbol, or a library folder for all its symbols). The render command is the oracle loop: diff its PNG against Animate's PNG export of the same frame. `swf` output should play in Ruffle; the tests parse it back with the `swf` crate.
+- `apps/editor` (binary `animx`), egui 0.36 / eframe, laid out like Animate 2024's Essentials workspace:
   - `app.rs`: state, actions, undo, keyboard routing, layout. Several documents open as tabs: the one in front keeps its state in `Editor`'s fields, the others wait in `Session`s (`Editor::exchange` swaps them). The tab row (`doc_tabs`) drags tabs to reorder them and lists those that don't fit behind ">>".
   - The window's parts:
     - `home.rs`: Home screen, New Document, Document Settings.
@@ -54,7 +54,7 @@ Clean-room, open-source alternative to Adobe Animate, in Rust.
 - The GUI must look like Adobe Animate. Icons are our own SVG-path drawings in `icons.rs`, rasterized with tiny-skia; never copy Adobe artwork or fonts.
 - Every document change goes through `Editor::checkpoint()` (or `checkpoint_gesture` for drags) so undo works.
 - Menus and context menus use the light style: `theme::context_menu`, `theme::menu_item`.
-- See the UI: `cargo test -p minnamate-editor -- --ignored screenshot` writes PNGs to target/screenshots (headless wgpu).
+- See the UI: `cargo test -p animx-editor -- --ignored screenshot` writes PNGs to target/screenshots (headless wgpu).
 - eframe's `links` feature is off: its `webbrowser` dep links shlwapi, which the bundled MinGW linker (GNU toolchain) lacks.
 
 ## Check

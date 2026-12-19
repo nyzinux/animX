@@ -1,6 +1,6 @@
-# Adobe Animate UI reference for minnamate
+# Adobe Animate UI reference for animx
 
-Target: Adobe Animate 2024 (24.0.x, the final release line) on Windows, in the Essentials workspace, with the default Dark theme, at 100% UI scale. minnamate's editor (`apps/editor`, egui 0.36) should match it at first glance and in behaviour.
+Target: Adobe Animate 2024 (24.0.x, the final release line) on Windows, in the Essentials workspace, with the default Dark theme, at 100% UI scale. animx's editor (`apps/editor`, egui 0.36) should match it at first glance and in behaviour.
 
 This file merges four researched and fact-checked notes: workspace and theme (§4), timeline (§5), tools (§6), and Properties, Library, menus and shortcuts (§7). §1–§3 give the build order and the values to build with, after resolving where the notes disagreed. §8 lists what is still unknown. Written 13 Oct 2026.
 
@@ -17,7 +17,7 @@ This file merges four researched and fact-checked notes: workspace and theme (§
 - Everything here describes Animate in our own words. Only short UI labels are reproduced. Don't paste Adobe help text into code or docs.
 - Glyph descriptions are geometry for drawing original art in `icons.rs`. Never copy, trace or embed Adobe images, icons or fonts, and don't commit screenshots.
 - No Adobe fonts, even open-licensed ones: no Adobe Clean, no Source Sans, no Source Han.
-- Nothing is branded "Flash" or "Animate": no "An" lettering. Write "minnamate Help" and "About minnamate", and leave out Adobe-service items.
+- Nothing is branded "Flash" or "Animate": no "An" lettering. Write "animx Help" and "About animx", and leave out Adobe-service items.
 
 ---
 
@@ -369,7 +369,7 @@ Windows, Essentials, default theme, Animate 2024 (v24.x). Source keys in this pa
 ```
 
 Legend:
-- [M] is the app logo (use minnamate's own logo). [H] is the Home button; its Windows position is unverified. [>] is Test Movie, [^] is Share, [W] is the workspace switcher.
+- [M] is the app logo (use animx's own logo). [H] is the Home button; its Windows position is unverified. [>] is Test Movie, [^] is Share, [W] is the workspace switcher.
 - [T] is a tool button, [i] is a collapsed-panel icon, `=` is the panel menu (hamburger), and `<<` / `>>` are the dock collapse and expand buttons. The Tools column's header holds `<<` and, below it, the clipped "Tools" tab stub and its panel menu (§6.1).
 - [S]v is the Edit Scene menu and [C]v is the Edit Symbols menu.
 - [R] is the Rotation tool, [+] is Center Stage, [#] is "Clip content outside the stage", `< >` are the zoom-step arrows, and [100% v] is the zoom field with its dropdown.
@@ -400,7 +400,7 @@ Legend:
 ### 4.2 Application bar (Windows)
 One custom-drawn row replaces the OS title bar: the logo, menus, right-hand buttons and window controls all share it [med, recall]. It is about 30 px tall [low], with a bar_bg (#2F2F2F) background [med, PM P]. No document title is shown [low].
 
-1. **App icon** [low]: 16×16 at x = 8, vertically centred. Clicking it opens the standard Windows system menu (Restore / Move / Size / Minimize / Maximize / Close). Use minnamate's own logo.
+1. **App icon** [low]: 16×16 at x = 8, vertically centred. Clicking it opens the standard Windows system menu (Restore / Move / Size / Minimize / Maximize / Close). Use animx's own logo.
 2. **Home button.** Glyph: a house, a 12 px square under a 45° roof with a door gap at the bottom centre. It exists, sits at the top left of the interface, and returns to the Home screen [high, S4]. On macOS it is in the app bar next to the window buttons [med, S13]. On Windows, put it right after the app icon, before `File` [low].
 3. **Menus, in order** [high, recall; PM P]: `File  Edit  View  Insert  Modify  Text  Commands  Control  Debug  Window  Help`.
    - Text is 12 px in menubar_text (#C0C0C0) [med, PM P], with about 8 px horizontal padding and about 24 px hit height [low].
@@ -1294,7 +1294,7 @@ Notes:
 | label_flag / comment / anchor | red / green / gold | [high family; S4. low hex] | label_name / label_comment / label_anchor |
 | first layer outline colour | #00FFFF | [high; S23, S29–S32] | layer_color_first |
 
-### 5.11 Differences from the minnamate editor (noted at research time; recheck `timeline.rs`)
+### 5.11 Differences from the animx editor (noted at research time; recheck `timeline.rs`)
 `theme.rs` already carries the timeline colours above; the layout items below were noted against `apps/editor/src/timeline.rs` during research.
 
 **Colours (theme.rs), now applied:** `MOTION_TWEEN` #9C8B43, `CLASSIC_TWEEN` #78609E, `SHAPE_TWEEN` ≈ #AE6F42, `FRAME_SPAN` #909090, `FRAME_CELL` / `FRAME_CELL_5TH` #2F2F2F / #3A3A3A, `PLAYHEAD` ≈ #4A80CC, `LAYER_SELECTED` #40618E. Still open: `TOGGLED` #494949 → #545454 (§5.2).
@@ -1860,7 +1860,7 @@ Adobe Animate 2024 (v24.0.x), Windows, Essentials workspace, default Dark theme.
   - Adobe's 2021–2022 doc screenshots show panels of about #323232, which is the Dark theme. Treat Dark as the default [med, P]; §4.7 confirms it [high].
   - Because 24.0 claims more working space, heights measured on 2021–2022 screenshots are upper bounds. Expect 24.0 to be a few px tighter [low].
 - **24.0 is the last feature release.** Adobe's 2026 help pages say Animate is in maintenance mode (bug and security fixes, no new features). The newest build listed is 24.0.15 [high, S1, S38].
-- **Clean-room rule:** every icon below is plain geometry to redraw from scratch. Functional labels may be copied; product names may not. Write "minnamate Help" and "About minnamate", and drop Adobe-service items. Never draw the "An" lettering.
+- **Clean-room rule:** every icon below is plain geometry to redraw from scratch. Functional labels may be copied; product names may not. Write "animx Help" and "About animx", and drop Adobe-service items. Never draw the "An" lettering.
 
 ### 7.1 Shared visual tokens for these panels (Dark theme)
 These are the 2021–22 P readings. The last column gives the palette token (§2) that applies in 2024.
@@ -1944,7 +1944,7 @@ These are the 2021–22 P readings. The last column gives the palette token (§2
 
 #### 7.2.2 Doc tab (in order) [section order med, P]
 1. **Header** [high, P]
-   - Icon, 20 px. Animate draws an outlined square with "An" lettering. **minnamate must draw its own document glyph** instead, for example a page with a folded corner [clean-room].
+   - Icon, 20 px. Animate draws an outlined square with "An" lettering. **animx must draw its own document glyph** instead, for example a page with a folded corner [clean-room].
    - Line 1: file name (for example "Untitled-1"), about #9A9A9A.
    - Line 2: document type, about #8A8A8A, for example "HTML5 Canvas Document". The 20.0 build just said "Document" in italics.
 2. **Quick actions: 4 toggle buttons.** Buttons 1 and 2 are on in the captures [med, P].
@@ -2128,7 +2128,7 @@ These are the 2021–22 P readings. The last column gives the palette token (§2
      - A **Classic Ease** button opens the preset popup in three columns [med, P]: No Ease, Classic Ease, Ease In, Ease Out, Ease In Out, Custom; then Quad, Cubic, Quart, Quint, Sine, Back, Circ, Bounce, Elastic; then a graph preview. Double-click a preset to apply it [high, S7].
      - Next to it: a pencil (custom ease) and an intensity field [0], range −100…100. Negative values ease in [high, S7].
      - "Each property separately" adds rows for Position, Rotation, Scale, Color and Filters [high, S7].
-     - Rotate [Auto ▾] (None / Auto / CW / CCW) with a times field [med]. S7 calls None the default, but that is legacy text. JSFL documents frame.motionTweenRotate as defaulting to "auto" (R), and minnamate's XFL reader already treats a missing attribute as Auto.
+     - Rotate [Auto ▾] (None / Auto / CW / CCW) with a times field [med]. S7 calls None the default, but that is legacy text. JSFL documents frame.motionTweenRotate as defaulting to "auto" (R), and animx's XFL reader already treats a missing attribute as Auto.
      - Checkboxes in 2 columns: [x] Snap, [ ] Orient to path, [ ] Color along path, [ ] Scale along path, [ ] Sync, [x] Scale [items high, S7, S41; defaults med].
      - A full-width **Remove Tween** button [high, S2].
    - **Shape tween:** Ease (with presets) and Blend [Distributive ▾ / Angular] [med, S44 + R].
@@ -2288,7 +2288,7 @@ Notation: "│" is a separator and "▸" a submenu; "·" separates items written
   - │ Check Spelling... · Spelling Setup...
   - │ Font Embedding... (the same dialog as the Embed button) [med, S27]
 - **Commands** [first 3 high, S19; the rest med]:
-  - Manage Saved Commands... · Get More Commands... · Run Command... Get More Commands links to Adobe's add-ons site; minnamate should drop it or point it somewhere else.
+  - Manage Saved Commands... · Get More Commands... · Run Command... Get More Commands links to Adobe's add-ons site; animx should drop it or point it somewhere else.
   - │ Copy Font Names for ActionScript [low] · Copy Motion as XML [high, S7] · Export Motion XML · Import Motion XML. Help text words the last two as Export/Import Motion as XML (S7).
   - "Convert AS3 to HTML5 Canvas document" (S39) predates File > Convert To and is probably gone [low].
   - Commands the user saves (History panel menu > Save As Command) are listed here [high, S19].
@@ -2325,7 +2325,7 @@ Notation: "│" is a separator and "▸" a submenu; "·" separates items written
   - │ Updates...
   - │ Sign In / Sign Out
   - │ About <App>
-  - In minnamate, use "minnamate" for the product name and drop the Adobe-account items.
+  - In animx, use "animx" for the product name and drop the Adobe-account items.
 
 ### 7.5 Core Windows shortcuts
 - **Tools** [high · TO S3 (April 2024 shortcut export), §6.3–§6.4]:

@@ -7,10 +7,10 @@ use std::ops::Range;
 
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{self, Area, Color32, EventFilter, Id, Key, Modifiers, Painter, Rect, Response, Stroke, StrokeKind, Ui, vec2};
-use minnamate_core::doc::{Element, Extra, Matrix, Point, Rgba, Text, TextAlign, TextKind, TextRun};
-use minnamate_core::fonts;
-use minnamate_core::hit::ElementRef;
-use minnamate_core::text::{self, Layout};
+use animx_core::doc::{Element, Extra, Matrix, Point, Rgba, Text, TextAlign, TextKind, TextRun};
+use animx_core::fonts;
+use animx_core::hit::ElementRef;
+use animx_core::text::{self, Layout};
 
 use crate::app::{Editor, rgba};
 use crate::icons::Icon;
@@ -435,7 +435,7 @@ fn element(ed: &Editor, r: ElementRef) -> Option<&Element> {
 /// The text being typed as text `r` holds it: a motion tween's, typed where it shows, keeps its own place.
 fn held(ed: &Editor, r: ElementRef, s: &Session) -> Text {
     match element(ed, r) {
-        Some(Element::Text(own)) if minnamate_core::motion::tweening(ed.timeline(), r, s.frame) => Text { matrix: own.matrix, ..s.text.clone() },
+        Some(Element::Text(own)) if animx_core::motion::tweening(ed.timeline(), r, s.frame) => Text { matrix: own.matrix, ..s.text.clone() },
         _ => s.text.clone(),
     }
 }
@@ -591,7 +591,7 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
 #[cfg(test)]
 mod tests {
     use eframe::egui::{Event, Key, Modifiers};
-    use minnamate_core::doc::{Document, Symbol, SymbolKind};
+    use animx_core::doc::{Document, Symbol, SymbolKind};
 
     use super::*;
     use crate::app::testkit::*;
@@ -844,7 +844,7 @@ mod tests {
         h.state_mut().props_tab = PropsTab::Tool;
         h.state_mut().text.size = 28.0;
         mouse_click(&mut h, (190.0, 60.0));
-        type_text(&mut h, "Minnamate");
+        type_text(&mut h, "AnimX");
         press(&mut h, Modifiers::NONE, Key::Enter);
         type_text(&mut h, "static text");
         press(&mut h, Modifiers::SHIFT, Key::Home);

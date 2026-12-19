@@ -42,12 +42,12 @@ use eframe::egui;
 fn main() -> eframe::Result {
     let path = std::env::args_os().nth(1).map(std::path::PathBuf::from);
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Minnamate")
+        .with_title("AnimX")
         .with_inner_size([1600.0, 940.0])
         // The app bar is the title bar, as in Animate on Windows.
         .with_decorations(false)
         .with_min_inner_size([960.0, 600.0]);
-    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/logo.png")) {
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png")) {
         viewport = viewport.with_icon(icon);
     }
     #[allow(unused_mut)]
@@ -60,5 +60,5 @@ fn main() -> eframe::Result {
             b.with_x11();
         }));
     }
-    eframe::run_native("Minnamate", options, Box::new(|cc| Ok(Box::new(app::Editor::new(&cc.egui_ctx, path)))))
+    eframe::run_native("AnimX", options, Box::new(|cc| Ok(Box::new(app::Editor::new(&cc.egui_ctx, path)))))
 }

@@ -1,18 +1,18 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use minnamate_core::export::{self, Format};
-use minnamate_core::{Result, html5, publish, render::render, spritesheet, swf_export, xfl};
+use animx_core::export::{self, Format};
+use animx_core::{Result, html5, publish, render::render, spritesheet, swf_export, xfl};
 
-const USAGE: &str = "usage: minnamate-cli render <file.fla | xfl-folder> [--frame N] [--scale S] [-o out.png]
-       minnamate-cli swf <file.fla | xfl-folder> [-o out.swf]
-       minnamate-cli html5 <file.fla | xfl-folder> [-o out-folder]   (HTML5 Canvas: index.html, index.js, runtime.js, images/)
-       minnamate-cli image <file.fla | xfl-folder> [--frame N] [--scale S] [--quality Q] [--transparent] [-o out.png | out.jpg]
-       minnamate-cli gif <file.fla | xfl-folder> [--scale S] [--repeat N] [--transparent] [-o out.gif]
-       minnamate-cli png-sequence <file.fla | xfl-folder> [--scale S] [--transparent] [-o out.png]
-       minnamate-cli video <file.fla | xfl-folder> [--scale S] [-o out.mp4]
-       minnamate-cli publish <file.fla | xfl-folder>
-       minnamate-cli spritesheet <file.fla | xfl-folder> --symbol NAME... [--format F] [--algorithm basic | maxrects] [--scale S]
+const USAGE: &str = "usage: animx-cli render <file.fla | xfl-folder> [--frame N] [--scale S] [-o out.png]
+       animx-cli swf <file.fla | xfl-folder> [-o out.swf]
+       animx-cli html5 <file.fla | xfl-folder> [-o out-folder]   (HTML5 Canvas: index.html, index.js, runtime.js, images/)
+       animx-cli image <file.fla | xfl-folder> [--frame N] [--scale S] [--quality Q] [--transparent] [-o out.png | out.jpg]
+       animx-cli gif <file.fla | xfl-folder> [--scale S] [--repeat N] [--transparent] [-o out.gif]
+       animx-cli png-sequence <file.fla | xfl-folder> [--scale S] [--transparent] [-o out.png]
+       animx-cli video <file.fla | xfl-folder> [--scale S] [-o out.mp4]
+       animx-cli publish <file.fla | xfl-folder>
+       animx-cli spritesheet <file.fla | xfl-folder> --symbol NAME... [--format F] [--algorithm basic | maxrects] [--scale S]
                      [--no-trim] [--no-stack] [--border N] [--padding N] [--max-size N] [-o out]
   --frame N     1-based, as in Animate's timeline (default 1)
   --symbol NAME a library symbol, or a folder for every symbol in it (\"EXPORT\"); repeat for more
