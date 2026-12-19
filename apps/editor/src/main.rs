@@ -47,11 +47,15 @@ fn main() -> eframe::Result {
         // The app bar is the title bar, as in Animate on Windows.
         .with_decorations(false)
         .with_min_inner_size([960.0, 600.0]);
-    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png")) {
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"))
+    {
         viewport = viewport.with_icon(icon);
     }
     #[allow(unused_mut)]
-    let mut options = eframe::NativeOptions { viewport, ..Default::default() };
+    let mut options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
     // winit's Wayland backend takes no file drops; XWayland does.
     #[cfg(target_os = "linux")]
     if std::env::var_os("DISPLAY").is_some() {
@@ -60,5 +64,9 @@ fn main() -> eframe::Result {
             b.with_x11();
         }));
     }
-    eframe::run_native("AnimX", options, Box::new(|cc| Ok(Box::new(app::Editor::new(&cc.egui_ctx, path)))))
+    eframe::run_native(
+        "AnimX",
+        options,
+        Box::new(|cc| Ok(Box::new(app::Editor::new(&cc.egui_ctx, path)))),
+    )
 }

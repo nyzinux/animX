@@ -7,11 +7,13 @@
 
 use std::collections::BTreeSet;
 
-use eframe::egui::{self, Color32, Id, Painter, Pos2, Rect, Response, RichText, Stroke, Ui, pos2, vec2};
 use animx_core::doc::{Element, Frame, LayerKind, Matrix, Point, Rotate, SymbolKind, Tween};
 use animx_core::hit::{self, ElementRef};
 use animx_core::motion::{self, Kind, Motion};
 use animx_core::{display, shape_tween, symbols};
+use eframe::egui::{
+    self, Color32, Id, Painter, Pos2, Rect, Response, RichText, Stroke, Ui, pos2, vec2,
+};
 
 use crate::app::{Action, Editor};
 use crate::cursors::Cursor;
@@ -22,7 +24,13 @@ use crate::tools::Tool;
 use crate::widgets::{self, Number, WORD_W};
 
 /// The properties the frame menu keys and shows, in its order.
-const KINDS: [(Kind, &str); 5] = [(Kind::Position, "Position"), (Kind::Scale, "Scale"), (Kind::Skew, "Skew"), (Kind::Rotation, "Rotation"), (Kind::Color, "Color")];
+const KINDS: [(Kind, &str); 5] = [
+    (Kind::Position, "Position"),
+    (Kind::Scale, "Scale"),
+    (Kind::Skew, "Skew"),
+    (Kind::Rotation, "Rotation"),
+    (Kind::Color, "Color"),
+];
 /// Where egui keeps: the spans waiting on the convert question, View Keyframes, the
 /// timeline tween button's kind and what the Selection tool drags (`Grab`).
 const CONVERT: &str = "tweens-convert";
@@ -43,7 +51,8 @@ pub fn create_motion_tween(ed: &mut Editor, ctx: &egui::Context) {
         .filter_map(|&(l, f)| {
             let layer = tl.layers.get(l).filter(|l| l.kind == LayerKind::Normal)?;
             let key = &layer.frames[layer.keyframe_at(f)?];
-            (!key.elements.is_empty() && !matches!(key.tween, Tween::Motion(_))).then_some((l, key.index))
+            (!key.elements.is_empty() && !matches!(key.tween, Tween::Motion(_)))
+                .then_some((l, key.index))
         })
         .collect();
     if !spans.is_empty() {
@@ -55,8 +64,12 @@ pub fn create_motion_tween(ed: &mut Editor, ctx: &egui::Context) {
 /// span's contents into a movie clip, as "Symbol N", and tweens it: one undo step.
 pub fn dialogs(ctx: &egui::Context, ed: &mut Editor) {
     let id = Id::new(CONVERT);
-    let Some(spans) = ctx.data(|d| d.get_temp::<Vec<(usize, u32)>>(id)) else { return };
-    let mut answer = ctx.input(|i| i.key_pressed(egui::Key::Enter)).then_some(true);
+    let Some(spans) = ctx.data(|d| d.get_temp::<Vec<(usize, u32)>>(id)) else {
+        return;
+    };
+    let mut answer = ctx
+        .input(|i| i.key_pressed(egui::Key::Enter))
+        .then_some(true);
     let modal = egui::Modal::new(id).show(ctx, |ui| {
         ui.set_width(400.0);
         ui.label(RichText::new("Motion Tween").heading().color(theme::TEXT));
@@ -89,11 +102,30 @@ pub fn dialogs(ctx: &egui::Context, ed: &mut Editor) {
             Some(s) => &doc.library[s].timeline,
             None => &doc.scenes[scene],
         };
-        let Some(k) = tl.layers.get(l).and_then(|layer| layer.keyframe_at(f)) else { continue };
-        let refs: Vec<ElementRef> = (0..tl.layers[l].frames[k].elements.len()).map(|element| ElementRef { layer: l, keyframe: k, element }).collect();
-        let Some(b) = hit::bounds(&doc, tl, f, &refs) else { continue };
+        let Some(k) = tl.layers.get(l).and_then(|layer| layer.keyframe_at(f)) else {
+            continue;
+        };
+        let refs: Vec<ElementRef> = (0..tl.layers[l].frames[k].elements.len())
+            .map(|element| ElementRef {
+                layer: l,
+                keyframe: k,
+                element,
+            })
+            .collect();
+        let Some(b) = hit::bounds(&doc, tl, f, &refs) else {
+            continue;
+        };
         let name = symbols::next_symbol_name(&doc);
-        match symbols::convert_to_symbol_in(&mut doc, scene, inside.as_deref(), f, &refs, &name, SymbolKind::MovieClip, b.min) {
+        match symbols::convert_to_symbol_in(
+            &mut doc,
+            scene,
+            inside.as_deref(),
+            f,
+            &refs,
+            &name,
+            SymbolKind::MovieClip,
+            b.min,
+        ) {
             Ok(r) => {
                 let tl = match &inside {
                     Some(s) => &mut doc.library.get_mut(s).unwrap().timeline,
@@ -134,7 +166,9 @@ fn kinds(kind: Option<Kind>) -> Vec<Kind> {
 /// motion tween, Clear only where that's keyed. Split Motion: one frame of one, past its first.
 pub fn keyed(ed: &Editor, cells: &BTreeSet<(usize, u32)>, action: Action) -> bool {
     cells.iter().any(|&cell| match (spot(ed, cell), action) {
-        (Some((m, at)), Action::ClearPropertyKeyframe(kind)) => kinds(kind).into_iter().any(|k| m.frames(k).contains(&at)),
+        (Some((m, at)), Action::ClearPropertyKeyframe(kind)) => {
+            kinds(kind).into_iter().any(|k| m.frames(k).contains(&at))
+        }
         (Some((_, at)), Action::SplitMotion) => cells.len() == 1 && at > 0,
         (spot, _) => spot.is_some(),
     })
@@ -145,16 +179,28 @@ pub fn property_keys(ed: &mut Editor, action: Action, cells: &BTreeSet<(usize, u
     let objects = ed.selection.clone();
     ed.edit_timeline(|_, tl| {
         for &(l, f) in cells {
-            let Some(key) = tl.layers.get_mut(l).and_then(|layer| layer.keyframe_at(f).map(|k| &mut layer.frames[k])) else { continue };
+            let Some(key) = tl
+                .layers
+                .get_mut(l)
+                .and_then(|layer| layer.keyframe_at(f).map(|k| &mut layer.frames[k]))
+            else {
+                continue;
+            };
             let own = match key.elements.first() {
                 Some(Element::Instance(i)) => i.color,
                 _ => animx_core::doc::ColorTransform::IDENTITY,
             };
             let at = f - key.index;
-            let Tween::Motion(m) = &mut key.tween else { continue };
+            let Tween::Motion(m) = &mut key.tween else {
+                continue;
+            };
             match action {
-                Action::InsertPropertyKeyframe(kind) => kinds(kind).into_iter().for_each(|k| m.key(k, at, own)),
-                Action::ClearPropertyKeyframe(kind) => kinds(kind).into_iter().for_each(|k| m.clear(k, at)),
+                Action::InsertPropertyKeyframe(kind) => {
+                    kinds(kind).into_iter().for_each(|k| m.key(k, at, own))
+                }
+                Action::ClearPropertyKeyframe(kind) => {
+                    kinds(kind).into_iter().for_each(|k| m.clear(k, at))
+                }
                 _ => {}
             }
         }
@@ -166,10 +212,22 @@ pub fn property_keys(ed: &mut Editor, action: Action, cells: &BTreeSet<(usize, u
 /// Keyframe by property, Insert Blank Keyframe, View Keyframes. Returns the command picked.
 pub fn keyframe_menu(ui: &mut Ui, ed: &Editor) -> Option<Action> {
     let mut picked = by_kind(ui, ed, "Insert Keyframe", Action::InsertPropertyKeyframe);
-    if theme::menu_item(ui, crate::timeline::available(ed, Action::InsertBlankKeyframe), "Insert Blank Keyframe", "").clicked() {
+    if theme::menu_item(
+        ui,
+        crate::timeline::available(ed, Action::InsertBlankKeyframe),
+        "Insert Blank Keyframe",
+        "",
+    )
+    .clicked()
+    {
         picked = Some(Action::InsertBlankKeyframe);
     }
-    picked = picked.or(by_kind(ui, ed, "Clear Keyframe", Action::ClearPropertyKeyframe));
+    picked = picked.or(by_kind(
+        ui,
+        ed,
+        "Clear Keyframe",
+        Action::ClearPropertyKeyframe,
+    ));
     ui.menu_button("View Keyframes", |ui| {
         let mut shown = shown_kinds(ui.ctx());
         for (i, (_, name)) in KINDS.iter().enumerate() {
@@ -193,18 +251,40 @@ pub fn keyframe_menu(ui: &mut Ui, ed: &Editor) -> Option<Action> {
 /// block: Copy and Paste Motion, the properties' copy and paste, Split and Join Motions.
 pub fn motion_menu(ui: &mut Ui, ed: &Editor) -> Option<Action> {
     // ponytail: copying and pasting motion or properties, and joining spans, aren't built.
-    let off = |ui: &mut Ui, labels: &[&str]| labels.iter().for_each(|label| _ = theme::menu_item(ui, false, label, ""));
+    let off = |ui: &mut Ui, labels: &[&str]| {
+        labels
+            .iter()
+            .for_each(|label| _ = theme::menu_item(ui, false, label, ""))
+    };
     off(ui, &["Copy Motion", "Paste Motion"]);
     ui.separator();
-    off(ui, &["Copy Properties", "Paste Properties", "Paste Properties Special..."]);
+    off(
+        ui,
+        &[
+            "Copy Properties",
+            "Paste Properties",
+            "Paste Properties Special...",
+        ],
+    );
     ui.separator();
-    let split = theme::menu_item(ui, crate::timeline::available(ed, Action::SplitMotion), "Split Motion", "").clicked();
+    let split = theme::menu_item(
+        ui,
+        crate::timeline::available(ed, Action::SplitMotion),
+        "Split Motion",
+        "",
+    )
+    .clicked();
     off(ui, &["Join Motions"]);
     split.then_some(Action::SplitMotion)
 }
 
 /// Insert Keyframe's or Clear Keyframe's submenu: one property, or all.
-fn by_kind(ui: &mut Ui, ed: &Editor, label: &str, make: fn(Option<Kind>) -> Action) -> Option<Action> {
+fn by_kind(
+    ui: &mut Ui,
+    ed: &Editor,
+    label: &str,
+    make: fn(Option<Kind>) -> Action,
+) -> Option<Action> {
     let mut picked = None;
     let mut item = |ui: &mut Ui, name: &str, kind: Option<Kind>| {
         if theme::menu_item(ui, crate::timeline::available(ed, make(kind)), name, "").clicked() {
@@ -231,16 +311,41 @@ fn shown_kinds(ctx: &egui::Context) -> [bool; 5] {
 
 /// A motion tween span's marks in the timeline: a diamond at each frame past the first
 /// with a keyframe of a kind View Keyframes shows, and a thin light edge closing the span.
-pub fn paint_span(p: &Painter, key: &Frame, x_of: &dyn Fn(u32) -> f32, cell_w: f32, dot_y: f32, span: Rect) {
+pub fn paint_span(
+    p: &Painter,
+    key: &Frame,
+    x_of: &dyn Fn(u32) -> f32,
+    cell_w: f32,
+    dot_y: f32,
+    span: Rect,
+) {
     let Tween::Motion(m) = &key.tween else { return };
     let shown = shown_kinds(p.ctx());
-    let keyed: BTreeSet<u32> = KINDS.iter().zip(shown).filter(|(_, on)| *on).flat_map(|((kind, _), _)| m.frames(*kind)).collect();
+    let keyed: BTreeSet<u32> = KINDS
+        .iter()
+        .zip(shown)
+        .filter(|(_, on)| *on)
+        .flat_map(|((kind, _), _)| m.frames(*kind))
+        .collect();
     for f in keyed.into_iter().filter(|&f| f > 0 && f < key.duration) {
         let (c, r) = (pos2(x_of(key.index + f) + cell_w / 2.0, dot_y), 2.8);
-        let diamond = vec![c - vec2(0.0, r), c + vec2(r, 0.0), c + vec2(0.0, r), c - vec2(r, 0.0)];
-        p.add(egui::Shape::convex_polygon(diamond, theme::KEYFRAME, Stroke::NONE));
+        let diamond = vec![
+            c - vec2(0.0, r),
+            c + vec2(r, 0.0),
+            c + vec2(0.0, r),
+            c - vec2(r, 0.0),
+        ];
+        p.add(egui::Shape::convex_polygon(
+            diamond,
+            theme::KEYFRAME,
+            Stroke::NONE,
+        ));
     }
-    p.vline(span.right() - 0.5, span.y_range(), Stroke::new(1.0, Color32::from_rgb(0xD8, 0xCC, 0x9A)));
+    p.vline(
+        span.right() - 0.5,
+        span.y_range(),
+        Stroke::new(1.0, Color32::from_rgb(0xD8, 0xCC, 0x9A)),
+    );
 }
 
 /// Whether a classic or shape tween plays to the next keyframe; one that doesn't is drawn
@@ -257,9 +362,21 @@ pub fn plays(key: &Frame, next: Option<&Frame>) -> bool {
 /// its glyph and its tooltip.
 pub fn tween_button(ctx: &egui::Context) -> (Action, Icon, &'static str) {
     match ctx.data(|d| d.get_temp::<Action>(Id::new(BUTTON))) {
-        Some(Action::CreateMotionTween) => (Action::CreateMotionTween, Icon::MotionTween, "Create Motion Tween"),
-        Some(Action::CreateShapeTween) => (Action::CreateShapeTween, Icon::ShapeTween, "Create Shape Tween"),
-        _ => (Action::CreateClassicTween, Icon::TlClassicTween, "Create Classic Tween"),
+        Some(Action::CreateMotionTween) => (
+            Action::CreateMotionTween,
+            Icon::MotionTween,
+            "Create Motion Tween",
+        ),
+        Some(Action::CreateShapeTween) => (
+            Action::CreateShapeTween,
+            Icon::ShapeTween,
+            "Create Shape Tween",
+        ),
+        _ => (
+            Action::CreateClassicTween,
+            Icon::TlClassicTween,
+            "Create Classic Tween",
+        ),
     }
 }
 
@@ -282,7 +399,12 @@ pub fn motion_settings(ui: &mut Ui, m: &mut Motion, let_go: &mut bool) {
         let way = widgets::pick(ui, "Rotate", way, &ways, 80.0).unwrap_or(way);
         if way > 0 {
             let mut t = times as f32;
-            let field = ui.add(Number::new("Rotations", &mut t, 0.0..=99.0).speed(0.1).suffix(" times").width(64.0));
+            let field = ui.add(
+                Number::new("Rotations", &mut t, 0.0..=99.0)
+                    .speed(0.1)
+                    .suffix(" times")
+                    .width(64.0),
+            );
             if field.changed() {
                 times = t.round() as u32;
             }
@@ -294,9 +416,15 @@ pub fn motion_settings(ui: &mut Ui, m: &mut Motion, let_go: &mut bool) {
             _ => Rotate::Auto,
         };
     });
-    widgets::row(ui, |ui| *let_go |= widgets::checkbox(ui, &mut m.orient, "Orient to path").changed());
+    widgets::row(ui, |ui| {
+        *let_go |= widgets::checkbox(ui, &mut m.orient, "Orient to path").changed()
+    });
     // ponytail: graphic symbols in a motion tween play on as in any span; syncing isn't modelled.
-    ui.add_enabled_ui(false, |ui| widgets::row(ui, |ui| widgets::checkbox(ui, &mut true, "Sync graphic symbols")));
+    ui.add_enabled_ui(false, |ui| {
+        widgets::row(ui, |ui| {
+            widgets::checkbox(ui, &mut true, "Sync graphic symbols")
+        })
+    });
 }
 
 /// Properties > Frame, Tweening, for a shape tween: its ease and blend.
@@ -351,8 +479,13 @@ pub fn shown_matrix(ed: &Editor, r: ElementRef) -> Option<Matrix> {
 /// The selected motion tween targets showing now, with their keyframes.
 fn targets(ed: &Editor) -> Vec<(ElementRef, &Frame)> {
     let tl = ed.timeline();
-    let tweening = ed.selection.iter().filter(|&&r| motion::tweening(tl, r, ed.frame));
-    tweening.map(|&r| (r, &tl.layers[r.layer].frames[r.keyframe])).collect()
+    let tweening = ed
+        .selection
+        .iter()
+        .filter(|&&r| motion::tweening(tl, r, ed.frame));
+    tweening
+        .map(|&r| (r, &tl.layers[r.layer].frames[r.keyframe]))
+        .collect()
 }
 
 /// Over the stage: each selected target's motion path, and the shape hints of the tween
@@ -361,9 +494,14 @@ pub fn paint(p: &Painter, ed: &Editor, stage: Rect) {
     // A thin line in the layer's color through where the transformation point is at each
     // frame, a dot at each frame, and a ring where a position is keyed.
     for (r, key) in targets(ed) {
-        let Tween::Motion(m) = &key.tween else { continue };
+        let Tween::Motion(m) = &key.tween else {
+            continue;
+        };
         let color = crate::timeline::layer_color(&ed.timeline().layers[r.layer], r.layer);
-        let points: Vec<Pos2> = motion::path_points(key).into_iter().map(|q| screen_point(ed, stage, q)).collect();
+        let points: Vec<Pos2> = motion::path_points(key)
+            .into_iter()
+            .map(|q| screen_point(ed, stage, q))
+            .collect();
         p.add(egui::Shape::line(points.clone(), Stroke::new(1.0, color)));
         let keyed = m.frames(Kind::Position);
         for (f, &at) in points.iter().enumerate() {
@@ -376,20 +514,33 @@ pub fn paint(p: &Painter, ed: &Editor, stage: Rect) {
     }
     // A letter in a circle, red until it sits on an outline, then yellow on the first
     // keyframe and green on the last.
-    let Some((k, end)) = hinted(ed).filter(|_| ed.stage.shape_hints) else { return };
+    let Some((k, end)) = hinted(ed).filter(|_| ed.stage.shape_hints) else {
+        return;
+    };
     let layer = &ed.timeline().layers[ed.layer];
-    let Tween::Shape { hints, .. } = &layer.frames[k].tween else { return };
+    let Tween::Shape { hints, .. } = &layer.frames[k].tween else {
+        return;
+    };
     let elements = &layer.frames[k + usize::from(end)].elements;
     for (i, &(a, b)) in hints.iter().enumerate() {
         let q = if end { b } else { a };
-        let fill = match (shape_tween::on_outline(elements, q, shape_tween::REACH), end) {
+        let fill = match (
+            shape_tween::on_outline(elements, q, shape_tween::REACH),
+            end,
+        ) {
             (false, _) => HINT_LOOSE,
             (true, false) => HINT_FIRST,
             (true, true) => HINT_LAST,
         };
         let at = screen_point(ed, stage, q);
         p.circle(at, 7.0, fill, Stroke::new(1.0, Color32::BLACK));
-        p.text(at, egui::Align2::CENTER_CENTER, hint_letter(i), egui::FontId::proportional(10.0), Color32::BLACK);
+        p.text(
+            at,
+            egui::Align2::CENTER_CENTER,
+            hint_letter(i),
+            egui::FontId::proportional(10.0),
+            Color32::BLACK,
+        );
     }
 }
 
@@ -416,7 +567,13 @@ fn hinted(ed: &Editor) -> Option<(usize, bool)> {
 }
 
 fn hints(ed: &Editor, k: usize) -> &[(Point, Point)] {
-    match ed.timeline().layers.get(ed.layer).and_then(|l| l.frames.get(k)).map(|key| &key.tween) {
+    match ed
+        .timeline()
+        .layers
+        .get(ed.layer)
+        .and_then(|l| l.frames.get(k))
+        .map(|key| &key.tween)
+    {
         Some(Tween::Shape { hints, .. }) => hints,
         _ => &[],
     }
@@ -435,14 +592,23 @@ pub fn hint_available(ed: &Editor, action: Action) -> bool {
 /// Add Shape Hint: the next letter, in the middle of both keyframes' shapes, to drag onto
 /// their outlines; it turns View > Show Shape Hints on. Remove All Hints.
 pub fn hint_command(ed: &mut Editor, action: Action) {
-    let (Some((k, _)), true) = (hinted(ed), hint_available(ed, action)) else { return };
+    let (Some((k, _)), true) = (hinted(ed), hint_available(ed, action)) else {
+        return;
+    };
     let l = ed.layer;
     ed.stage.shape_hints |= action == Action::AddShapeHint;
     let middle = |k: usize| {
         let tl = ed.timeline();
         let key = &tl.layers[l].frames[k];
-        let refs: Vec<ElementRef> = (0..key.elements.len()).map(|element| ElementRef { layer: l, keyframe: k, element }).collect();
-        hit::bounds(&ed.doc, tl, key.index, &refs).map(|b| ((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0))
+        let refs: Vec<ElementRef> = (0..key.elements.len())
+            .map(|element| ElementRef {
+                layer: l,
+                keyframe: k,
+                element,
+            })
+            .collect();
+        hit::bounds(&ed.doc, tl, key.index, &refs)
+            .map(|b| ((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0))
     };
     let hint = middle(k).zip(middle(k + 1));
     ed.checkpoint();
@@ -458,17 +624,41 @@ pub fn hint_command(ed: &mut Editor, action: Action) {
 /// The shape hint under screen point `at` (within its 7-point circle), the topmost:
 /// (its keyframe, on the last keyframe, its letter's index, where it is).
 fn hint_at(ed: &Editor, stage: Rect, at: Pos2) -> Option<(usize, bool, usize, Point)> {
-    let (k, end) = hinted(ed).filter(|_| ed.stage.shape_hints && ed.timeline().layers.get(ed.layer).is_some_and(|l| !l.locked()))?;
-    let placed = hints(ed, k).iter().map(|&(a, b)| if end { b } else { a }).enumerate();
-    placed.rev().find(|&(_, q)| screen_point(ed, stage, q).distance(at) <= 7.0).map(|(i, q)| (k, end, i, q))
+    let (k, end) = hinted(ed).filter(|_| {
+        ed.stage.shape_hints
+            && ed
+                .timeline()
+                .layers
+                .get(ed.layer)
+                .is_some_and(|l| !l.locked())
+    })?;
+    let placed = hints(ed, k)
+        .iter()
+        .map(|&(a, b)| if end { b } else { a })
+        .enumerate();
+    placed
+        .rev()
+        .find(|&(_, q)| screen_point(ed, stage, q).distance(at) <= 7.0)
+        .map(|(i, q)| (k, end, i, q))
 }
 
 /// What the Selection tool drags on stage for a tween, as it was when the drag began: a
 /// motion path point (a keyed one moves, another bends the path there) or a shape hint.
 #[derive(Clone)]
 enum Grab {
-    Path { r: ElementRef, frame: u32, keyed: bool, from: Motion },
-    Hint { l: usize, k: usize, end: bool, i: usize, from: Point },
+    Path {
+        r: ElementRef,
+        frame: u32,
+        keyed: bool,
+        from: Box<Motion>,
+    },
+    Hint {
+        l: usize,
+        k: usize,
+        end: bool,
+        i: usize,
+        from: Point,
+    },
 }
 
 /// The point of a selected target's path under screen point `at` (within 5 points), keyed
@@ -482,7 +672,9 @@ fn point_at(ed: &Editor, stage: Rect, at: Pos2) -> Option<(ElementRef, u32, bool
     let over = crate::stage::hit_at(ed, local_point(ed, stage, at));
     let mut best: Option<(f32, (ElementRef, u32, bool))> = None;
     for (r, key) in targets.into_iter().filter(|(r, _)| over != Some(*r)) {
-        let Tween::Motion(m) = &key.tween else { continue };
+        let Tween::Motion(m) = &key.tween else {
+            continue;
+        };
         let keyed = m.frames(Kind::Position);
         for (f, q) in motion::path_points(key).into_iter().enumerate() {
             let (f, is_key) = (f as u32, keyed.contains(&(f as u32)));
@@ -518,7 +710,9 @@ pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) -> bool {
             drag(ed, &grab, Some((p.0 - start.0, p.1 - start.1)));
         }
         if !resp.dragged() {
-            let off = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| !stage.contains(p));
+            let off = ui
+                .input(|i| i.pointer.interact_pos())
+                .is_some_and(|p| !stage.contains(p));
             if off && matches!(grab, Grab::Hint { .. }) {
                 drag(ed, &grab, None);
             }
@@ -530,12 +724,33 @@ pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) -> bool {
     if ed.tool != Tool::Selection || !resp.drag_started() {
         return false;
     }
-    let Some(origin) = ui.input(|i| i.pointer.press_origin()) else { return false };
+    let Some(origin) = ui.input(|i| i.pointer.press_origin()) else {
+        return false;
+    };
     let grab = match (hint_at(ed, stage, origin), point_at(ed, stage, origin)) {
-        (Some((k, end, i, from)), _) => Grab::Hint { l: ed.layer, k, end, i, from },
+        (Some((k, end, i, from)), _) => Grab::Hint {
+            l: ed.layer,
+            k,
+            end,
+            i,
+            from,
+        },
         (None, Some((r, frame, keyed))) => {
-            let Some(Tween::Motion(m)) = ed.timeline().layers.get(r.layer).and_then(|l| l.frames.get(r.keyframe)).map(|k| &k.tween) else { return false };
-            Grab::Path { r, frame, keyed, from: (**m).clone() }
+            let Some(Tween::Motion(m)) = ed
+                .timeline()
+                .layers
+                .get(r.layer)
+                .and_then(|l| l.frames.get(r.keyframe))
+                .map(|k| &k.tween)
+            else {
+                return false;
+            };
+            Grab::Path {
+                r,
+                frame,
+                keyed,
+                from: Box::new((**m).clone()),
+            }
         }
         (None, None) => return false,
     };
@@ -547,8 +762,13 @@ pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) -> bool {
 fn drag(ed: &mut Editor, grab: &Grab, d: Option<Point>) {
     let moved = |p: Point| d.map(|d| (p.0 + d.0, p.1 + d.1));
     let (l, k, tween) = match grab {
-        Grab::Path { r, frame, keyed, from } => {
-            let mut m = from.clone();
+        Grab::Path {
+            r,
+            frame,
+            keyed,
+            from,
+        } => {
+            let mut m = (**from).clone();
             match from.path.iter().find(|k| k.frame == *frame) {
                 Some(k) if *keyed => m.set_point(*frame, moved(k.at).unwrap_or(k.at)),
                 _ => m.bend(from, *frame, d.unwrap_or_default()),
@@ -556,21 +776,50 @@ fn drag(ed: &mut Editor, grab: &Grab, d: Option<Point>) {
             (r.layer, r.keyframe, Tween::Motion(Box::new(m)))
         }
         Grab::Hint { l, k, end, i, from } => {
-            let Some(layer) = ed.timeline().layers.get(*l) else { return };
-            let Some(Tween::Shape { ease, angular, hints }) = layer.frames.get(*k).map(|k| k.tween.clone()) else { return };
+            let Some(layer) = ed.timeline().layers.get(*l) else {
+                return;
+            };
+            let Some(Tween::Shape {
+                ease,
+                angular,
+                hints,
+            }) = layer.frames.get(*k).map(|k| k.tween.clone())
+            else {
+                return;
+            };
             let mut hints = hints;
             // Dropped by an outline, where it pins, it goes onto it.
-            let outline = layer.frames.get(k + usize::from(*end)).map_or(&[][..], |key| &key.elements[..]);
-            let moved = |p: Point| moved(p).map(|q| shape_tween::snap(outline, q, shape_tween::REACH).unwrap_or(q));
+            let outline = layer
+                .frames
+                .get(k + usize::from(*end))
+                .map_or(&[][..], |key| &key.elements[..]);
+            let moved = |p: Point| {
+                moved(p).map(|q| shape_tween::snap(outline, q, shape_tween::REACH).unwrap_or(q))
+            };
             match (moved(*from), hints.get_mut(*i)) {
                 (Some(q), Some(h)) => *(if *end { &mut h.1 } else { &mut h.0 }) = q,
                 (None, Some(_)) => _ = hints.remove(*i),
                 (_, None) => return,
             }
-            (*l, *k, Tween::Shape { ease, angular, hints })
+            (
+                *l,
+                *k,
+                Tween::Shape {
+                    ease,
+                    angular,
+                    hints,
+                },
+            )
         }
     };
-    let Some(key) = ed.timeline().layers.get(l).and_then(|layer| layer.frames.get(k)) else { return };
+    let Some(key) = ed
+        .timeline()
+        .layers
+        .get(l)
+        .and_then(|layer| layer.frames.get(k))
+    else {
+        return;
+    };
     if key.tween != tween {
         ed.checkpoint_gesture("tween-drag");
         ed.timeline_mut().layers[l].frames[k].tween = tween;
@@ -620,18 +869,35 @@ mod tests {
         // A motion tween of a shape asks to turn it into a symbol first; OK does, and tweens it.
         h.get_by_label("Insert").click();
         h.run();
-        assert!(!h.get_by_label("Motion Tween").accesskit_node().is_disabled());
+        assert!(
+            !h.get_by_label("Motion Tween")
+                .accesskit_node()
+                .is_disabled()
+        );
         h.get_by_label("Motion Tween").click();
         h.run();
         assert_eq!(tween(&h, 0), Tween::None, "not yet");
         h.get_by_label("    OK    ").click();
         h.run();
         let ed = h.state();
-        assert!(matches!(tween(&h, 0), Tween::Motion(_)), "{:?}", tween(&h, 0));
-        assert!(matches!(ed.element(ed.selection[0]), Some(Element::Instance(i)) if i.symbol == "Symbol 1"));
-        assert_eq!(ed.timeline().layers[0].frames[0].duration, 24, "a one-frame layer's span grows to a second");
+        assert!(
+            matches!(tween(&h, 0), Tween::Motion(_)),
+            "{:?}",
+            tween(&h, 0)
+        );
+        assert!(
+            matches!(ed.element(ed.selection[0]), Some(Element::Instance(i)) if i.symbol == "Symbol 1")
+        );
+        assert_eq!(
+            ed.timeline().layers[0].frames[0].duration,
+            24,
+            "a one-frame layer's span grows to a second"
+        );
         h.state_mut().run(Action::Undo, &ctx);
-        assert!(h.state().doc.library.is_empty() && tween(&h, 0) == Tween::None, "converting and tweening are one step");
+        assert!(
+            h.state().doc.library.is_empty() && tween(&h, 0) == Tween::None,
+            "converting and tweening are one step"
+        );
     }
 
     #[test]
@@ -643,37 +909,68 @@ mod tests {
         h.key_press(egui::Key::Enter);
         h.run();
         // At frame 21, drag it 200 px right: position keyframes at 1 and 21, the target staying put.
-        let target = |h: &Harness<'_, Editor>| h.state().element(ElementRef { layer: 0, keyframe: 0, element: 0 }).cloned();
+        let target = |h: &Harness<'_, Editor>| {
+            h.state()
+                .element(ElementRef {
+                    layer: 0,
+                    keyframe: 0,
+                    element: 0,
+                })
+                .cloned()
+        };
         let before = target(&h);
         assert!(matches!(before, Some(Element::Instance(_))));
         h.state_mut().set_frame(20);
         h.run();
         mouse_drag(&mut h, (125.0, 125.0), (325.0, 125.0));
-        let Tween::Motion(m) = tween(&h, 0) else { panic!("motion") };
+        let Tween::Motion(m) = tween(&h, 0) else {
+            panic!("motion")
+        };
         assert_eq!(m.frames(Kind::Position), [0, 20]);
         assert_eq!(target(&h), before);
         let at = |h: &Harness<'_, Editor>, f| {
             let ed = h.state();
-            hit::bounds(&ed.doc, ed.timeline(), f, &ed.selection).unwrap().min.0
+            hit::bounds(&ed.doc, ed.timeline(), f, &ed.selection)
+                .unwrap()
+                .min
+                .0
         };
-        assert!((at(&h, 10) - 199.5).abs() < 1.0 && (at(&h, 20) - 299.5).abs() < 1.0, "{} {}", at(&h, 10), at(&h, 20));
+        assert!(
+            (at(&h, 10) - 199.5).abs() < 1.0 && (at(&h, 20) - 299.5).abs() < 1.0,
+            "{} {}",
+            at(&h, 10),
+            at(&h, 20)
+        );
         // An arrow key nudges the keyframe there too; undo takes the drag back whole.
         h.key_press(egui::Key::ArrowDown);
         h.step();
-        let Tween::Motion(m) = tween(&h, 0) else { panic!("motion") };
+        let Tween::Motion(m) = tween(&h, 0) else {
+            panic!("motion")
+        };
         assert_eq!(m.path.last().map(|k| k.at), Some((200.0, 1.0)));
         h.state_mut().run(Action::Undo, &ctx);
         h.state_mut().run(Action::Undo, &ctx);
-        let Tween::Motion(m) = tween(&h, 0) else { panic!("motion") };
+        let Tween::Motion(m) = tween(&h, 0) else {
+            panic!("motion")
+        };
         assert!(m.path.is_empty());
 
         // Free Transform at frame 11: a quarter turn keys rotation.
         h.state_mut().set_frame(10);
-        h.state_mut().selection = vec![ElementRef { layer: 0, keyframe: 0, element: 0 }];
+        h.state_mut().selection = vec![ElementRef {
+            layer: 0,
+            keyframe: 0,
+            element: 0,
+        }];
         let ed = h.state_mut();
         crate::free_transform::about_pivot(ed, Matrix::rotate(std::f32::consts::FRAC_PI_2), None);
-        let Tween::Motion(m) = tween(&h, 0) else { panic!("motion") };
-        assert_eq!((m.frames(Kind::Rotation), m.frames(Kind::Position)), (vec![0, 10], vec![]));
+        let Tween::Motion(m) = tween(&h, 0) else {
+            panic!("motion")
+        };
+        assert_eq!(
+            (m.frames(Kind::Rotation), m.frames(Kind::Position)),
+            (vec![0, 10], vec![])
+        );
     }
 
     #[test]
@@ -685,25 +982,48 @@ mod tests {
         h.key_press(egui::Key::Enter);
         h.run();
         // At frame 11, turned, then aligned to the stage's left edge: keyframes there, the target itself staying put.
-        let r = ElementRef { layer: 0, keyframe: 0, element: 0 };
+        let r = ElementRef {
+            layer: 0,
+            keyframe: 0,
+            element: 0,
+        };
         let before = h.state().element(r).cloned();
         h.state_mut().set_frame(10);
         h.state_mut().selection = vec![r];
         crate::free_transform::about_pivot(h.state_mut(), Matrix::rotate(0.5), None);
         h.state_mut().align_to_stage = true;
-        h.state_mut().run(Action::Align(animx_core::arrange::Align::Edges { y: false, at: 0.0 }), &ctx);
+        h.state_mut().run(
+            Action::Align(animx_core::arrange::Align::Edges { y: false, at: 0.0 }),
+            &ctx,
+        );
         let left = |h: &Harness<'_, Editor>, f| {
             let ed = h.state();
             hit::bounds(&ed.doc, ed.timeline(), f, &[r]).unwrap().min.0
         };
-        let Tween::Motion(m) = tween(&h, 0) else { panic!("motion") };
-        assert_eq!((m.frames(Kind::Position), m.frames(Kind::Rotation)), (vec![0, 10], vec![0, 10]));
+        let Tween::Motion(m) = tween(&h, 0) else {
+            panic!("motion")
+        };
+        assert_eq!(
+            (m.frames(Kind::Position), m.frames(Kind::Rotation)),
+            (vec![0, 10], vec![0, 10])
+        );
         assert_eq!(h.state().element(r).cloned(), before);
-        assert!(left(&h, 10).abs() < 0.01 && (left(&h, 0) - 99.5).abs() < 0.01, "{} {}", left(&h, 10), left(&h, 0));
+        assert!(
+            left(&h, 10).abs() < 0.01 && (left(&h, 0) - 99.5).abs() < 0.01,
+            "{} {}",
+            left(&h, 10),
+            left(&h, 0)
+        );
         // Remove Transform there keys the turn back to none.
         h.state_mut().run(Action::RemoveTransform, &ctx);
-        let Tween::Motion(m) = tween(&h, 0) else { panic!("motion") };
-        assert!(m.props[motion::ROTATION].iter().all(|k| k.1.abs() < 1e-3), "{:?}", m.props[motion::ROTATION]);
+        let Tween::Motion(m) = tween(&h, 0) else {
+            panic!("motion")
+        };
+        assert!(
+            m.props[motion::ROTATION].iter().all(|k| k.1.abs() < 1e-3),
+            "{:?}",
+            m.props[motion::ROTATION]
+        );
         assert_eq!(h.state().element(r).cloned(), before);
     }
 
@@ -721,7 +1041,11 @@ mod tests {
         h.state_mut().tool = Tool::Selection;
         h.state_mut().run(Action::CreateMotionTween, &ctx);
         h.run();
-        let r = ElementRef { layer: 0, keyframe: 0, element: 0 };
+        let r = ElementRef {
+            layer: 0,
+            keyframe: 0,
+            element: 0,
+        };
         let before = h.state().element(r).cloned();
         h.state_mut().set_frame(10);
         h.state_mut().selection = vec![r];
@@ -729,7 +1053,9 @@ mod tests {
         assert!(matches!(tween(&h, 0), Tween::Motion(m) if m.frames(Kind::Position) == [0, 10]));
         // The Text tool types in it where it shows: a click at its start, a Shift+click at its
         // end selects it all, and typing replaces it. It keeps its own place.
-        let Some(Element::Text(b)) = before else { panic!("text") };
+        let Some(Element::Text(b)) = before else {
+            panic!("text")
+        };
         let width = animx_core::text::layout(&b).width;
         h.state_mut().tool = Tool::Text;
         mouse_click(&mut h, (300.5, 88.0));
@@ -737,8 +1063,13 @@ mod tests {
         screen_click(&mut h, end, Modifiers::SHIFT);
         h.event(egui::Event::Text("d".into()));
         h.step();
-        let Some(Element::Text(t)) = h.state().element(r).cloned() else { panic!("text") };
-        assert_eq!((animx_core::text::string(&t).as_str(), t.matrix), ("d", b.matrix));
+        let Some(Element::Text(t)) = h.state().element(r).cloned() else {
+            panic!("text")
+        };
+        assert_eq!(
+            (animx_core::text::string(&t).as_str(), t.matrix),
+            ("d", b.matrix)
+        );
     }
 
     #[test]
@@ -754,19 +1085,42 @@ mod tests {
         mouse_drag(&mut h, (125.0, 125.0), (325.0, 125.0));
         // From frame 6, with the square selected: its path runs from (125, 125) to (325, 125).
         h.state_mut().set_frame(5);
-        h.state_mut().selection = vec![ElementRef { layer: 0, keyframe: 0, element: 0 }];
+        h.state_mut().selection = vec![ElementRef {
+            layer: 0,
+            keyframe: 0,
+            element: 0,
+        }];
         h.run();
-        let points = |h: &Harness<'_, Editor>| motion::path_points(&h.state().timeline().layers[0].frames[0]);
+        let points = |h: &Harness<'_, Editor>| {
+            motion::path_points(&h.state().timeline().layers[0].frames[0])
+        };
         assert!((points(&h)[10].0 - 225.0).abs() < 0.01);
-        let (stage, at) = (h.state().stage_rect, |h: &Harness<'_, Editor>, p| on_stage(h, p));
-        assert_eq!(cursor(h.state(), stage, at(&h, (225.0, 125.0))), Some(Cursor::Arc), "frame 11's dot bends");
-        assert_eq!(cursor(h.state(), stage, at(&h, (325.0, 125.0))), Some(Cursor::Corner), "frame 21's keyframe moves");
-        assert_eq!(cursor(h.state(), stage, at(&h, (175.0, 125.0))), None, "the square itself, where it is now");
+        let (stage, at) = (h.state().stage_rect, |h: &Harness<'_, Editor>, p| {
+            on_stage(h, p)
+        });
+        assert_eq!(
+            cursor(h.state(), stage, at(&h, (225.0, 125.0))),
+            Some(Cursor::Arc),
+            "frame 11's dot bends"
+        );
+        assert_eq!(
+            cursor(h.state(), stage, at(&h, (325.0, 125.0))),
+            Some(Cursor::Corner),
+            "frame 21's keyframe moves"
+        );
+        assert_eq!(
+            cursor(h.state(), stage, at(&h, (175.0, 125.0))),
+            None,
+            "the square itself, where it is now"
+        );
 
         // Frame 11's dot dragged up: the path bends through there.
         mouse_drag(&mut h, (225.0, 125.0), (225.0, 75.0));
         let p = points(&h)[10];
-        assert!((p.0 - 225.0).abs() < 0.5 && (p.1 - 75.0).abs() < 0.5, "{p:?}");
+        assert!(
+            (p.0 - 225.0).abs() < 0.5 && (p.1 - 75.0).abs() < 0.5,
+            "{p:?}"
+        );
         assert_eq!(h.state().selection.len(), 1, "the square stays selected");
         // The keyframe at frame 21 dragged down moves the path's end; one undo step each.
         mouse_drag(&mut h, (325.0, 125.0), (325.0, 175.0));
@@ -778,14 +1132,40 @@ mod tests {
     /// A shape tween from a red square at (100, 100) to a blue one at (300, 150), frames 1 to 11.
     fn squares(gpu: bool) -> Harness<'static, Editor> {
         use animx_core::doc::Paint;
-        let builder = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0);
-        let mut h = if gpu { builder.wgpu() } else { builder }.build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
+        let builder = Harness::builder()
+            .with_size(egui::vec2(1600.0, 900.0))
+            .with_step_dt(1.0 / 60.0);
+        let mut h = if gpu { builder.wgpu() } else { builder }
+            .build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.state_mut().new_document(550.0, 400.0, 24.0);
-        let square = |x: f32, y: f32, c| Element::Shape(animx_core::draw::rectangle([(x, y), (x + 100.0, y + 100.0)], 0.0, None, Some(Paint::Solid(c))));
-        let shape = Tween::Shape { ease: 0.0, angular: false, hints: Vec::new() };
+        let square = |x: f32, y: f32, c| {
+            Element::Shape(animx_core::draw::rectangle(
+                [(x, y), (x + 100.0, y + 100.0)],
+                0.0,
+                None,
+                Some(Paint::Solid(c)),
+            ))
+        };
+        let shape = Tween::Shape {
+            ease: 0.0,
+            angular: false,
+            hints: Vec::new(),
+        };
         h.state_mut().timeline_mut().layers[0].frames = vec![
-            Frame { index: 0, duration: 10, tween: shape, elements: vec![square(100.0, 100.0, [1.0, 0.0, 0.0, 1.0])], extra: Default::default() },
-            Frame { index: 10, duration: 1, tween: Tween::None, elements: vec![square(300.0, 150.0, [0.0, 0.0, 1.0, 1.0])], extra: Default::default() },
+            Frame {
+                index: 0,
+                duration: 10,
+                tween: shape,
+                elements: vec![square(100.0, 100.0, [1.0, 0.0, 0.0, 1.0])],
+                extra: Default::default(),
+            },
+            Frame {
+                index: 10,
+                duration: 1,
+                tween: Tween::None,
+                elements: vec![square(300.0, 150.0, [0.0, 0.0, 1.0, 1.0])],
+                extra: Default::default(),
+            },
         ];
         h.state_mut().tool = Tool::Selection;
         h.run();
@@ -811,20 +1191,36 @@ mod tests {
         mouse_drag(&mut h, (150.0, 150.0), (100.0, 100.0));
         h.state_mut().set_frame(10);
         h.run();
-        assert!(!hint_available(h.state(), Action::AddShapeHint) && hint_available(h.state(), Action::RemoveAllHints));
+        assert!(
+            !hint_available(h.state(), Action::AddShapeHint)
+                && hint_available(h.state(), Action::RemoveAllHints)
+        );
         mouse_drag(&mut h, (350.0, 200.0), (400.0, 250.0));
         assert_eq!(hints_of(&h), [((100.0, 100.0), (400.0, 250.0))]);
-        assert_eq!(h.state().timeline().layers[0].frames[1].elements.len(), 1, "the square stays put");
+        assert_eq!(
+            h.state().timeline().layers[0].frames[1].elements.len(),
+            1,
+            "the square stays put"
+        );
         // Halfway, the pinned corners meet halfway.
         let layer = &h.state().timeline().layers[0];
         let mid = shape_tween::at(&layer.frames[0], layer.frames.get(1), 5).unwrap();
-        assert!(mid.edges[0].paths[0].segs.iter().any(|s| (s.end().0 - 250.0).hypot(s.end().1 - 175.0) < 0.5));
+        assert!(
+            mid.edges[0].paths[0]
+                .segs
+                .iter()
+                .any(|s| (s.end().0 - 250.0).hypot(s.end().1 - 175.0) < 0.5)
+        );
         // Dragged off the stage, a hint goes; Remove All Hints takes them all; undo brings them back.
         h.state_mut().set_frame(0);
         h.run();
         h.state_mut().run(Action::AddShapeHint, &ctx);
         mouse_drag(&mut h, (100.0, 100.0), (-60.0, -60.0));
-        assert_eq!(hints_of(&h), [((150.0, 150.0), (350.0, 200.0))], "b took a's place");
+        assert_eq!(
+            hints_of(&h),
+            [((150.0, 150.0), (350.0, 200.0))],
+            "b took a's place"
+        );
         h.state_mut().run(Action::RemoveAllHints, &ctx);
         assert!(hints_of(&h).is_empty());
         h.state_mut().run(Action::Undo, &ctx);
@@ -872,8 +1268,13 @@ mod tests {
     #[ignore = "needs a GPU adapter; run with --ignored"]
     fn shape_hints_screenshot() {
         let mut h = squares(true);
-        if let Tween::Shape { hints, .. } = &mut h.state_mut().timeline_mut().layers[0].frames[0].tween {
-            hints.extend([((100.0, 100.0), (400.0, 250.0)), ((150.0, 150.0), (350.0, 200.0))]);
+        if let Tween::Shape { hints, .. } =
+            &mut h.state_mut().timeline_mut().layers[0].frames[0].tween
+        {
+            hints.extend([
+                ((100.0, 100.0), (400.0, 250.0)),
+                ((150.0, 150.0), (350.0, 200.0)),
+            ]);
         }
         h.state_mut().zoom = 2.0;
         h.run();
@@ -896,7 +1297,19 @@ mod tests {
         let left = |h: &Harness<'_, Editor>, f: u32| {
             let ed = h.state();
             let key = ed.timeline().layers[0].keyframe_at(f).unwrap();
-            hit::bounds(&ed.doc, ed.timeline(), f, &[ElementRef { layer: 0, keyframe: key, element: 0 }]).unwrap().min.0
+            hit::bounds(
+                &ed.doc,
+                ed.timeline(),
+                f,
+                &[ElementRef {
+                    layer: 0,
+                    keyframe: key,
+                    element: 0,
+                }],
+            )
+            .unwrap()
+            .min
+            .0
         };
         let before: Vec<f32> = (0..24).map(|f| left(&h, f)).collect();
         // Right-click frame 9: the motion tween's menu, as Animate's, splits the span there.
@@ -904,17 +1317,35 @@ mod tests {
         h.hover_at(at);
         h.step();
         for pressed in [true, false] {
-            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
             h.step();
         }
         h.run();
-        assert!(h.query_by_label("Paste Motion Special...").is_none() && h.query_by_label("Join Motions").is_some());
+        assert!(
+            h.query_by_label("Paste Motion Special...").is_none()
+                && h.query_by_label("Join Motions").is_some()
+        );
         h.get_by_label("Split Motion").click();
         h.run();
         let layer = &h.state().timeline().layers[0];
-        assert_eq!(layer.frames.iter().map(|k| (k.index, matches!(k.tween, Tween::Motion(_)))).collect::<Vec<_>>(), [(0, true), (8, true)]);
+        assert_eq!(
+            layer
+                .frames
+                .iter()
+                .map(|k| (k.index, matches!(k.tween, Tween::Motion(_))))
+                .collect::<Vec<_>>(),
+            [(0, true), (8, true)]
+        );
         let after: Vec<f32> = (0..24).map(|f| left(&h, f)).collect();
-        assert!(before.iter().zip(&after).all(|(a, b)| (a - b).abs() < 0.01), "{before:?}\n{after:?}");
+        assert!(
+            before.iter().zip(&after).all(|(a, b)| (a - b).abs() < 0.01),
+            "{before:?}\n{after:?}"
+        );
         h.state_mut().run(Action::Undo, &ctx);
         assert_eq!(h.state().timeline().layers[0].frames.len(), 1);
     }
@@ -932,25 +1363,46 @@ mod tests {
         h.hover_at(at);
         h.step();
         for pressed in [true, false] {
-            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
             h.step();
         }
         h.run();
-        assert!(h.query_by_label("Convert to Keyframes F6").is_none(), "not inside a motion tween");
+        assert!(
+            h.query_by_label("Convert to Keyframes F6").is_none(),
+            "not inside a motion tween"
+        );
         h.get_by_label("Insert Keyframe ⏵").hover();
         h.run_steps(10);
         h.get_by_label("Scale").click();
         h.run();
-        let Tween::Motion(m) = tween(&h, 0) else { panic!("motion") };
-        assert_eq!((m.frames(Kind::Scale), m.frames(Kind::Position)), (vec![0, 5], vec![]));
+        let Tween::Motion(m) = tween(&h, 0) else {
+            panic!("motion")
+        };
+        assert_eq!(
+            (m.frames(Kind::Scale), m.frames(Kind::Position)),
+            (vec![0, 5], vec![])
+        );
         // F6 there keys the rest; Clear Keyframe takes them away again.
         h.key_press(egui::Key::F6);
         h.run();
-        let Tween::Motion(m) = tween(&h, 0) else { panic!("motion") };
+        let Tween::Motion(m) = tween(&h, 0) else {
+            panic!("motion")
+        };
         assert_eq!(Kind::ALL.map(|k| m.frames(k).contains(&5)), [true; 5]);
-        assert_eq!(h.state().timeline().layers[0].frames.len(), 1, "F6 keeps the span whole");
+        assert_eq!(
+            h.state().timeline().layers[0].frames.len(),
+            1,
+            "F6 keeps the span whole"
+        );
         h.state_mut().run(Action::ClearPropertyKeyframe(None), &ctx);
-        let Tween::Motion(m) = tween(&h, 0) else { panic!("motion") };
+        let Tween::Motion(m) = tween(&h, 0) else {
+            panic!("motion")
+        };
         assert!(Kind::ALL.iter().all(|&k| !m.frames(k).contains(&5)));
     }
 
@@ -963,10 +1415,14 @@ mod tests {
             Action::ClearPropertyKeyframe(Some(Kind::Color)),
             Action::RemoveTween,
         ];
-        let setups: [fn(&mut Editor); 3] = [|ed| ed.frame = 40, |ed| ed.doc.scenes[0].layers.clear(), |ed| {
-            ed.doc.scenes[0].layers.clear();
-            ed.doc.scenes[0].insert_folder(0, "Folder_1");
-        }];
+        let setups: [fn(&mut Editor); 3] = [
+            |ed| ed.frame = 40,
+            |ed| ed.doc.scenes[0].layers.clear(),
+            |ed| {
+                ed.doc.scenes[0].layers.clear();
+                ed.doc.scenes[0].insert_folder(0, "Folder_1");
+            },
+        ];
         for setup in setups {
             let mut h = harness(false);
             h.run();
@@ -993,23 +1449,48 @@ mod tests {
         tl.layers[1].frames[0].duration = 30;
         assert!(tl.layers[1].create_motion_tween(0, fps));
         // Across the stage on a curve, growing by frame 13 and turning by frame 21, about its transformation point.
-        let ball = ElementRef { layer: 1, keyframe: 0, element: 0 };
+        let ball = ElementRef {
+            layer: 1,
+            keyframe: 0,
+            element: 0,
+        };
         motion::edit_shown(tl, ball, 29, |el| hit::translate(el, 330.0, -60.0));
         if let Tween::Motion(m) = &mut tl.layers[1].frames[0].tween {
             let from = (**m).clone();
             m.bend(&from, 15, (0.0, -120.0));
         }
-        let pivot = |tl: &animx_core::doc::Timeline, f: u32| match motion::target_at(&tl.layers[1].frames[0], f) {
+        let pivot = |tl: &animx_core::doc::Timeline, f: u32| match motion::target_at(
+            &tl.layers[1].frames[0],
+            f,
+        ) {
             Some(Element::Instance(i)) => i.matrix.apply(i.pivot),
             _ => panic!("the ball"),
         };
         let grow = Matrix::scale(1.5, 1.5).about(pivot(tl, 12));
-        motion::edit_shown(tl, ball, 12, |el| animx_core::transform::transform(el, &grow));
+        motion::edit_shown(tl, ball, 12, |el| {
+            animx_core::transform::transform(el, &grow)
+        });
         let turn = Matrix::rotate(0.8).about(pivot(tl, 20));
-        motion::edit_shown(tl, ball, 20, |el| animx_core::transform::transform(el, &turn));
-        let black = Stroke { width: 2.0, paint: Paint::Solid([0.0, 0.0, 0.0, 1.0]), cap: animx_core::doc::Cap::Round, join: animx_core::doc::Join::Round };
-        let square = animx_core::draw::rectangle([(60.0, 300.0), (140.0, 380.0)], 0.0, Some(black.clone()), Some(Paint::Solid([1.0, 0.6, 0.0, 1.0])));
-        let circle = animx_core::draw::oval([(420.0, 290.0), (520.0, 390.0)], Some(black), Some(Paint::Solid([0.2, 0.4, 1.0, 1.0])));
+        motion::edit_shown(tl, ball, 20, |el| {
+            animx_core::transform::transform(el, &turn)
+        });
+        let black = Stroke {
+            width: 2.0,
+            paint: Paint::Solid([0.0, 0.0, 0.0, 1.0]),
+            cap: animx_core::doc::Cap::Round,
+            join: animx_core::doc::Join::Round,
+        };
+        let square = animx_core::draw::rectangle(
+            [(60.0, 300.0), (140.0, 380.0)],
+            0.0,
+            Some(black.clone()),
+            Some(Paint::Solid([1.0, 0.6, 0.0, 1.0])),
+        );
+        let circle = animx_core::draw::oval(
+            [(420.0, 290.0), (520.0, 390.0)],
+            Some(black),
+            Some(Paint::Solid([0.2, 0.4, 1.0, 1.0])),
+        );
         let at = tl.insert_layer(0, "Morph");
         let morph = &mut tl.layers[at];
         morph.frames[0].elements = vec![Element::Shape(square)];
@@ -1042,7 +1523,12 @@ mod tests {
         h.hover_at(at);
         h.step();
         for pressed in [true, false] {
-            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
             h.step();
         }
         h.run();
@@ -1059,7 +1545,11 @@ mod tests {
         let mut h = showcase();
         let ed = h.state_mut();
         ed.set_frame(15);
-        ed.selection = vec![ElementRef { layer: 2, keyframe: 0, element: 0 }];
+        ed.selection = vec![ElementRef {
+            layer: 2,
+            keyframe: 0,
+            element: 0,
+        }];
         ed.props_tab = crate::app::PropsTab::Frame;
         h.run();
         h.remove_cursor();

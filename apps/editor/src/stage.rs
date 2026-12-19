@@ -3,15 +3,18 @@
 
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
-use eframe::egui::{
-    self, Align, Color32, CursorIcon, FontId, Key, Layout, Margin, Modifiers, Painter, Pos2, Rect, RichText, Sense, Stroke,
-    StrokeKind, Ui, emath::GuiRounding, pos2, vec2,
+use animx_core::doc::{
+    self, Element, Frame, Instance, Layer, LayerKind, Matrix, Paint, Point, Seg, Shape, TextKind,
+    Timeline, Tween,
 };
-use animx_core::doc::{self, Element, Frame, Instance, Layer, LayerKind, Matrix, Paint, Point, Seg, Shape, TextKind, Timeline, Tween};
 use animx_core::hit::{self, ElementRef, Grip};
 use animx_core::render::render_timeline;
 use animx_core::tiny_skia as sk;
 use animx_core::{draw, text};
+use eframe::egui::{
+    self, Align, Color32, CursorIcon, FontId, Key, Layout, Margin, Modifiers, Painter, Pos2, Rect,
+    RichText, Sense, Stroke, StrokeKind, Ui, emath::GuiRounding, pos2, vec2,
+};
 
 use crate::app::{Action, Editor, PropsTab, ViewPort, hash};
 use crate::cursors::{self, Cursor};
@@ -32,10 +35,19 @@ const GRID_STEP: f32 = 10.0;
 pub enum Drag {
     /// Selection tool, dragging the selection (or, with Alt, a copy of it) by
     /// `moved` so far since `start`.
-    Move { start: Point, moved: Point, copy: bool },
+    Move {
+        start: Point,
+        moved: Point,
+        copy: bool,
+    },
     /// Selection tool, bending an edge of an unselected shape or moving one of
     /// its corners: `original` is the shape before the drag.
-    Reshape { r: ElementRef, original: Shape, grip: Grip, start: Point },
+    Reshape {
+        r: ElementRef,
+        original: Box<Shape>,
+        grip: Grip,
+        start: Point,
+    },
     /// Selection tool, dragging a selection rectangle.
     Marquee { start: Point, end: Point },
     /// Rectangle, Oval, Line or PolyStar tool.
@@ -82,7 +94,15 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        State { rulers: false, grid: false, guides_shown: true, guides_locked: false, shape_hints: true, guides: Vec::new(), dragging: None }
+        State {
+            rulers: false,
+            grid: false,
+            guides_shown: true,
+            guides_locked: false,
+            shape_hints: true,
+            guides: Vec::new(),
+            dragging: None,
+        }
     }
 }
 
@@ -126,7 +146,14 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
     // Space types a space while a text field has the keyboard.
     let typing = ctx.egui_wants_keyboard_input();
     let (scroll, zoom, pointer, shift, alt, space) = ui.input(|i| {
-        (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos(), i.modifiers.shift, i.modifiers.alt, i.key_down(Key::Space) && !typing)
+        (
+            i.smooth_scroll_delta,
+            i.zoom_delta(),
+            i.pointer.hover_pos(),
+            i.modifiers.shift,
+            i.modifiers.alt,
+            i.key_down(Key::Space) && !typing,
+        )
     });
     if resp.hovered() {
         if zoom != 1.0 {
@@ -166,7 +193,12 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
     let over_guide = guides_input(ui, ed, &resp, full, rect, stage);
     // During a rectangle drag the Up and Down arrows round its corners, a pixel a press.
     if matches!(ed.drag, Some(Drag::Shape { .. })) && ed.tool == Tool::Rectangle {
-        let (up, down) = ui.input_mut(|i| (i.count_and_consume_key(Modifiers::NONE, Key::ArrowUp), i.count_and_consume_key(Modifiers::NONE, Key::ArrowDown)));
+        let (up, down) = ui.input_mut(|i| {
+            (
+                i.count_and_consume_key(Modifiers::NONE, Key::ArrowUp),
+                i.count_and_consume_key(Modifiers::NONE, Key::ArrowDown),
+            )
+        });
         if up + down > 0 {
             ed.corner_radius = (ed.corner_radius + up as f32 - down as f32).clamp(-100.0, 999.0);
         }
@@ -190,7 +222,9 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
             Tool::Pen => pen::input(ui, ed, &resp, stage),
             Tool::Text => text_tool::input(ui, ed, &resp, stage),
             Tool::Eraser => eraser::input(ui, ed, &resp, stage),
-            Tool::PaintBucket | Tool::InkBottle | Tool::Eyedropper => paint_tools::input(ui, ed, &resp, stage),
+            Tool::PaintBucket | Tool::InkBottle | Tool::Eyedropper => {
+                paint_tools::input(ui, ed, &resp, stage)
+            }
             Tool::MagicWand => crate::bitmaps::wand_input(ui, ed, &resp, stage),
             _ => tool_input(ui, ed, &resp, stage),
         }
@@ -199,10 +233,19 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
 
     // Everything renders into a canvas covering the visible view, so artwork off
     // the stage shows on the pasteboard unless "Clip content" is on.
-    let canvas = ((rect.width() * ppp).ceil().clamp(1.0, 4096.0), (rect.height() * ppp).ceil().clamp(1.0, 4096.0));
+    let canvas = (
+        (rect.width() * ppp).ceil().clamp(1.0, 4096.0),
+        (rect.height() * ppp).ceil().clamp(1.0, 4096.0),
+    );
     let s = ed.zoom * ppp;
     let vp = ViewPort {
-        matrix: Matrix { a: s, d: s, tx: (stage.left() - rect.left()) * ppp, ty: (stage.top() - rect.top()) * ppp, ..Matrix::IDENTITY },
+        matrix: Matrix {
+            a: s,
+            d: s,
+            tx: (stage.left() - rect.left()) * ppp,
+            ty: (stage.top() - rect.top()) * ppp,
+            ..Matrix::IDENTITY
+        },
         size: canvas,
     };
     let view = Rect::from_min_size(rect.min, vec2(canvas.0, canvas.1) / ppp);
@@ -213,17 +256,32 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
     // A symbol edited on its own (from the Library) has no stage around it, just its color.
     let isolated = ed.editing.last().is_some_and(|t| t.isolated);
     // Document Settings' "Apply to pasteboard" gives the pasteboard the stage's colour.
-    p.rect_filled(rect, 0.0, if ed.home.apply_to_pasteboard || isolated { stage_color } else { theme::PASTEBOARD });
+    p.rect_filled(
+        rect,
+        0.0,
+        if ed.home.apply_to_pasteboard || isolated {
+            stage_color
+        } else {
+            theme::PASTEBOARD
+        },
+    );
     if !isolated {
         p.rect_filled(stage, 0.0, stage_color);
         if ed.stage.grid {
             grid(&p, stage, ed.zoom, ppp);
         }
     }
-    let art = if ed.clip_to_stage && !isolated { p.with_clip_rect(stage) } else { p.clone() };
+    let art = if ed.clip_to_stage && !isolated {
+        p.with_clip_rect(stage)
+    } else {
+        p.clone()
+    };
     // Editing a symbol in place: the rest of the stage shows at half strength
     // over the stage colour, the symbol live on top.
-    if !ed.editing.is_empty() && !isolated && let Some(tex) = ed.scene_texture(&ctx, &vp) {
+    if !ed.editing.is_empty()
+        && !isolated
+        && let Some(tex) = ed.scene_texture(&ctx, &vp)
+    {
         art.image(tex, view, uv, Color32::from_white_alpha(128));
     }
     if ed.onion {
@@ -232,7 +290,12 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
         for layer in (0..ed.timeline().layers.len()).rev() {
             for (f, tint, opacity) in crate::timeline::onion_frames(ed, layer) {
                 if let Some(tex) = ed.layer_texture(&ctx, layer, f, Some(tint), &vp) {
-                    art.image(tex, view, uv, Color32::from_white_alpha((opacity * 255.0) as u8));
+                    art.image(
+                        tex,
+                        view,
+                        uv,
+                        Color32::from_white_alpha((opacity * 255.0) as u8),
+                    );
                 }
             }
             if let Some(tex) = ed.layer_texture(&ctx, layer, ed.frame, None, &vp) {
@@ -242,19 +305,31 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
     } else {
         // Enable Simple Buttons: the button under the pointer shows hovered or pressed.
         let live = crate::buttons::stage_texture(ed, &ctx, &vp, stage, rect);
-        let tex = if ed.editing.is_empty() { live.or_else(|| ed.scene_texture(&ctx, &vp)) } else { ed.symbol_texture(&ctx, &vp) };
+        let tex = if ed.editing.is_empty() {
+            live.or_else(|| ed.scene_texture(&ctx, &vp))
+        } else {
+            ed.symbol_texture(&ctx, &vp)
+        };
         if let Some(tex) = tex {
             art.image(tex, view, uv, Color32::WHITE);
         }
     }
     // Animate outlines the stage so its edge shows whatever the colors.
     if !isolated {
-        p.rect_stroke(stage, 0.0, Stroke::new(1.0, theme::STAGE_OUTLINE), StrokeKind::Outside);
+        p.rect_stroke(
+            stage,
+            0.0,
+            Stroke::new(1.0, theme::STAGE_OUTLINE),
+            StrokeKind::Outside,
+        );
     }
     if !ed.editing.is_empty() {
         // The edited symbol's origin: a 16 px crosshair.
         let origin = screen_point(ed, stage, (0.0, 0.0)).round_to_pixel_center(ppp);
-        for (stroke, len) in [(Stroke::new(3.0, Color32::WHITE), 9.0), (Stroke::new(1.0, Color32::BLACK), 8.0)] {
+        for (stroke, len) in [
+            (Stroke::new(3.0, Color32::WHITE), 9.0),
+            (Stroke::new(1.0, Color32::BLACK), 8.0),
+        ] {
             p.hline(origin.x - len..=origin.x + len, origin.y, stroke);
             p.vline(origin.x, origin.y - len..=origin.y + len, stroke);
         }
@@ -270,7 +345,9 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
         && let Some(shape) = shape_for(ed, start, end, shift, alt)
     {
         let key = hash((format!("{shape:?}"), vp.bits()));
-        if let Some(tex) = ed.canvas_texture(&ctx, "preview", key, |ed| render_elements(ed, vec![Element::Shape(shape)], &vp)) {
+        if let Some(tex) = ed.canvas_texture(&ctx, "preview", key, |ed| {
+            render_elements(ed, vec![Element::Shape(shape)], &vp)
+        }) {
             art.image(tex, view, uv, Color32::WHITE);
         }
     }
@@ -281,12 +358,18 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
         Tool::Pen => pen::overlay(&p, ed, stage),
         Tool::Text => text_tool::overlay(&p, ed, stage),
         Tool::Eraser => eraser::overlay(&p, ed, stage),
-        Tool::PaintBucket | Tool::InkBottle | Tool::Eyedropper => paint_tools::overlay(&p, ed, stage),
+        Tool::PaintBucket | Tool::InkBottle | Tool::Eyedropper => {
+            paint_tools::overlay(&p, ed, stage)
+        }
         Tool::MagicWand => crate::bitmaps::wand_overlay(&p, ed),
         // The brush's tip, at its size and in the fill colour, is its pointer.
         Tool::Brush if !hand && ctx.output(|o| o.cursor_icon == CursorIcon::None) => {
             if let Some(pos) = pointer {
-                p.circle_filled(pos, (ed.brush_size * ed.zoom / 2.0).max(1.0), crate::color::solid(&ed.fill()));
+                p.circle_filled(
+                    pos,
+                    (ed.brush_size * ed.zoom / 2.0).max(1.0),
+                    crate::color::solid(&ed.fill()),
+                );
             }
         }
         _ => {}
@@ -314,7 +397,10 @@ pub fn tool_input(ui: &Ui, ed: &mut Editor, resp: &egui::Response, stage: Rect) 
     let (shift, alt) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
     if resp.drag_started() {
         // Start where the button went down, not where the drag was recognized.
-        if let Some(origin) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
+        if let Some(origin) = ui
+            .input(|i| i.pointer.press_origin())
+            .or(resp.interact_pointer_pos())
+        {
             let p = local_point(ed, stage, origin);
             start(ed, p, shift, alt);
         }
@@ -328,8 +414,12 @@ pub fn tool_input(ui: &Ui, ed: &mut Editor, resp: &egui::Response, stage: Rect) 
         // empty stage it leaves the symbol being edited.
         if resp.double_clicked() && selecting(ed.tool) {
             match hit_at(ed, p) {
-                Some(r) if matches!(ed.element(r), Some(Element::Instance(_))) => ed.enter_symbol(r),
-                Some(r) if matches!(ed.element(r), Some(Element::Text(_))) => text_tool::edit_at(ed, r, p),
+                Some(r) if matches!(ed.element(r), Some(Element::Instance(_))) => {
+                    ed.enter_symbol(r)
+                }
+                Some(r) if matches!(ed.element(r), Some(Element::Text(_))) => {
+                    text_tool::edit_at(ed, r, p)
+                }
                 None => ed.exit_symbol(),
                 _ => {}
             }
@@ -371,7 +461,10 @@ pub fn local_point(ed: &Editor, stage: Rect, pos: Pos2) -> Point {
     // ponytail: no stage rotation (the edit bar's Rotation tool): the stage fill, Clip
     // content and the Text tool's field assume an upright stage. Rotate here, in
     // screen_point and in the ViewPort matrix when they can follow.
-    ed.to_local(((pos.x - stage.left()) / ed.zoom, (pos.y - stage.top()) / ed.zoom))
+    ed.to_local((
+        (pos.x - stage.left()) / ed.zoom,
+        (pos.y - stage.top()) / ed.zoom,
+    ))
 }
 
 /// Where a point of the edited timeline shows on screen.
@@ -381,7 +474,10 @@ pub fn screen_point(ed: &Editor, stage: Rect, p: Point) -> Pos2 {
 }
 
 fn selecting(tool: Tool) -> bool {
-    matches!(tool, Tool::Selection | Tool::Subselection | Tool::FreeTransform)
+    matches!(
+        tool,
+        Tool::Selection | Tool::Subselection | Tool::FreeTransform
+    )
 }
 
 /// The topmost element under `p`, with a few screen pixels of slack.
@@ -391,7 +487,10 @@ pub(crate) fn hit_at(ed: &Editor, p: Point) -> Option<ElementRef> {
 
 /// Whether the stage can select `r`: not on a hidden or locked layer.
 pub fn selectable(ed: &Editor, r: ElementRef) -> bool {
-    ed.timeline().layers.get(r.layer).is_some_and(|l| l.visible() && !l.locked())
+    ed.timeline()
+        .layers
+        .get(r.layer)
+        .is_some_and(|l| l.visible() && !l.locked())
 }
 
 /// A shape drawn in Object Drawing mode: selected, it gets a box, not dots.
@@ -408,13 +507,19 @@ fn raw_shape(ed: &Editor, r: ElementRef) -> bool {
 /// edge of an unselected raw shape. Selected, or anything else, moves.
 fn grip_at(ed: &Editor, r: ElementRef, p: Point) -> Option<Grip> {
     match ed.element(r)? {
-        Element::Shape(s) if !drawing_object(s) && !ed.selection.contains(&r) => hit::grip(s, p, 6.0 / ed.zoom, 3.0 / ed.zoom),
+        Element::Shape(s) if !drawing_object(s) && !ed.selection.contains(&r) => {
+            hit::grip(s, p, 6.0 / ed.zoom, 3.0 / ed.zoom)
+        }
         _ => None,
     }
 }
 
 pub(crate) fn show_selection_props(ed: &mut Editor) {
-    ed.props_tab = if ed.selection.is_empty() { PropsTab::Doc } else { PropsTab::Object };
+    ed.props_tab = if ed.selection.is_empty() {
+        PropsTab::Doc
+    } else {
+        PropsTab::Object
+    };
 }
 
 /// Library item `name` dropped on the stage at `at`: a symbol's instance or a bitmap goes on
@@ -427,9 +532,22 @@ pub(crate) fn drop_item(ed: &mut Editor, name: &str, at: Point) {
     let el = match ed.doc.library.get(name) {
         Some(s) => {
             let (color, looping) = (doc::ColorTransform::IDENTITY, doc::Loop::Loop);
-            Element::Instance(Instance { symbol: name.into(), kind: s.kind, matrix, pivot: (0.0, 0.0), color, looping, first_frame: 0, extra })
+            Element::Instance(Instance {
+                symbol: name.into(),
+                kind: s.kind,
+                matrix,
+                pivot: (0.0, 0.0),
+                color,
+                looping,
+                first_frame: 0,
+                extra,
+            })
         }
-        None if ed.doc.bitmap(name).is_some() => Element::Bitmap(doc::BitmapInstance { name: name.into(), matrix, extra }),
+        None if ed.doc.bitmap(name).is_some() => Element::Bitmap(doc::BitmapInstance {
+            name: name.into(),
+            matrix,
+            extra,
+        }),
         None => return,
     };
     if !ed.drawable() {
@@ -441,10 +559,18 @@ pub(crate) fn drop_item(ed: &mut Editor, name: &str, at: Point) {
     if layer.keyframe_at(f).is_none() {
         layer.insert_blank_keyframe(f);
     }
-    let Some(k) = layer.keyframe_at(f) else { return };
+    let Some(k) = layer.keyframe_at(f) else {
+        return;
+    };
     layer.frames[k].elements.push(el);
-    let r = ElementRef { layer: l, keyframe: k, element: layer.frames[k].elements.len() - 1 };
-    let center = hit::bounds(&ed.doc, ed.timeline(), f, &[r]).map_or((0.0, 0.0), |b| ((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0));
+    let r = ElementRef {
+        layer: l,
+        keyframe: k,
+        element: layer.frames[k].elements.len() - 1,
+    };
+    let center = hit::bounds(&ed.doc, ed.timeline(), f, &[r]).map_or((0.0, 0.0), |b| {
+        ((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0)
+    });
     if let Some(el) = ed.timeline_mut().element_mut(r) {
         hit::translate(el, at.0 - center.0, at.1 - center.1);
     }
@@ -482,11 +608,18 @@ fn start(ed: &mut Editor, p: Point, shift: bool, alt: bool) {
         tool if selecting(tool) => match hit_at(ed, p) {
             // An unselected shape's edge bends, and its corners move.
             Some(h) if let Some(grip) = grip_at(ed, h, p).filter(|_| tool == Tool::Selection) => {
-                let Some(Element::Shape(original)) = ed.element(h).cloned() else { return };
+                let Some(Element::Shape(original)) = ed.element(h).cloned() else {
+                    return;
+                };
                 ed.selection.clear();
                 ed.layer = h.layer;
                 show_selection_props(ed);
-                Some(Drag::Reshape { r: h, original, grip, start: p })
+                Some(Drag::Reshape {
+                    r: h,
+                    original: Box::new(original),
+                    grip,
+                    start: p,
+                })
             }
             // Dragging an object moves it, with the rest of the selection if it was part of it.
             Some(h) => {
@@ -502,7 +635,11 @@ fn start(ed: &mut Editor, p: Point, shift: bool, alt: bool) {
                 if alt {
                     duplicate_selection(ed);
                 }
-                Some(Drag::Move { start: p, moved: (0.0, 0.0), copy: alt })
+                Some(Drag::Move {
+                    start: p,
+                    moved: (0.0, 0.0),
+                    copy: alt,
+                })
             }
             None => {
                 if !shift {
@@ -511,7 +648,9 @@ fn start(ed: &mut Editor, p: Point, shift: bool, alt: bool) {
                 Some(Drag::Marquee { start: p, end: p })
             }
         },
-        Tool::Rectangle | Tool::Oval | Tool::Line | Tool::PolyStar => Some(Drag::Shape { start: p, end: p }),
+        Tool::Rectangle | Tool::Oval | Tool::Line | Tool::PolyStar => {
+            Some(Drag::Shape { start: p, end: p })
+        }
         Tool::Pencil | Tool::Brush => Some(Drag::Stroke { points: vec![p] }),
         Tool::Lasso => {
             if !shift {
@@ -529,10 +668,15 @@ fn duplicate_selection(ed: &mut Editor) {
     ed.checkpoint_gesture("move");
     let mut copies = Vec::new();
     for r in ed.selection.clone() {
-        let Some(el) = ed.element(r).cloned() else { continue };
+        let Some(el) = ed.element(r).cloned() else {
+            continue;
+        };
         let key = &mut ed.timeline_mut().layers[r.layer].frames[r.keyframe];
         key.elements.push(el);
-        copies.push(ElementRef { element: key.elements.len() - 1, ..r });
+        copies.push(ElementRef {
+            element: key.elements.len() - 1,
+            ..r
+        });
     }
     ed.selection = copies;
 }
@@ -544,9 +688,18 @@ fn update(ed: &mut Editor, p: Point, shift: bool) {
             let d = (p.0 - start.0, p.1 - start.1);
             let d = if shift { constrain(d) } else { d };
             ed.nudge(d.0 - moved.0, d.1 - moved.1, "move");
-            Some(Drag::Move { start, moved: d, copy })
+            Some(Drag::Move {
+                start,
+                moved: d,
+                copy,
+            })
         }
-        Some(Drag::Reshape { r, original, grip, start }) => {
+        Some(Drag::Reshape {
+            r,
+            original,
+            grip,
+            start,
+        }) => {
             let d = (p.0 - start.0, p.1 - start.1);
             if d != (0.0, 0.0) {
                 ed.checkpoint_gesture("reshape");
@@ -554,7 +707,12 @@ fn update(ed: &mut Editor, p: Point, shift: bool) {
                     *el = Element::Shape(hit::reshape(&original, grip, d));
                 }
             }
-            Some(Drag::Reshape { r, original, grip, start })
+            Some(Drag::Reshape {
+                r,
+                original,
+                grip,
+                start,
+            })
         }
         Some(Drag::Marquee { start, .. }) => Some(Drag::Marquee { start, end: p }),
         Some(Drag::Shape { start, .. }) => Some(Drag::Shape { start, end: p }),
@@ -593,7 +751,10 @@ fn finish(ed: &mut Editor, shift: bool, alt: bool) {
             select_where(ed, |b, raw| {
                 let corners = [b.min, b.max, (b.min.0, b.max.1), (b.max.0, b.min.1)];
                 match raw {
-                    true => corners.into_iter().chain([((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0)]).any(|q| inside(&points, q)),
+                    true => corners
+                        .into_iter()
+                        .chain([((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0)])
+                        .any(|q| inside(&points, q)),
                     false => corners.into_iter().all(|q| inside(&points, q)),
                 }
             });
@@ -601,8 +762,17 @@ fn finish(ed: &mut Editor, shift: bool, alt: bool) {
         Some(Drag::Marquee { start, end }) => {
             // Shapes the rectangle touches are selected; objects only when it encloses them.
             // ponytail: a shape is taken whole, where Animate cuts it along the rectangle.
-            let area = hit::Rect { min: (start.0.min(end.0), start.1.min(end.1)), max: (start.0.max(end.0), start.1.max(end.1)) };
-            select_where(ed, |b, raw| if raw { overlaps(b, area) } else { encloses(area, b) });
+            let area = hit::Rect {
+                min: (start.0.min(end.0), start.1.min(end.1)),
+                max: (start.0.max(end.0), start.1.max(end.1)),
+            };
+            select_where(ed, |b, raw| {
+                if raw {
+                    overlaps(b, area)
+                } else {
+                    encloses(area, b)
+                }
+            });
         }
         Some(Drag::Shape { start, end }) => {
             if let Some(shape) = shape_for(ed, start, end, shift, alt) {
@@ -613,7 +783,12 @@ fn finish(ed: &mut Editor, shift: bool, alt: bool) {
             let shape = match ed.tool {
                 // Drop wobble finer than a couple of screen pixels.
                 Tool::Pencil => Some(draw::pencil(&points, ed.stroke(), 2.0 / ed.zoom)),
-                Tool::Brush => Some(draw::brush(&points, ed.brush_size, ed.brush_smoothing, ed.fill())),
+                Tool::Brush => Some(draw::brush(
+                    &points,
+                    ed.brush_size,
+                    ed.brush_smoothing,
+                    ed.fill(),
+                )),
                 _ => None,
             };
             if let Some(shape) = shape {
@@ -629,7 +804,10 @@ fn finish(ed: &mut Editor, shift: bool, alt: bool) {
 fn select_where(ed: &mut Editor, taken: impl Fn(hit::Rect, bool) -> bool) {
     let found: Vec<ElementRef> = (ed.all_elements().into_iter())
         .filter(|&r| selectable(ed, r) && !ed.selection.contains(&r))
-        .filter(|&r| hit::bounds(&ed.doc, ed.timeline(), ed.frame, &[r]).is_some_and(|b| taken(b, raw_shape(ed, r))))
+        .filter(|&r| {
+            hit::bounds(&ed.doc, ed.timeline(), ed.frame, &[r])
+                .is_some_and(|b| taken(b, raw_shape(ed, r)))
+        })
         .collect();
     ed.selection.extend(found);
     show_selection_props(ed);
@@ -653,7 +831,10 @@ pub(crate) fn overlaps(a: hit::Rect, b: hit::Rect) -> bool {
 
 /// Whether `outer` holds all of `inner`.
 fn encloses(outer: hit::Rect, inner: hit::Rect) -> bool {
-    outer.min.0 <= inner.min.0 && outer.min.1 <= inner.min.1 && inner.max.0 <= outer.max.0 && inner.max.1 <= outer.max.1
+    outer.min.0 <= inner.min.0
+        && outer.min.1 <= inner.min.1
+        && inner.max.0 <= outer.max.0
+        && inner.max.1 <= outer.max.1
 }
 
 /// The shape a Rectangle, Oval, Line or PolyStar drag from `start` to `end`
@@ -676,7 +857,15 @@ fn shape_for(ed: &Editor, start: Point, end: Point, shift: bool, alt: bool) -> O
         }
         Tool::PolyStar => {
             let star = ed.polystar_star.then_some(ed.polystar_point);
-            Some(draw::polystar(start, dx.hypot(dy), ed.polystar_sides, star, dy.atan2(dx), Some(ed.stroke()), Some(ed.fill())))
+            Some(draw::polystar(
+                start,
+                dx.hypot(dy),
+                ed.polystar_sides,
+                star,
+                dy.atan2(dx),
+                Some(ed.stroke()),
+                Some(ed.fill()),
+            ))
         }
         Tool::Rectangle | Tool::Oval => {
             let (mut w, mut h) = (dx, dy);
@@ -684,7 +873,11 @@ fn shape_for(ed: &Editor, start: Point, end: Point, shift: bool, alt: bool) -> O
                 let side = w.abs().max(h.abs());
                 (w, h) = (side * w.signum(), side * h.signum());
             }
-            let (a, b) = if alt { ((start.0 - w, start.1 - h), (start.0 + w, start.1 + h)) } else { (start, (start.0 + w, start.1 + h)) };
+            let (a, b) = if alt {
+                ((start.0 - w, start.1 - h), (start.0 + w, start.1 + h))
+            } else {
+                (start, (start.0 + w, start.1 + h))
+            };
             Some(if ed.tool == Tool::Rectangle {
                 draw::rectangle([a, b], ed.corner_radius, Some(ed.stroke()), Some(ed.fill()))
             } else {
@@ -697,23 +890,52 @@ fn shape_for(ed: &Editor, start: Point, end: Point, shift: bool, alt: bool) -> O
 
 /// `elements`, as one layer of the edited timeline, drawn into the view's canvas.
 fn render_elements(ed: &Editor, elements: Vec<Element>, vp: &ViewPort) -> Option<sk::Pixmap> {
-    let frame = Frame { index: 0, duration: 1, tween: Tween::None, elements, extra: Default::default() };
-    let layer = Layer { name: String::new(), kind: LayerKind::Normal, frames: vec![frame], extra: Default::default() };
-    let tl = Timeline { name: String::new(), layers: vec![layer], extra: Default::default() };
+    let frame = Frame {
+        index: 0,
+        duration: 1,
+        tween: Tween::None,
+        elements,
+        extra: Default::default(),
+    };
+    let layer = Layer {
+        name: String::new(),
+        kind: LayerKind::Normal,
+        frames: vec![frame],
+        extra: Default::default(),
+    };
+    let tl = Timeline {
+        name: String::new(),
+        layers: vec![layer],
+        extra: Default::default(),
+    };
     let matrix = vp.matrix * ed.editing.last().map_or(Matrix::IDENTITY, |t| t.transform);
-    render_timeline(&ed.doc, &tl, 0, &matrix, vp.size, 1.0).ok().map(|(pixmap, _)| pixmap)
+    render_timeline(&ed.doc, &tl, 0, &matrix, vp.size, 1.0)
+        .ok()
+        .map(|(pixmap, _)| pixmap)
 }
 
 /// Selected raw shapes show white dots: a 4 × 4 tile fixed to the screen, a
 /// white pixel over a black one, inside exactly what the shapes draw.
 fn dots(ed: &mut Editor, ctx: &egui::Context, vp: &ViewPort) -> Option<egui::TextureId> {
-    let raw: Vec<ElementRef> = ed.selection.iter().copied().filter(|&r| raw_shape(ed, r)).collect();
+    let raw: Vec<ElementRef> = ed
+        .selection
+        .iter()
+        .copied()
+        .filter(|&r| raw_shape(ed, r))
+        .collect();
     // The Gradient Transform tool shows its handles over the fill instead.
     if raw.is_empty() || ed.tool == Tool::GradientTransform {
         return None;
     }
     let ppp = ctx.pixels_per_point();
-    let key = hash((ed.rev, &raw, ed.frame, ed.editing.len(), vp.bits(), ppp.to_bits()));
+    let key = hash((
+        ed.rev,
+        &raw,
+        ed.frame,
+        ed.editing.len(),
+        vp.bits(),
+        ppp.to_bits(),
+    ));
     ed.canvas_texture(ctx, "dots", key, |ed| {
         // The shapes in white, a hairline as a band at least 3 px wide so it shows.
         let white = Paint::Solid([1.0; 4]);
@@ -721,7 +943,15 @@ fn dots(ed: &mut Editor, ctx: &egui::Context, vp: &ViewPort) -> Option<egui::Tex
         let shapes = raw.iter().filter_map(|&r| match ed.element(r)? {
             Element::Shape(s) => Some(Element::Shape(Shape {
                 fills: vec![white.clone(); s.fills.len()],
-                strokes: s.strokes.iter().map(|st| doc::Stroke { width: st.width.max(thinnest), paint: white.clone(), ..st.clone() }).collect(),
+                strokes: s
+                    .strokes
+                    .iter()
+                    .map(|st| doc::Stroke {
+                        width: st.width.max(thinnest),
+                        paint: white.clone(),
+                        ..st.clone()
+                    })
+                    .collect(),
                 ..s.clone()
             })),
             _ => None,
@@ -733,11 +963,25 @@ fn dots(ed: &mut Editor, ctx: &egui::Context, vp: &ViewPort) -> Option<egui::Tex
         for (at, color) in [(0.0, sk::Color::WHITE), (px, sk::Color::BLACK)] {
             let mut paint = sk::Paint::default();
             paint.set_color(color);
-            tile.fill_rect(sk::Rect::from_xywh(at, at, px, px)?, &paint, sk::Transform::identity(), None);
+            tile.fill_rect(
+                sk::Rect::from_xywh(at, at, px, px)?,
+                &paint,
+                sk::Transform::identity(),
+                None,
+            );
         }
         let mut out = sk::Pixmap::new(mask.width(), mask.height())?;
-        let pattern = sk::Pattern::new(tile.as_ref(), sk::SpreadMode::Repeat, sk::FilterQuality::Nearest, 1.0, sk::Transform::identity());
-        let paint = sk::Paint { shader: pattern, ..Default::default() };
+        let pattern = sk::Pattern::new(
+            tile.as_ref(),
+            sk::SpreadMode::Repeat,
+            sk::FilterQuality::Nearest,
+            1.0,
+            sk::Transform::identity(),
+        );
+        let paint = sk::Paint {
+            shader: pattern,
+            ..Default::default()
+        };
         let all = sk::Rect::from_xywh(0.0, 0.0, out.width() as f32, out.height() as f32)?;
         out.fill_rect(all, &paint, sk::Transform::identity(), Some(&mask));
         Some(out)
@@ -758,7 +1002,11 @@ fn highlights(p: &Painter, ed: &Editor, stage: Rect) {
     let ppp = p.ctx().pixels_per_point();
     let at = |q: Point| screen_point(ed, stage, q).round_to_pixel_center(ppp);
     let line = Stroke::new(1.0, theme::SELECTION_BOX);
-    let quad = |m: &Matrix, (x0, y0): Point, (x1, y1): Point| [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|c| at(m.apply(c))).to_vec();
+    let quad = |m: &Matrix, (x0, y0): Point, (x1, y1): Point| {
+        [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .map(|c| at(m.apply(c)))
+            .to_vec()
+    };
     let tl = ed.timeline();
     let bounds = |r: ElementRef| hit::bounds(&ed.doc, tl, ed.frame, &[r]);
     // Free Transform draws a lone object's box and transformation point itself.
@@ -768,10 +1016,18 @@ fn highlights(p: &Painter, ed: &Editor, stage: Rect) {
             None => {}
             Some(Element::Shape(s)) if !drawing_object(s) => {}
             Some(Element::Instance(_)) => {
-                let Some(inst) = shown_instance(ed, r) else { continue };
-                let local = inst.matrix.inverse().and_then(|inv| hit::bounds_through(&ed.doc, tl, ed.frame, &[r], inv));
+                let Some(inst) = shown_instance(ed, r) else {
+                    continue;
+                };
+                let local = inst
+                    .matrix
+                    .inverse()
+                    .and_then(|inv| hit::bounds_through(&ed.doc, tl, ed.frame, &[r], inv));
                 if let Some(b) = local.filter(|_| !boxed) {
-                    p.add(egui::Shape::closed_line(quad(&inst.matrix, b.min, b.max), line));
+                    p.add(egui::Shape::closed_line(
+                        quad(&inst.matrix, b.min, b.max),
+                        line,
+                    ));
                 }
                 registration(p, at(inst.matrix.apply((0.0, 0.0))));
                 if !boxed {
@@ -784,12 +1040,25 @@ fn highlights(p: &Painter, ed: &Editor, stage: Rect) {
                 let (w, h) = (layout.width, layout.height);
                 // Where it shows: a motion tween moves it.
                 let matrix = crate::tweens::shown_matrix(ed, r).unwrap_or(t.matrix);
-                p.add(egui::Shape::closed_line(quad(&matrix, (0.0, 0.0), (w, h)), line));
+                p.add(egui::Shape::closed_line(
+                    quad(&matrix, (0.0, 0.0), (w, h)),
+                    line,
+                ));
                 // Static text's handle is at the top right, dynamic and input text's at the bottom right:
                 // round while the box grows with its text, square once its width is set.
-                let corner = at(matrix.apply(if t.kind == TextKind::Static { (w, 0.0) } else { (w, h) }));
+                let corner = at(matrix.apply(if t.kind == TextKind::Static {
+                    (w, 0.0)
+                } else {
+                    (w, h)
+                }));
                 if t.width.is_some() {
-                    p.rect(Rect::from_center_size(corner, vec2(5.0, 5.0)), 0.0, Color32::WHITE, line, StrokeKind::Middle);
+                    p.rect(
+                        Rect::from_center_size(corner, vec2(5.0, 5.0)),
+                        0.0,
+                        Color32::WHITE,
+                        line,
+                        StrokeKind::Middle,
+                    );
                 } else {
                     p.circle(corner, 2.5, Color32::WHITE, line);
                 }
@@ -797,12 +1066,18 @@ fn highlights(p: &Painter, ed: &Editor, stage: Rect) {
             // A bitmap's box turns with it, as an instance's does.
             Some(Element::Bitmap(b)) => {
                 if let Some((w, h)) = ed.doc.bitmap(&b.name).and_then(|item| item.size()) {
-                    p.add(egui::Shape::closed_line(quad(&b.matrix, (0.0, 0.0), (w as f32, h as f32)), line));
+                    p.add(egui::Shape::closed_line(
+                        quad(&b.matrix, (0.0, 0.0), (w as f32, h as f32)),
+                        line,
+                    ));
                 }
             }
             Some(el) => {
                 if let Some(b) = bounds(r) {
-                    p.add(egui::Shape::closed_line(quad(&Matrix::IDENTITY, b.min, b.max), line));
+                    p.add(egui::Shape::closed_line(
+                        quad(&Matrix::IDENTITY, b.min, b.max),
+                        line,
+                    ));
                 }
                 // A drawing object also shows its outline and anchor points in its layer's colour.
                 if let Element::Shape(s) = el {
@@ -810,7 +1085,9 @@ fn highlights(p: &Painter, ed: &Editor, stage: Rect) {
                     let to_screen = |q: Point| at(s.matrix.apply(q));
                     outline(p, s, &to_screen, Stroke::new(1.0, color));
                     for path in s.edges.iter().flat_map(|e| &e.paths) {
-                        for q in std::iter::once(path.start).chain(path.segs.iter().map(|seg| seg.end())) {
+                        for q in
+                            std::iter::once(path.start).chain(path.segs.iter().map(|seg| seg.end()))
+                        {
                             p.circle_stroke(to_screen(q), 2.0, Stroke::new(1.0, color));
                         }
                     }
@@ -838,14 +1115,18 @@ fn drag_feedback(p: &Painter, ed: &Editor, stage: Rect) {
     let zoom = ed.zoom;
     let to_screen = |q: Point| screen_point(ed, stage, q);
     // Black on a light rim, so it shows on the pasteboard as on the stage.
-    let lines = [Stroke::new(3.0, theme::MARQUEE_RIM), Stroke::new(1.0, theme::MARQUEE)];
+    let lines = [
+        Stroke::new(3.0, theme::MARQUEE_RIM),
+        Stroke::new(1.0, theme::MARQUEE),
+    ];
     match &ed.drag {
         Some(Drag::Marquee { start, end }) => {
             // In the edited timeline's coordinates, as it shows on screen (a symbol
             // being edited in place may be rotated or skewed).
             let ((x0, y0), (x1, y1)) = (*start, *end);
             let ppp = p.ctx().pixels_per_point();
-            let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|q| to_screen(q).round_to_pixel_center(ppp));
+            let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                .map(|q| to_screen(q).round_to_pixel_center(ppp));
             for line in lines {
                 p.add(egui::Shape::closed_line(corners.to_vec(), line));
             }
@@ -855,7 +1136,10 @@ fn drag_feedback(p: &Painter, ed: &Editor, stage: Rect) {
             let stroke = if ed.tool == Tool::Brush {
                 Stroke::new(ed.brush_size * zoom, crate::color::solid(&ed.fill()))
             } else {
-                Stroke::new((ed.stroke_width * zoom).max(1.0), crate::color::solid(&ed.stroke().paint))
+                Stroke::new(
+                    (ed.stroke_width * zoom).max(1.0),
+                    crate::color::solid(&ed.stroke().paint),
+                )
             };
             p.add(egui::Shape::line(pts, stroke));
         }
@@ -870,7 +1154,12 @@ fn drag_feedback(p: &Painter, ed: &Editor, stage: Rect) {
 }
 
 /// Strokes every path of `shape`, curves flattened, in screen space.
-pub(crate) fn outline(p: &Painter, shape: &Shape, to_screen: &dyn Fn(Point) -> Pos2, stroke: Stroke) {
+pub(crate) fn outline(
+    p: &Painter,
+    shape: &Shape,
+    to_screen: &dyn Fn(Point) -> Pos2,
+    stroke: Stroke,
+) {
     for path in shape.edges.iter().flat_map(|e| &e.paths) {
         let mut pts = vec![to_screen(path.start)];
         let mut from = path.start;
@@ -881,7 +1170,10 @@ pub(crate) fn outline(p: &Painter, shape: &Shape, to_screen: &dyn Fn(Point) -> P
                     for i in 1..=8 {
                         let t = i as f32 / 8.0;
                         let u = 1.0 - t;
-                        let q = (u * u * from.0 + 2.0 * u * t * c.0 + t * t * to.0, u * u * from.1 + 2.0 * u * t * c.1 + t * t * to.1);
+                        let q = (
+                            u * u * from.0 + 2.0 * u * t * c.0 + t * t * to.0,
+                            u * u * from.1 + 2.0 * u * t * c.1 + t * t * to.1,
+                        );
                         pts.push(to_screen(q));
                     }
                 }
@@ -895,25 +1187,51 @@ pub(crate) fn outline(p: &Painter, shape: &Shape, to_screen: &dyn Fn(Point) -> P
 /// The pointer over the stage: the Selection tool's arrow with a badge for
 /// what a drag would do, the hand, the magnifier, the pencil, crosshairs for
 /// the shape tools. Free Transform, the Eraser and the paint tools set their own.
-fn pointer_glyph(ctx: &egui::Context, ed: &Editor, resp: &egui::Response, stage: Rect, hand: bool, alt: bool, over_guide: Option<Guide>) {
+fn pointer_glyph(
+    ctx: &egui::Context,
+    ed: &Editor,
+    resp: &egui::Response,
+    stage: Rect,
+    hand: bool,
+    alt: bool,
+    over_guide: Option<Guide>,
+) {
     if hand {
-        return cursors::show(ctx, if resp.dragged() { Cursor::Grab } else { Cursor::Hand });
+        return cursors::show(
+            ctx,
+            if resp.dragged() {
+                Cursor::Grab
+            } else {
+                Cursor::Hand
+            },
+        );
     }
     if let Some(guide) = over_guide {
-        return ctx.set_cursor_icon(if matches!(guide, Guide::X(_)) { CursorIcon::ResizeHorizontal } else { CursorIcon::ResizeVertical });
+        return ctx.set_cursor_icon(if matches!(guide, Guide::X(_)) {
+            CursorIcon::ResizeHorizontal
+        } else {
+            CursorIcon::ResizeVertical
+        });
     }
     let icon = match ed.tool {
-        Tool::Zoom => return cursors::show(ctx, if alt { Cursor::ZoomOut } else { Cursor::ZoomIn }),
+        Tool::Zoom => {
+            return cursors::show(ctx, if alt { Cursor::ZoomOut } else { Cursor::ZoomIn });
+        }
         Tool::Pencil => return cursors::show(ctx, Cursor::Pencil),
         Tool::Selection => {
             let Some(pos) = resp.hover_pos() else { return };
-            let badge = crate::tweens::cursor(ed, stage, pos).unwrap_or_else(|| selection_badge(ed, local_point(ed, stage, pos), alt));
+            let badge = crate::tweens::cursor(ed, stage, pos)
+                .unwrap_or_else(|| selection_badge(ed, local_point(ed, stage, pos), alt));
             return cursors::show(ctx, badge);
         }
         Tool::Text => CursorIcon::Text,
-        Tool::Line | Tool::Rectangle | Tool::Oval | Tool::PolyStar | Tool::Pen => CursorIcon::Crosshair,
+        Tool::Line | Tool::Rectangle | Tool::Oval | Tool::PolyStar | Tool::Pen => {
+            CursorIcon::Crosshair
+        }
         // These draw the tool itself as the pointer.
-        Tool::Brush | Tool::PaintBucket | Tool::InkBottle | Tool::Eyedropper | Tool::MagicWand => CursorIcon::None,
+        Tool::Brush | Tool::PaintBucket | Tool::InkBottle | Tool::Eyedropper | Tool::MagicWand => {
+            CursorIcon::None
+        }
         _ => CursorIcon::Default,
     };
     ctx.set_cursor_icon(icon);
@@ -925,7 +1243,10 @@ fn selection_badge(ed: &Editor, p: Point, alt: bool) -> Cursor {
     match &ed.drag {
         Some(Drag::Move { copy: true, .. }) => Cursor::Copy,
         Some(Drag::Move { .. }) => Cursor::Move,
-        Some(Drag::Reshape { grip: Grip::Corner(_), .. }) => Cursor::Corner,
+        Some(Drag::Reshape {
+            grip: Grip::Corner(_),
+            ..
+        }) => Cursor::Corner,
         Some(Drag::Reshape { .. }) => Cursor::Arc,
         Some(_) => Cursor::Arrow,
         None => match hit_at(ed, p) {
@@ -974,8 +1295,20 @@ fn thumbs(ed: &Editor, view: Rect, ppp: f32) -> Vec<(Rect, f32)> {
         return Vec::new();
     }
     vec![
-        (Rect::from_min_max(pos2(view.right() - gap - THUMB, y0), pos2(view.right() - gap, y0 + view.height() * ys)), 1.0 / ys),
-        (Rect::from_min_max(pos2(x0, view.bottom() - gap - THUMB), pos2(x0 + view.width() * xs, view.bottom() - gap)), 1.0 / xs),
+        (
+            Rect::from_min_max(
+                pos2(view.right() - gap - THUMB, y0),
+                pos2(view.right() - gap, y0 + view.height() * ys),
+            ),
+            1.0 / ys,
+        ),
+        (
+            Rect::from_min_max(
+                pos2(x0, view.bottom() - gap - THUMB),
+                pos2(x0 + view.width() * xs, view.bottom() - gap),
+            ),
+            1.0 / xs,
+        ),
     ]
 }
 
@@ -1007,15 +1340,34 @@ fn grid(p: &Painter, stage: Rect, zoom: f32, ppp: f32) {
 /// Guides: dragged out of a ruler, moved with the Selection tool unless
 /// locked, dropped back off the view to remove them. Returns the guide the
 /// pointer is over or dragging, for its pointer.
-fn guides_input(ui: &Ui, ed: &mut Editor, resp: &egui::Response, full: Rect, view: Rect, stage: Rect) -> Option<Guide> {
+fn guides_input(
+    ui: &Ui,
+    ed: &mut Editor,
+    resp: &egui::Response,
+    full: Rect,
+    view: Rect,
+    stage: Rect,
+) -> Option<Guide> {
     let zoom = ed.zoom;
     let movable = ed.tool == Tool::Selection && ed.drag.is_none();
     let s = &mut ed.stage;
     if s.rulers {
-        let top = Rect::from_min_max(pos2(view.left(), full.top()), pos2(view.right(), view.top()));
-        let left = Rect::from_min_max(pos2(full.left(), view.top()), pos2(view.left(), view.bottom()));
-        for (i, (rect, guide)) in [(top, Guide::Y(0.0)), (left, Guide::X(0.0))].into_iter().enumerate() {
-            if ui.interact(rect, ui.id().with(("ruler", i)), Sense::drag()).drag_started() {
+        let top = Rect::from_min_max(
+            pos2(view.left(), full.top()),
+            pos2(view.right(), view.top()),
+        );
+        let left = Rect::from_min_max(
+            pos2(full.left(), view.top()),
+            pos2(view.left(), view.bottom()),
+        );
+        for (i, (rect, guide)) in [(top, Guide::Y(0.0)), (left, Guide::X(0.0))]
+            .into_iter()
+            .enumerate()
+        {
+            if ui
+                .interact(rect, ui.id().with(("ruler", i)), Sense::drag())
+                .drag_started()
+            {
                 (s.dragging, s.guides_shown) = (Some((None, guide)), true);
             }
         }
@@ -1025,14 +1377,19 @@ fn guides_input(ui: &Ui, ed: &mut Editor, resp: &egui::Response, full: Rect, vie
         Guide::Y(y) => (stage.top() + y * zoom - pos.y).abs() <= 3.0,
     };
     let movable = movable && s.guides_shown && !s.guides_locked;
-    let grabbed = |pos: Option<Pos2>| pos.filter(|_| movable).and_then(|pos| s.guides.iter().position(|g| near(g, pos)));
+    let grabbed = |pos: Option<Pos2>| {
+        pos.filter(|_| movable)
+            .and_then(|pos| s.guides.iter().position(|g| near(g, pos)))
+    };
     if s.dragging.is_none()
         && resp.drag_started()
         && let Some(i) = grabbed(ui.input(|i| i.pointer.press_origin()))
     {
         s.dragging = Some((Some(i), s.guides[i]));
     }
-    let Some((index, guide)) = s.dragging else { return grabbed(resp.hover_pos()).map(|i| s.guides[i]) };
+    let Some((index, guide)) = s.dragging else {
+        return grabbed(resp.hover_pos()).map(|i| s.guides[i]);
+    };
     let (down, pos) = ui.input(|i| (i.pointer.primary_down(), i.pointer.interact_pos()));
     let Some(pos) = pos else { return Some(guide) };
     // On whole stage pixels.
@@ -1061,13 +1418,26 @@ fn guides_input(ui: &Ui, ed: &mut Editor, resp: &egui::Response, full: Rect, vie
 fn paint_guides(p: &Painter, ed: &Editor, stage: Rect, ppp: f32) {
     let s = &ed.stage;
     let moving = s.dragging.and_then(|(i, _)| i);
-    let shown = s.guides.iter().enumerate().filter(|&(i, _)| s.guides_shown && Some(i) != moving).map(|(_, g)| *g);
+    let shown = s
+        .guides
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| s.guides_shown && Some(i) != moving)
+        .map(|(_, g)| *g);
     let view = p.clip_rect();
     let ink = Stroke::new(1.0, theme::GUIDE);
     for g in shown.chain(s.dragging.map(|(_, g)| g)) {
         match g {
-            Guide::X(x) => p.vline((stage.left() + x * ed.zoom).round_to_pixel_center(ppp), view.y_range(), ink),
-            Guide::Y(y) => p.hline(view.x_range(), (stage.top() + y * ed.zoom).round_to_pixel_center(ppp), ink),
+            Guide::X(x) => p.vline(
+                (stage.left() + x * ed.zoom).round_to_pixel_center(ppp),
+                view.y_range(),
+                ink,
+            ),
+            Guide::Y(y) => p.hline(
+                view.x_range(),
+                (stage.top() + y * ed.zoom).round_to_pixel_center(ppp),
+                ink,
+            ),
         };
     }
 }
@@ -1075,9 +1445,19 @@ fn paint_guides(p: &Painter, ed: &Editor, stage: Rect, ppp: f32) {
 /// View > Rulers: 18 px strips along the top and left of the view, counting
 /// stage pixels from the stage's top-left corner, numbered at every long tick.
 fn rulers(p: &Painter, ed: &Editor, full: Rect, view: Rect, stage: Rect, ppp: f32) {
-    let top = Rect::from_min_max(pos2(view.left(), full.top()), pos2(view.right(), view.top()));
-    let left = Rect::from_min_max(pos2(full.left(), view.top()), pos2(view.left(), view.bottom()));
-    p.rect_filled(Rect::from_min_max(full.min, pos2(full.right(), view.top())), 0.0, theme::PANEL_BG);
+    let top = Rect::from_min_max(
+        pos2(view.left(), full.top()),
+        pos2(view.right(), view.top()),
+    );
+    let left = Rect::from_min_max(
+        pos2(full.left(), view.top()),
+        pos2(view.left(), view.bottom()),
+    );
+    p.rect_filled(
+        Rect::from_min_max(full.min, pos2(full.right(), view.top())),
+        0.0,
+        theme::PANEL_BG,
+    );
     p.rect_filled(left, 0.0, theme::PANEL_BG);
     let ink = Stroke::new(1.0, theme::RULER_TEXT);
     let font = FontId::proportional(9.5);
@@ -1085,7 +1465,13 @@ fn rulers(p: &Painter, ed: &Editor, full: Rect, view: Rect, stage: Rect, ppp: f3
     for (x, len, label) in ticks(top.x_range(), stage.left(), ed.zoom, ppp) {
         pt.vline(x, top.bottom() - len..=top.bottom(), ink);
         if let Some(label) = label {
-            pt.text(pos2(x + 2.0, top.top() + 1.0), egui::Align2::LEFT_TOP, label, font.clone(), theme::RULER_TEXT);
+            pt.text(
+                pos2(x + 2.0, top.top() + 1.0),
+                egui::Align2::LEFT_TOP,
+                label,
+                font.clone(),
+                theme::RULER_TEXT,
+            );
         }
     }
     let pl = p.with_clip_rect(left);
@@ -1094,7 +1480,14 @@ fn rulers(p: &Painter, ed: &Editor, full: Rect, view: Rect, stage: Rect, ppp: f3
         if let Some(label) = label {
             // Read upward, as rulers number their left side.
             let galley = pl.layout_no_wrap(label, font.clone(), theme::RULER_TEXT);
-            pl.add(egui::epaint::TextShape::new(pos2(left.left() + 1.0, y - 2.0), galley, theme::RULER_TEXT).with_angle(-FRAC_PI_2));
+            pl.add(
+                egui::epaint::TextShape::new(
+                    pos2(left.left() + 1.0, y - 2.0),
+                    galley,
+                    theme::RULER_TEXT,
+                )
+                .with_angle(-FRAC_PI_2),
+            );
         }
     }
     let edge = Stroke::new(1.0, theme::BORDER);
@@ -1107,15 +1500,28 @@ fn rulers(p: &Painter, ed: &Editor, full: Rect, view: Rect, stage: Rect, ppp: f3
 /// 50 points apart, on 1, 2 or 5 times a power of ten, with ten (or five, or
 /// two) short ones between, the middle one longer.
 fn ticks(span: egui::Rangef, from: f32, zoom: f32, ppp: f32) -> Vec<(f32, f32, Option<String>)> {
-    let major = (0..6).flat_map(|k| [1.0, 2.0, 5.0].map(|m| m * 10f32.powi(k))).find(|s| s * zoom >= 50.0).unwrap_or(100_000.0);
-    let parts = [10, 5, 2].into_iter().find(|&n| major / n as f32 * zoom >= 4.0).unwrap_or(1);
+    let major = (0..6)
+        .flat_map(|k| [1.0, 2.0, 5.0].map(|m| m * 10f32.powi(k)))
+        .find(|s| s * zoom >= 50.0)
+        .unwrap_or(100_000.0);
+    let parts = [10, 5, 2]
+        .into_iter()
+        .find(|&n| major / n as f32 * zoom >= 4.0)
+        .unwrap_or(1);
     let minor = major / parts as f32;
-    let (a, b) = ((span.min - from) / zoom / minor, (span.max - from) / zoom / minor);
+    let (a, b) = (
+        (span.min - from) / zoom / minor,
+        (span.max - from) / zoom / minor,
+    );
     (a.ceil() as i64..=b.floor() as i64)
         .map(|i| {
             let at = (from + i as f32 * minor * zoom).round_to_pixel_center(ppp);
             match i.rem_euclid(parts) {
-                0 => (at, RULER, Some(((i as f32 * minor).round() as i64).to_string())),
+                0 => (
+                    at,
+                    RULER,
+                    Some(((i as f32 * minor).round() as i64).to_string()),
+                ),
                 h if parts % 2 == 0 && h == parts / 2 => (at, 7.0, None),
                 _ => (at, 4.0, None),
             }
@@ -1135,23 +1541,55 @@ fn menu_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> egui::Response {
     } else if resp.hovered() {
         p.rect_filled(rect, 4.0, theme::BUTTON_HOVER);
     }
-    let color = if open || resp.hovered() { Color32::WHITE } else { theme::TEXT };
-    icons::paint(&p, Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(16.0, 16.0)), icon, color);
+    let color = if open || resp.hovered() {
+        Color32::WHITE
+    } else {
+        theme::TEXT
+    };
+    icons::paint(
+        &p,
+        Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(16.0, 16.0)),
+        icon,
+        color,
+    );
     // A 6 px chevron (docs/animate-ui.md §4.4): the glyph's 14 px box.
-    icons::paint(&p, Rect::from_center_size(rect.min + vec2(24.0, 12.0), vec2(14.0, 14.0)), Icon::ChevronDown, theme::TEXT_DIM);
+    icons::paint(
+        &p,
+        Rect::from_center_size(rect.min + vec2(24.0, 12.0), vec2(14.0, 14.0)),
+        Icon::ChevronDown,
+        theme::TEXT_DIM,
+    );
     resp.on_hover_text(tooltip)
 }
 
 /// A 16 × 24 zoom-step arrow.
 fn step_button(ui: &mut Ui, icon: Icon, enabled: bool, tooltip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(16.0, 24.0), if enabled { Sense::click() } else { Sense::hover() });
+    let (rect, resp) = ui.allocate_exact_size(
+        vec2(16.0, 24.0),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tooltip));
     if enabled && resp.hovered() {
         ui.painter().rect_filled(rect, 2.0, theme::BUTTON_HOVER);
     }
-    let color = if !enabled { theme::TEXT_DISABLED } else if resp.hovered() { Color32::WHITE } else { theme::TEXT };
+    let color = if !enabled {
+        theme::TEXT_DISABLED
+    } else if resp.hovered() {
+        Color32::WHITE
+    } else {
+        theme::TEXT
+    };
     // A 14 px box: a 3.5 × 7 px chevron, big enough to show at full strength.
-    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(14.0, 14.0)), icon, color);
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), vec2(14.0, 14.0)),
+        icon,
+        color,
+    );
     resp.on_hover_text(tooltip)
 }
 
@@ -1167,109 +1605,163 @@ fn symbol_icon(ed: &Editor, name: &str) -> Icon {
 fn edit_bar(ui: &mut Ui, ed: &mut Editor) {
     let mut action = None;
     let (mut go_scene, mut edit_symbol) = (None, None);
-    let bar = egui::Frame::NONE.fill(theme::PANEL_BG).inner_margin(Margin::symmetric(8, 0)).show(ui, |ui| {
-        ui.set_height(30.0);
-        ui.set_width(ui.available_width());
-        ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            // Back goes up one level; it only does something inside a symbol.
-            let editing = !ed.editing.is_empty();
-            let back = theme::icon_button(ui, 24.0, false, editing, "Back", |p, r, c| icons::paint(p, r.shrink(5.0), Icon::Back, c));
-            if back.clicked() {
-                ed.exit_symbol();
-            }
-            let scenes = menu_button(ui, Icon::Scene, "Edit Scene");
-            egui::Popup::menu(&scenes).style(theme::menu_style).show(|ui| {
-                for (i, scene) in ed.doc.scenes.iter().enumerate() {
-                    let item = theme::menu_item(ui, true, &scene.name, "");
-                    if i == ed.scene {
-                        theme::menu_check(ui, &item);
-                    }
-                    if item.clicked() {
-                        go_scene = Some(i);
-                    }
-                }
-            });
-            let symbols = menu_button(ui, Icon::Club, "Edit Symbols");
-            egui::Popup::menu(&symbols).style(theme::menu_style).show(|ui| {
-                let mut names: Vec<&String> = ed.doc.library.keys().collect();
-                names.sort();
-                if names.is_empty() {
-                    theme::menu_item(ui, false, "(no symbols)", "");
-                }
-                for name in names {
-                    if theme::menu_item(ui, true, name, "").clicked() {
-                        edit_symbol = Some(name.clone());
-                    }
-                }
-            });
-            ui.add_space(4.0);
-            // The right-hand group goes in first, in a child that takes no room
-            // here, so the breadcrumb gets what's left: cut short, and clipped to it.
-            // ponytail: cut from the right, so a deep path hides the current symbol
-            // first; elide the middle crumbs instead if that bites.
-            let mut right = ui.new_child(egui::UiBuilder::new().max_rect(ui.available_rect_before_wrap()).layout(Layout::right_to_left(Align::Center)));
-            {
-                let ui = &mut right;
+    let bar = egui::Frame::NONE
+        .fill(theme::PANEL_BG)
+        .inner_margin(Margin::symmetric(8, 0))
+        .show(ui, |ui| {
+            ui.set_height(30.0);
+            ui.set_width(ui.available_width());
+            ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                zoom_field(ui, ed, &mut action);
-                // Zoom-step arrows walk the presets.
-                let step = |up: bool| {
-                    let next = if up { ZOOMS.iter().find(|&&z| z > ed.zoom * 1.001) } else { ZOOMS.iter().rev().find(|&&z| z < ed.zoom * 0.999) };
-                    next.copied()
-                };
-                let (up, down) = (step(true), step(false));
-                ui.spacing_mut().item_spacing.x = 0.0;
-                if step_button(ui, Icon::ChevronRight, up.is_some(), "Zoom in").clicked() {
-                    action = up.map(Action::Zoom);
-                }
-                if step_button(ui, Icon::ChevronLeft, down.is_some(), "Zoom out").clicked() {
-                    action = down.map(Action::Zoom);
-                }
-                ui.spacing_mut().item_spacing.x = 4.0;
-                ui.add_space(8.0);
-                let clip = theme::icon_button(ui, 24.0, ed.clip_to_stage, true, "Clip content outside the stage", |p, r, c| icons::paint(p, r.shrink(5.0), Icon::ClipContent, c));
-                if clip.clicked() {
-                    ed.clip_to_stage = !ed.clip_to_stage;
-                }
-                if theme::icon_button(ui, 24.0, false, true, "Center Stage", |p, r, c| icons::paint(p, r.shrink(5.0), Icon::CenterStage, c)).clicked() {
-                    ed.pan = egui::Vec2::ZERO;
-                }
-                // Disabled until the stage can turn: see local_point.
-                theme::icon_button(ui, 24.0, false, false, "Rotation Tool (Shift+H)", |p, r, c| icons::paint(p, r.shrink(5.0), Icon::StageRotation, c));
-            }
-            let room = Rect::from_x_y_ranges(ui.cursor().left()..=right.min_rect().left() - 8.0, ui.max_rect().y_range());
-            let mut go_to = None;
-            ui.scope(|ui| {
-                ui.set_clip_rect(room.intersect(ui.clip_rect()));
-                ui.set_max_width(room.width().max(0.0));
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                // Breadcrumb: the scene, then each symbol being edited, each with its
-                // glyph; clicking one goes back to it.
-                let mut crumbs = vec![(Icon::Scene, ed.doc.scenes[ed.scene].name.clone())];
-                crumbs.extend(ed.editing.iter().map(|t| (symbol_icon(ed, &t.symbol), t.symbol.clone())));
-                let last = crumbs.len() - 1;
-                for (depth, (icon, name)) in crumbs.into_iter().enumerate() {
-                    if depth > 0 {
-                        ui.label(RichText::new(">").size(10.0).color(theme::TEXT_DIM));
-                    }
-                    let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
-                    icons::paint(ui.painter(), r, icon, theme::TEXT_DIM);
-                    let text = RichText::new(name).size(12.0).color(if depth == last { Color32::WHITE } else { theme::TEXT });
-                    if ui.add(egui::Label::new(text).sense(Sense::click())).clicked() && depth < last {
-                        go_to = Some(depth);
-                    }
-                }
-            });
-            if let Some(depth) = go_to {
-                while ed.editing.len() > depth {
+                // Back goes up one level; it only does something inside a symbol.
+                let editing = !ed.editing.is_empty();
+                let back = theme::icon_button(ui, 24.0, false, editing, "Back", |p, r, c| {
+                    icons::paint(p, r.shrink(5.0), Icon::Back, c)
+                });
+                if back.clicked() {
                     ed.exit_symbol();
                 }
-            }
+                let scenes = menu_button(ui, Icon::Scene, "Edit Scene");
+                egui::Popup::menu(&scenes)
+                    .style(theme::menu_style)
+                    .show(|ui| {
+                        for (i, scene) in ed.doc.scenes.iter().enumerate() {
+                            let item = theme::menu_item(ui, true, &scene.name, "");
+                            if i == ed.scene {
+                                theme::menu_check(ui, &item);
+                            }
+                            if item.clicked() {
+                                go_scene = Some(i);
+                            }
+                        }
+                    });
+                let symbols = menu_button(ui, Icon::Club, "Edit Symbols");
+                egui::Popup::menu(&symbols)
+                    .style(theme::menu_style)
+                    .show(|ui| {
+                        let mut names: Vec<&String> = ed.doc.library.keys().collect();
+                        names.sort();
+                        if names.is_empty() {
+                            theme::menu_item(ui, false, "(no symbols)", "");
+                        }
+                        for name in names {
+                            if theme::menu_item(ui, true, name, "").clicked() {
+                                edit_symbol = Some(name.clone());
+                            }
+                        }
+                    });
+                ui.add_space(4.0);
+                // The right-hand group goes in first, in a child that takes no room
+                // here, so the breadcrumb gets what's left: cut short, and clipped to it.
+                // ponytail: cut from the right, so a deep path hides the current symbol
+                // first; elide the middle crumbs instead if that bites.
+                let mut right = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(ui.available_rect_before_wrap())
+                        .layout(Layout::right_to_left(Align::Center)),
+                );
+                {
+                    let ui = &mut right;
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    zoom_field(ui, ed, &mut action);
+                    // Zoom-step arrows walk the presets.
+                    let step = |up: bool| {
+                        let next = if up {
+                            ZOOMS.iter().find(|&&z| z > ed.zoom * 1.001)
+                        } else {
+                            ZOOMS.iter().rev().find(|&&z| z < ed.zoom * 0.999)
+                        };
+                        next.copied()
+                    };
+                    let (up, down) = (step(true), step(false));
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    if step_button(ui, Icon::ChevronRight, up.is_some(), "Zoom in").clicked() {
+                        action = up.map(Action::Zoom);
+                    }
+                    if step_button(ui, Icon::ChevronLeft, down.is_some(), "Zoom out").clicked() {
+                        action = down.map(Action::Zoom);
+                    }
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.add_space(8.0);
+                    let clip = theme::icon_button(
+                        ui,
+                        24.0,
+                        ed.clip_to_stage,
+                        true,
+                        "Clip content outside the stage",
+                        |p, r, c| icons::paint(p, r.shrink(5.0), Icon::ClipContent, c),
+                    );
+                    if clip.clicked() {
+                        ed.clip_to_stage = !ed.clip_to_stage;
+                    }
+                    if theme::icon_button(ui, 24.0, false, true, "Center Stage", |p, r, c| {
+                        icons::paint(p, r.shrink(5.0), Icon::CenterStage, c)
+                    })
+                    .clicked()
+                    {
+                        ed.pan = egui::Vec2::ZERO;
+                    }
+                    // Disabled until the stage can turn: see local_point.
+                    theme::icon_button(
+                        ui,
+                        24.0,
+                        false,
+                        false,
+                        "Rotation Tool (Shift+H)",
+                        |p, r, c| icons::paint(p, r.shrink(5.0), Icon::StageRotation, c),
+                    );
+                }
+                let room = Rect::from_x_y_ranges(
+                    ui.cursor().left()..=right.min_rect().left() - 8.0,
+                    ui.max_rect().y_range(),
+                );
+                let mut go_to = None;
+                ui.scope(|ui| {
+                    ui.set_clip_rect(room.intersect(ui.clip_rect()));
+                    ui.set_max_width(room.width().max(0.0));
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                    // Breadcrumb: the scene, then each symbol being edited, each with its
+                    // glyph; clicking one goes back to it.
+                    let mut crumbs = vec![(Icon::Scene, ed.doc.scenes[ed.scene].name.clone())];
+                    crumbs.extend(
+                        ed.editing
+                            .iter()
+                            .map(|t| (symbol_icon(ed, &t.symbol), t.symbol.clone())),
+                    );
+                    let last = crumbs.len() - 1;
+                    for (depth, (icon, name)) in crumbs.into_iter().enumerate() {
+                        if depth > 0 {
+                            ui.label(RichText::new(">").size(10.0).color(theme::TEXT_DIM));
+                        }
+                        let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                        icons::paint(ui.painter(), r, icon, theme::TEXT_DIM);
+                        let text = RichText::new(name).size(12.0).color(if depth == last {
+                            Color32::WHITE
+                        } else {
+                            theme::TEXT
+                        });
+                        if ui
+                            .add(egui::Label::new(text).sense(Sense::click()))
+                            .clicked()
+                            && depth < last
+                        {
+                            go_to = Some(depth);
+                        }
+                    }
+                });
+                if let Some(depth) = go_to {
+                    while ed.editing.len() > depth {
+                        ed.exit_symbol();
+                    }
+                }
+            });
         });
-    });
     let rect = bar.response.rect;
-    ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::BORDER));
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, theme::BORDER),
+    );
     if let Some(i) = go_scene {
         ed.go_to_scene(i);
     }
@@ -1285,32 +1777,63 @@ fn edit_bar(ui: &mut Ui, ed: &mut Editor) {
 /// pick from its menu.
 fn zoom_field(ui: &mut Ui, ed: &mut Editor, action: &mut Option<Action>) {
     let (rect, _) = ui.allocate_exact_size(vec2(64.0, 22.0), Sense::hover());
-    ui.painter().rect(rect, 4.0, theme::INSET, Stroke::new(1.0, theme::OUTLINE), StrokeKind::Inside);
+    ui.painter().rect(
+        rect,
+        4.0,
+        theme::INSET,
+        Stroke::new(1.0, theme::OUTLINE),
+        StrokeKind::Inside,
+    );
     let chevron = Rect::from_min_max(pos2(rect.right() - 16.0, rect.top()), rect.max);
-    let menu = ui.interact(chevron, ui.id().with("zoom-presets"), Sense::click()).on_hover_text("Zoom presets");
-    let color = if menu.hovered() { Color32::WHITE } else { theme::TEXT_DIM };
-    icons::paint(ui.painter(), Rect::from_center_size(chevron.center(), vec2(10.0, 10.0)), Icon::ChevronDown, color);
-    egui::Popup::menu(&menu).style(theme::menu_style).show(|ui| {
-        for (label, act) in [("Fit in Window", Action::FitInWindow), ("Show Frame", Action::FitInWindow), ("Show All", Action::ShowAll)] {
-            if theme::menu_item(ui, true, label, "").clicked() {
-                *action = Some(act);
+    let menu = ui
+        .interact(chevron, ui.id().with("zoom-presets"), Sense::click())
+        .on_hover_text("Zoom presets");
+    let color = if menu.hovered() {
+        Color32::WHITE
+    } else {
+        theme::TEXT_DIM
+    };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(chevron.center(), vec2(10.0, 10.0)),
+        Icon::ChevronDown,
+        color,
+    );
+    egui::Popup::menu(&menu)
+        .style(theme::menu_style)
+        .show(|ui| {
+            for (label, act) in [
+                ("Fit in Window", Action::FitInWindow),
+                ("Show Frame", Action::FitInWindow),
+                ("Show All", Action::ShowAll),
+            ] {
+                if theme::menu_item(ui, true, label, "").clicked() {
+                    *action = Some(act);
+                }
             }
-        }
-        ui.separator();
-        for z in ZOOMS {
-            let item = theme::menu_item(ui, true, &format!("{:.0}%", z * 100.0), "");
-            if (ed.zoom - z).abs() < 1e-4 {
-                theme::menu_check(ui, &item);
+            ui.separator();
+            for z in ZOOMS {
+                let item = theme::menu_item(ui, true, &format!("{:.0}%", z * 100.0), "");
+                if (ed.zoom - z).abs() < 1e-4 {
+                    theme::menu_check(ui, &item);
+                }
+                if item.clicked() {
+                    *action = Some(Action::Zoom(z));
+                }
             }
-            if item.clicked() {
-                *action = Some(Action::Zoom(z));
-            }
-        }
-    });
+        });
     let id = ui.id().with("zoom-text");
-    let mut text = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_default();
-    let field = Rect::from_min_max(rect.min + vec2(4.0, 1.0), pos2(chevron.left(), rect.bottom() - 1.0));
-    let edit = egui::TextEdit::singleline(&mut text).frame(egui::Frame::NONE).horizontal_align(Align::Max).vertical_align(Align::Center);
+    let mut text = ui
+        .data_mut(|d| d.get_temp::<String>(id))
+        .unwrap_or_default();
+    let field = Rect::from_min_max(
+        rect.min + vec2(4.0, 1.0),
+        pos2(chevron.left(), rect.bottom() - 1.0),
+    );
+    let edit = egui::TextEdit::singleline(&mut text)
+        .frame(egui::Frame::NONE)
+        .horizontal_align(Align::Max)
+        .vertical_align(Align::Center);
     let resp = ui.put(field, edit);
     if !resp.has_focus() {
         text = format!("{:.0}%", ed.zoom * 100.0);
@@ -1343,7 +1866,11 @@ mod tests {
     }
 
     /// Runs `gesture` with `mods` held.
-    fn holding(h: &mut Harness<'static, Editor>, mods: Modifiers, gesture: impl FnOnce(&mut Harness<'static, Editor>)) {
+    fn holding(
+        h: &mut Harness<'static, Editor>,
+        mods: Modifiers,
+        gesture: impl FnOnce(&mut Harness<'static, Editor>),
+    ) {
         h.event(Event::ModifiersChanged(mods));
         gesture(h);
         h.event(Event::ModifiersChanged(Modifiers::NONE));
@@ -1355,7 +1882,11 @@ mod tests {
     }
 
     fn el(element: usize) -> ElementRef {
-        ElementRef { layer: 0, keyframe: 0, element }
+        ElementRef {
+            layer: 0,
+            keyframe: 0,
+            element,
+        }
     }
 
     /// Selects what's at `at` and converts it to a symbol (F8, Enter).
@@ -1398,7 +1929,11 @@ mod tests {
 
     /// The editor on a new document, with a GPU renderer for `screenshot`.
     fn gpu() -> Harness<'static, Editor> {
-        let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0).wgpu().build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1600.0, 900.0))
+            .with_step_dt(1.0 / 60.0)
+            .wgpu()
+            .build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.state_mut().new_document(550.0, 400.0, 24.0);
         h.run();
         h
@@ -1406,40 +1941,73 @@ mod tests {
 
     #[test]
     fn shift_click_toggles_an_element() {
-        let mut h = rectangles(&[((100.0, 100.0), (200.0, 150.0)), ((300.0, 100.0), (400.0, 150.0))]);
+        let mut h = rectangles(&[
+            ((100.0, 100.0), (200.0, 150.0)),
+            ((300.0, 100.0), (400.0, 150.0)),
+        ]);
         mouse_click(&mut h, (150.0, 125.0));
         assert_eq!(h.state().selection, [el(0)]);
         holding(&mut h, Modifiers::SHIFT, |h| mouse_click(h, (350.0, 125.0)));
         assert_eq!(h.state().selection, [el(0), el(1)], "Shift+click adds");
         holding(&mut h, Modifiers::SHIFT, |h| mouse_click(h, (150.0, 125.0)));
-        assert_eq!(h.state().selection, [el(1)], "Shift+click on a selected element removes it");
+        assert_eq!(
+            h.state().selection,
+            [el(1)],
+            "Shift+click on a selected element removes it"
+        );
         mouse_click(&mut h, (150.0, 125.0));
-        assert_eq!(h.state().selection, [el(0)], "a plain click replaces the selection");
+        assert_eq!(
+            h.state().selection,
+            [el(0)],
+            "a plain click replaces the selection"
+        );
     }
 
     #[test]
     fn alt_drag_moves_a_copy() {
         let mut h = rectangles(&[((100.0, 100.0), (200.0, 150.0))]);
         let ctx = h.ctx.clone();
-        holding(&mut h, Modifiers::ALT, |h| mouse_drag(h, (150.0, 125.0), (150.0, 225.0)));
+        holding(&mut h, Modifiers::ALT, |h| {
+            mouse_drag(h, (150.0, 125.0), (150.0, 225.0))
+        });
         let ed = h.state();
         assert_eq!(ed.all_elements().len(), 2, "a copy");
-        assert!((element_bounds(ed, el(0)).min.1 - 99.5).abs() < 1.0, "the original stays");
-        assert!((element_bounds(ed, el(1)).min.1 - 199.5).abs() < 1.0, "the copy moved");
+        assert!(
+            (element_bounds(ed, el(0)).min.1 - 99.5).abs() < 1.0,
+            "the original stays"
+        );
+        assert!(
+            (element_bounds(ed, el(1)).min.1 - 199.5).abs() < 1.0,
+            "the copy moved"
+        );
         assert_eq!(ed.selection, [el(1)], "the copy is selected");
         h.state_mut().run(Action::Undo, &ctx);
-        assert_eq!(h.state().all_elements().len(), 1, "copying and moving are one undo step");
+        assert_eq!(
+            h.state().all_elements().len(),
+            1,
+            "copying and moving are one undo step"
+        );
     }
 
     #[test]
     fn shift_drag_moves_at_45_degree_steps() {
         let mut h = rectangles(&[((100.0, 100.0), (200.0, 150.0))]);
-        holding(&mut h, Modifiers::SHIFT, |h| mouse_drag(h, (150.0, 125.0), (210.0, 135.0)));
+        holding(&mut h, Modifiers::SHIFT, |h| {
+            mouse_drag(h, (150.0, 125.0), (210.0, 135.0))
+        });
         let b = element_bounds(h.state(), el(0));
-        assert!((b.min.0 - 159.5).abs() < 1.0 && (b.min.1 - 99.5).abs() < 1e-3, "straight across: {b:?}");
-        holding(&mut h, Modifiers::SHIFT, |h| mouse_drag(h, (200.0, 125.0), (238.0, 165.0)));
+        assert!(
+            (b.min.0 - 159.5).abs() < 1.0 && (b.min.1 - 99.5).abs() < 1e-3,
+            "straight across: {b:?}"
+        );
+        holding(&mut h, Modifiers::SHIFT, |h| {
+            mouse_drag(h, (200.0, 125.0), (238.0, 165.0))
+        });
         let b = element_bounds(h.state(), el(0));
-        assert!((b.min.0 - 198.5).abs() < 1.5 && (b.min.1 - 138.5).abs() < 1.5, "on the diagonal: {b:?}");
+        assert!(
+            (b.min.0 - 198.5).abs() < 1.5 && (b.min.1 - 138.5).abs() < 1.5,
+            "on the diagonal: {b:?}"
+        );
     }
 
     #[test]
@@ -1451,21 +2019,37 @@ mod tests {
         h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowDown);
         h.step();
         let after = element_bounds(h.state(), el(0));
-        assert!((after.min.0 - before.min.0 - 1.0).abs() < 1e-3 && (after.min.1 - before.min.1 - 10.0).abs() < 1e-3, "{after:?}");
+        assert!(
+            (after.min.0 - before.min.0 - 1.0).abs() < 1e-3
+                && (after.min.1 - before.min.1 - 10.0).abs() < 1e-3,
+            "{after:?}"
+        );
     }
 
     #[test]
     fn shift_draws_squares_and_alt_from_the_centre() {
         let mut h = rectangles(&[]);
         h.state_mut().tool = Tool::Rectangle;
-        holding(&mut h, Modifiers::SHIFT, |h| mouse_drag(h, (100.0, 100.0), (200.0, 140.0)));
+        holding(&mut h, Modifiers::SHIFT, |h| {
+            mouse_drag(h, (100.0, 100.0), (200.0, 140.0))
+        });
         let b = element_bounds(h.state(), el(0));
         let (w, ht) = (b.max.0 - b.min.0, b.max.1 - b.min.1);
-        assert!((w - ht).abs() < 1e-3 && (w - 101.0).abs() < 1.0, "a square: {b:?}");
+        assert!(
+            (w - ht).abs() < 1e-3 && (w - 101.0).abs() < 1.0,
+            "a square: {b:?}"
+        );
         h.state_mut().tool = Tool::Oval;
-        holding(&mut h, Modifiers::ALT, |h| mouse_drag(h, (300.0, 300.0), (350.0, 320.0)));
+        holding(&mut h, Modifiers::ALT, |h| {
+            mouse_drag(h, (300.0, 300.0), (350.0, 320.0))
+        });
         let b = element_bounds(h.state(), el(1));
-        assert!((b.min.0 - 249.5).abs() < 1.0 && (b.min.1 - 279.5).abs() < 1.0 && (b.max.1 - 320.5).abs() < 1.0, "around the start: {b:?}");
+        assert!(
+            (b.min.0 - 249.5).abs() < 1.0
+                && (b.min.1 - 279.5).abs() < 1.0
+                && (b.max.1 - 320.5).abs() < 1.0,
+            "around the start: {b:?}"
+        );
     }
 
     #[test]
@@ -1487,15 +2071,24 @@ mod tests {
         assert_eq!(h.state().corner_radius, 4.0);
         h.drop_at(b);
         h.step();
-        let Some(Element::Shape(s)) = h.state().element(el(0)) else { panic!("a rectangle") };
-        assert!(s.edges[0].paths[0].segs.iter().any(|s| matches!(s, Seg::Quad(..))), "rounded corners");
+        let Some(Element::Shape(s)) = h.state().element(el(0)) else {
+            panic!("a rectangle")
+        };
+        assert!(
+            s.edges[0].paths[0]
+                .segs
+                .iter()
+                .any(|s| matches!(s, Seg::Quad(..))),
+            "rounded corners"
+        );
     }
 
     #[test]
     fn dragging_an_unselected_edge_bends_it() {
         let mut h = rectangles(&[((100.0, 100.0), (200.0, 150.0))]);
         let ctx = h.ctx.clone();
-        let badge = |h: &Harness<'_, Editor>, p: Point, alt: bool| selection_badge(h.state(), p, alt);
+        let badge =
+            |h: &Harness<'_, Editor>, p: Point, alt: bool| selection_badge(h.state(), p, alt);
         assert_eq!(badge(&h, (150.0, 100.0), false), Cursor::Arc);
         assert_eq!(badge(&h, (200.0, 150.0), false), Cursor::Corner);
         assert_eq!(badge(&h, (150.0, 125.0), false), Cursor::Move);
@@ -1503,9 +2096,15 @@ mod tests {
         assert_eq!(badge(&h, (300.0, 300.0), false), Cursor::Arrow);
         mouse_drag(&mut h, (150.0, 100.0), (150.0, 80.0));
         let b = element_bounds(h.state(), el(0));
-        assert!(b.min.1 < 95.0 && (b.min.0 - 99.5).abs() < 1.0 && (b.max.1 - 150.5).abs() < 1.0, "bent up: {b:?}");
+        assert!(
+            b.min.1 < 95.0 && (b.min.0 - 99.5).abs() < 1.0 && (b.max.1 - 150.5).abs() < 1.0,
+            "bent up: {b:?}"
+        );
         h.state_mut().run(Action::Undo, &ctx);
-        assert!((element_bounds(h.state(), el(0)).min.1 - 99.5).abs() < 1.0, "one undo step");
+        assert!(
+            (element_bounds(h.state(), el(0)).min.1 - 99.5).abs() < 1.0,
+            "one undo step"
+        );
         // Selected, the same drag would move it.
         mouse_click(&mut h, (150.0, 125.0));
         assert_eq!(badge(&h, (150.0, 100.0), false), Cursor::Move);
@@ -1513,7 +2112,10 @@ mod tests {
 
     #[test]
     fn marquee_takes_touched_shapes_and_enclosed_objects() {
-        let mut h = rectangles(&[((100.0, 100.0), (200.0, 150.0)), ((300.0, 100.0), (400.0, 150.0))]);
+        let mut h = rectangles(&[
+            ((100.0, 100.0), (200.0, 150.0)),
+            ((300.0, 100.0), (400.0, 150.0)),
+        ]);
         convert(&mut h, (350.0, 125.0));
         mouse_click(&mut h, (500.0, 300.0));
         assert!(h.state().selection.is_empty());
@@ -1525,7 +2127,9 @@ mod tests {
         // Shift adds; locked layers can't be selected.
         mouse_click(&mut h, (500.0, 300.0));
         mouse_drag(&mut h, (50.0, 50.0), (250.0, 200.0));
-        holding(&mut h, Modifiers::SHIFT, |h| mouse_drag(h, (250.0, 50.0), (450.0, 200.0)));
+        holding(&mut h, Modifiers::SHIFT, |h| {
+            mouse_drag(h, (250.0, 50.0), (450.0, 200.0))
+        });
         assert_eq!(h.state().selection.len(), 2);
         h.state_mut().timeline_mut().layers[0].set_locked(true);
         mouse_drag(&mut h, (50.0, 50.0), (450.0, 200.0));
@@ -1536,14 +2140,24 @@ mod tests {
     fn rulers_grid_and_guides() {
         let mut h = rectangles(&[]);
         let stage = h.state().stage_rect;
-        h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT | Modifiers::ALT, Key::R);
+        h.key_press_modifiers(
+            Modifiers::COMMAND | Modifiers::SHIFT | Modifiers::ALT,
+            Key::R,
+        );
         h.key_press_modifiers(Modifiers::COMMAND, Key::Quote);
         h.step();
         h.step();
         assert!(h.state().stage.rulers && h.state().stage.grid);
-        assert_eq!(h.state().stage_rect, stage.translate(egui::vec2(9.0, 9.0)), "the rulers take 18 points; the stage stays centred");
+        assert_eq!(
+            h.state().stage_rect,
+            stage.translate(egui::vec2(9.0, 9.0)),
+            "the rulers take 18 points; the stage stays centred"
+        );
         // Out of the top ruler, onto the stage's y = 50.
-        let ruler = egui::pos2(on_stage(&h, (275.0, 0.0)).x, h.state().stage_rect.center().y - h.state().view_size.y / 2.0 - 9.0);
+        let ruler = egui::pos2(
+            on_stage(&h, (275.0, 0.0)).x,
+            h.state().stage_rect.center().y - h.state().view_size.y / 2.0 - 9.0,
+        );
         let to = on_stage(&h, (100.0, 50.0));
         drag_between(&mut h, ruler, to);
         assert_eq!(h.state().stage.guides, [Guide::Y(50.0)]);
@@ -1553,7 +2167,11 @@ mod tests {
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::ALT, Key::Semicolon);
         h.step();
         mouse_drag(&mut h, (300.0, 80.0), (300.0, 120.0));
-        assert_eq!(h.state().stage.guides, [Guide::Y(80.0)], "locked: that was a marquee");
+        assert_eq!(
+            h.state().stage.guides,
+            [Guide::Y(80.0)],
+            "locked: that was a marquee"
+        );
         h.state_mut().stage.toggle(Toggle::LockGuides);
         let from = on_stage(&h, (300.0, 80.0));
         drag_between(&mut h, from, ruler);
@@ -1564,9 +2182,19 @@ mod tests {
     fn scrollbars_pan_the_view() {
         let mut h = rectangles(&[]);
         let view = Rect::from_center_size(h.state().stage_rect.center(), h.state().view_size);
-        let [_, (bottom, rate)] = thumbs(h.state(), view, 1.0)[..] else { panic!("two thumbs") };
-        drag_between(&mut h, bottom.center(), bottom.center() + egui::vec2(40.0, 0.0));
-        assert!((h.state().pan.x + 40.0 * rate).abs() < 2.0 * rate, "dragged right, the stage goes left: {:?}", h.state().pan);
+        let [_, (bottom, rate)] = thumbs(h.state(), view, 1.0)[..] else {
+            panic!("two thumbs")
+        };
+        drag_between(
+            &mut h,
+            bottom.center(),
+            bottom.center() + egui::vec2(40.0, 0.0),
+        );
+        assert!(
+            (h.state().pan.x + 40.0 * rate).abs() < 2.0 * rate,
+            "dragged right, the stage goes left: {:?}",
+            h.state().pan
+        );
         // A view too short for a scrollbar has none, rather than a pan of NaN.
         let short = Rect::from_min_size(view.min, egui::vec2(view.width(), 13.0));
         assert!(thumbs(h.state(), short, 1.0).is_empty());
@@ -1603,7 +2231,11 @@ mod tests {
         mouse_click(&mut h, (150.0, 125.0));
         h.key_press_modifiers(Modifiers::COMMAND, Key::E);
         h.step();
-        assert_eq!(h.state().editing.len(), 1, "Ctrl+E on an instance: Edit Symbols");
+        assert_eq!(
+            h.state().editing.len(),
+            1,
+            "Ctrl+E on an instance: Edit Symbols"
+        );
         h.get_by_label("Scene 1").click();
         h.run();
         assert!(h.state().editing.is_empty(), "the scene's crumb");
@@ -1614,7 +2246,11 @@ mod tests {
         h.state_mut().set_frame(2);
         enter(&mut h);
         h.state_mut().go_to_scene(0);
-        assert_eq!((h.state().editing.len(), h.state().frame), (0, 2), "Edit Scene");
+        assert_eq!(
+            (h.state().editing.len(), h.state().frame),
+            (0, 2),
+            "Edit Scene"
+        );
     }
 
     /// The onion skin draws the scene shown, and the symbol being edited.
@@ -1623,7 +2259,10 @@ mod tests {
     fn onion_skin_in_each_scene_and_symbol() {
         let pixel = |h: &mut Harness<'static, Editor>, p: Point| {
             let at = on_stage(h, p) * h.ctx.pixels_per_point();
-            h.render().expect("render").get_pixel(at.x as u32, at.y as u32).0
+            h.render()
+                .expect("render")
+                .get_pixel(at.x as u32, at.y as u32)
+                .0
         };
         let mut h = gpu();
         let ctx = h.ctx.clone();
@@ -1632,9 +2271,14 @@ mod tests {
         h.state_mut().run(Action::InsertScene, &ctx);
         h.state_mut().onion = true;
         h.run();
-        h.state_mut().run(Action::GoToScene(crate::app::Go::First), &ctx);
+        h.state_mut()
+            .run(Action::GoToScene(crate::app::Go::First), &ctx);
         h.run();
-        assert_eq!(pixel(&mut h, (150.0, 125.0)), [0x00, 0x99, 0xFF, 0xFF], "Scene 1's rectangle, not empty Scene 2");
+        assert_eq!(
+            pixel(&mut h, (150.0, 125.0)),
+            [0x00, 0x99, 0xFF, 0xFF],
+            "Scene 1's rectangle, not empty Scene 2"
+        );
 
         // A new symbol, edited on its own, two frames long: from the second, the first shows faintly.
         h.key_press_modifiers(Modifiers::COMMAND, Key::F8);
@@ -1648,7 +2292,11 @@ mod tests {
         mouse_drag(&mut h, (300.0, 250.0), (400.0, 300.0));
         h.run();
         assert_eq!((h.state().editing.len(), h.state().frame), (1, 1));
-        assert_ne!(pixel(&mut h, (150.0, 275.0)), [0xFF; 4], "frame 1's rectangle, as a ghost");
+        assert_ne!(
+            pixel(&mut h, (150.0, 275.0)),
+            [0xFF; 4],
+            "frame 1's rectangle, as a ghost"
+        );
     }
 
     /// A long breadcrumb is cut short before the edit bar's right-hand group,
@@ -1663,13 +2311,25 @@ mod tests {
         }
         ed.edit_library_symbol("character_walk_cycle_body");
         let transform = animx_core::doc::Matrix::IDENTITY;
-        ed.editing.push(crate::app::EditTarget { symbol: "left_arm_upper_rig".into(), transform, frame: 0, layer: 0, isolated: true });
+        ed.editing.push(crate::app::EditTarget {
+            symbol: "left_arm_upper_rig".into(),
+            transform,
+            frame: 0,
+            layer: 0,
+            isolated: true,
+        });
         h.set_size(egui::vec2(960.0, 600.0));
         h.run();
         let group = h.get_by_label("Rotation Tool (Shift+H)").rect();
         for (text, shown) in painted_texts(&h) {
-            if shown.is_positive() && group.y_range().contains(shown.center().y) && shown.left() < group.left() {
-                assert!(shown.right() <= group.left(), "{text:?} runs under the right-hand group");
+            if shown.is_positive()
+                && group.y_range().contains(shown.center().y)
+                && shown.left() < group.left()
+            {
+                assert!(
+                    shown.right() <= group.left(),
+                    "{text:?} runs under the right-hand group"
+                );
             }
         }
     }
@@ -1693,8 +2353,13 @@ mod tests {
         let image = rendered(&mut h);
         // Across its top edge, halfway along.
         let x = ((a.x + b.x) / 2.0) as usize;
-        let across: Vec<u8> = (a.y as usize - 3..=a.y as usize + 3).map(|y| image[(x, y)].r()).collect();
-        assert!(across.iter().any(|&c| c < 0x10) && across.iter().any(|&c| c >= 0x7A), "{across:X?}");
+        let across: Vec<u8> = (a.y as usize - 3..=a.y as usize + 3)
+            .map(|y| image[(x, y)].r())
+            .collect();
+        assert!(
+            across.iter().any(|&c| c < 0x10) && across.iter().any(|&c| c >= 0x7A),
+            "{across:X?}"
+        );
         h.drop_at(b);
         h.step();
     }
@@ -1742,7 +2407,8 @@ mod tests {
         let mut h = gpu();
         h.state_mut().tool = Tool::Rectangle;
         mouse_drag(&mut h, (60.0, 80.0), (240.0, 220.0));
-        (h.state_mut().tool, h.state_mut().fill_color) = (Tool::Oval, Color32::from_rgb(0xE0, 0x40, 0x40));
+        (h.state_mut().tool, h.state_mut().fill_color) =
+            (Tool::Oval, Color32::from_rgb(0xE0, 0x40, 0x40));
         mouse_drag(&mut h, (300.0, 120.0), (470.0, 300.0));
         h.state_mut().tool = Tool::Selection;
         convert(&mut h, (385.0, 210.0));

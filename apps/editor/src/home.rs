@@ -3,12 +3,13 @@
 //! are Spectrum web pages inside Animate: darker than the panels, pill buttons,
 //! uppercase headings. Document Settings is a native dialog in the panels' style.
 
-use eframe::egui::{
-    self, Align, Align2, Color32, ComboBox, DragValue, FontId, Frame, Grid, Id, Key, Layout, Margin, Rect, Response,
-    RichText, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, pos2, vec2,
-};
 use animx_core::doc::{Element, Matrix, Rgba};
 use animx_core::hit;
+use eframe::egui::{
+    self, Align, Align2, Color32, ComboBox, DragValue, FontId, Frame, Grid, Id, Key, Layout,
+    Margin, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, pos2,
+    vec2,
+};
 
 use crate::app::{Action, Editor, PropsTab};
 use crate::icons::{self, Icon};
@@ -26,51 +27,80 @@ const TITLE_H: f32 = 32.0;
 /// The last, Advanced, lists `PLATFORMS` instead.
 // ponytail: only Character Animation's presets are known (§4.3); the other tabs
 // hold stand-in sizes and rates until they're read off a v24 install.
-const TABS: [(&str, Icon, &[(&str, f32, f32, f32)]); 7] = [
-    ("Character Animation", Icon::NdCharacter, &[
-        ("HD", 1280.0, 720.0, 30.0),
-        ("Full HD", 1920.0, 1080.0, 30.0),
-        ("4K", 3840.0, 2160.0, 30.0),
-        ("Standard", 640.0, 480.0, 30.0),
-    ]),
-    ("Social", Icon::NdSocial, &[
-        ("In-stream Photo", 1024.0, 512.0, 30.0),
-        ("Square", 1080.0, 1080.0, 30.0),
-        ("Landscape", 1200.0, 630.0, 30.0),
-        ("HD Video", 1920.0, 1080.0, 30.0),
-    ]),
-    ("Game", Icon::NdGame, &[
-        ("Android 16:9", 1920.0, 1080.0, 30.0),
-        ("Phone Portrait", 1080.0, 1920.0, 30.0),
-        ("Tablet", 2048.0, 1536.0, 30.0),
-    ]),
-    ("Education", Icon::NdEducation, &[
-        ("iPad 3-4 Gen", 2048.0, 1536.0, 24.0),
-        ("Standard", 1024.0, 768.0, 24.0),
-        ("Widescreen", 1366.0, 768.0, 24.0),
-    ]),
-    ("Ads", Icon::NdAds, &[
-        ("Square", 250.0, 250.0, 24.0),
-        ("Banner", 468.0, 60.0, 24.0),
-        ("Medium Rectangle", 300.0, 250.0, 24.0),
-        ("Leaderboard", 728.0, 90.0, 24.0),
-        ("Wide Skyscraper", 160.0, 600.0, 24.0),
-    ]),
-    ("Web", Icon::NdWeb, &[
-        ("Standard", 640.0, 480.0, 24.0),
-        ("Desktop", 1024.0, 768.0, 24.0),
-        ("Wide", 1280.0, 800.0, 24.0),
-    ]),
+type Preset = (&'static str, f32, f32, f32);
+const TABS: [(&str, Icon, &[Preset]); 7] = [
+    (
+        "Character Animation",
+        Icon::NdCharacter,
+        &[
+            ("HD", 1280.0, 720.0, 30.0),
+            ("Full HD", 1920.0, 1080.0, 30.0),
+            ("4K", 3840.0, 2160.0, 30.0),
+            ("Standard", 640.0, 480.0, 30.0),
+        ],
+    ),
+    (
+        "Social",
+        Icon::NdSocial,
+        &[
+            ("In-stream Photo", 1024.0, 512.0, 30.0),
+            ("Square", 1080.0, 1080.0, 30.0),
+            ("Landscape", 1200.0, 630.0, 30.0),
+            ("HD Video", 1920.0, 1080.0, 30.0),
+        ],
+    ),
+    (
+        "Game",
+        Icon::NdGame,
+        &[
+            ("Android 16:9", 1920.0, 1080.0, 30.0),
+            ("Phone Portrait", 1080.0, 1920.0, 30.0),
+            ("Tablet", 2048.0, 1536.0, 30.0),
+        ],
+    ),
+    (
+        "Education",
+        Icon::NdEducation,
+        &[
+            ("iPad 3-4 Gen", 2048.0, 1536.0, 24.0),
+            ("Standard", 1024.0, 768.0, 24.0),
+            ("Widescreen", 1366.0, 768.0, 24.0),
+        ],
+    ),
+    (
+        "Ads",
+        Icon::NdAds,
+        &[
+            ("Square", 250.0, 250.0, 24.0),
+            ("Banner", 468.0, 60.0, 24.0),
+            ("Medium Rectangle", 300.0, 250.0, 24.0),
+            ("Leaderboard", 728.0, 90.0, 24.0),
+            ("Wide Skyscraper", 160.0, 600.0, 24.0),
+        ],
+    ),
+    (
+        "Web",
+        Icon::NdWeb,
+        &[
+            ("Standard", 640.0, 480.0, 24.0),
+            ("Desktop", 1024.0, 768.0, 24.0),
+            ("Wide", 1280.0, 800.0, 24.0),
+        ],
+    ),
     ("Advanced", Icon::NdAdvanced, &[]),
 ];
 const ADVANCED: usize = 6;
 
 /// New Document > Advanced: name, glyph, and whether animx makes it.
-const PLATFORMS: [(&str, Icon, bool); 2] = [("HTML5 Canvas", Icon::NdCanvas, true), ("ActionScript 3.0", Icon::NdActionScript, true)];
+const PLATFORMS: [(&str, Icon, bool); 2] = [
+    ("HTML5 Canvas", Icon::NdCanvas, true),
+    ("ActionScript 3.0", Icon::NdActionScript, true),
+];
 const CANVAS: usize = 0;
 const AS3: usize = 1;
 const AS3_ABOUT: &str = "Vector animation with symbols and scripts, published as a SWF movie.";
-const CANVAS_ABOUT: &str = "Animation and JavaScript frame scripts, published as a web page that draws on a canvas.";
+const CANVAS_ABOUT: &str =
+    "Animation and JavaScript frame scripts, published as a web page that draws on a canvas.";
 /// The Ads tab, whose presets are HTML5 Canvas documents.
 const ADS: usize = 4;
 
@@ -116,8 +146,20 @@ impl State {
     /// the commands that open, create, save or close one work.
     pub fn allows(&self, action: Action) -> bool {
         match action {
-            Action::New | Action::CreateDocument | Action::Open | Action::OpenDropped | Action::OpenRecent(_) | Action::Exit | Action::About => true,
-            Action::Close | Action::CloseAll | Action::Save | Action::SaveAs | Action::ShowDocument(_) | Action::NextDocument | Action::PrevDocument => self.doc_open,
+            Action::New
+            | Action::CreateDocument
+            | Action::Open
+            | Action::OpenDropped
+            | Action::OpenRecent(_)
+            | Action::Exit
+            | Action::About => true,
+            Action::Close
+            | Action::CloseAll
+            | Action::Save
+            | Action::SaveAs
+            | Action::ShowDocument(_)
+            | Action::NextDocument
+            | Action::PrevDocument => self.doc_open,
             _ => !self.shown,
         }
     }
@@ -140,7 +182,12 @@ struct Setup {
 impl Default for Setup {
     /// New Document > Advanced's factory values.
     fn default() -> Self {
-        Setup { w: 550.0, h: 400.0, fps: 24.0, units: Units::Pixels }
+        Setup {
+            w: 550.0,
+            h: 400.0,
+            fps: 24.0,
+            units: Units::Pixels,
+        }
     }
 }
 
@@ -156,7 +203,14 @@ enum Units {
 }
 
 impl Units {
-    const ALL: [Units; 6] = [Units::Inches, Units::InchesDecimal, Units::Points, Units::Centimeters, Units::Millimeters, Units::Pixels];
+    const ALL: [Units; 6] = [
+        Units::Inches,
+        Units::InchesDecimal,
+        Units::Points,
+        Units::Centimeters,
+        Units::Millimeters,
+        Units::Pixels,
+    ];
 
     fn name(self) -> &'static str {
         match self {
@@ -183,7 +237,11 @@ impl Units {
     /// `px` pixels in these units, as a field shows them.
     fn show(self, px: f32) -> String {
         let v = px / self.px();
-        if v.fract() == 0.0 { format!("{v}") } else { format!("{v:.2}") }
+        if v.fract() == 0.0 {
+            format!("{v}")
+        } else {
+            format!("{v:.2}")
+        }
     }
 }
 
@@ -204,7 +262,12 @@ impl NewDoc {
     /// The selected tile's values; Advanced's come from Make Default.
     fn tile_setup(&self, defaults: Setup) -> Setup {
         match TABS[self.tab].2.get(self.tile) {
-            Some(&(_, w, h, fps)) => Setup { w, h, fps, units: Units::Pixels },
+            Some(&(_, w, h, fps)) => Setup {
+                w,
+                h,
+                fps,
+                units: Units::Pixels,
+            },
             None => defaults,
         }
     }
@@ -217,18 +280,31 @@ impl NewDoc {
         }
         (self.tab, self.tile) = (tab, tile);
         let s = self.tile_setup(defaults);
-        (self.w, self.h, self.fps, self.units) = (s.units.show(s.w), s.units.show(s.h), format!("{:.2}", s.fps), s.units);
+        (self.w, self.h, self.fps, self.units) = (
+            s.units.show(s.w),
+            s.units.show(s.h),
+            format!("{:.2}", s.fps),
+            s.units,
+        );
     }
 
     /// Whether it makes an HTML5 Canvas document: the Advanced tab's tile, or the dropdown.
     fn is_canvas(&self) -> bool {
-        if self.tab == ADVANCED { self.tile == CANVAS } else { self.canvas }
+        if self.tab == ADVANCED {
+            self.tile == CANVAS
+        } else {
+            self.canvas
+        }
     }
 
     /// Details as typed, kept in range; the tile's own value where a field doesn't parse.
     fn typed(&self, defaults: Setup) -> Setup {
         let base = self.tile_setup(defaults);
-        let size = |text: &str, tile: f32| number(text).map_or(tile, |v| (v * self.units.px()).round()).clamp(1.0, 8192.0);
+        let size = |text: &str, tile: f32| {
+            number(text)
+                .map_or(tile, |v| (v * self.units.px()).round())
+                .clamp(1.0, 8192.0)
+        };
         Setup {
             w: size(&self.w, base.w),
             h: size(&self.h, base.h),
@@ -239,7 +315,11 @@ impl NewDoc {
 }
 
 fn number(text: &str) -> Option<f32> {
-    text.trim().replace(',', "").parse::<f32>().ok().filter(|v| v.is_finite())
+    text.trim()
+        .replace(',', "")
+        .parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite())
 }
 
 /// The Document Settings dialog; sizes in `units`.
@@ -258,7 +338,15 @@ struct Settings {
 
 /// File > New and Home's Create New: New Document, with `tab`'s `tile` selected.
 pub fn open_new(ed: &mut Editor, tab: usize, tile: usize) {
-    let mut nd = NewDoc { tab, tile, w: String::new(), h: String::new(), fps: String::new(), units: Units::Pixels, canvas: tab == ADS };
+    let mut nd = NewDoc {
+        tab,
+        tile,
+        w: String::new(),
+        h: String::new(),
+        fps: String::new(),
+        units: Units::Pixels,
+        canvas: tab == ADS,
+    };
     nd.select(tab, tile, ed.home.defaults);
     ed.home.new_doc = Some(nd);
 }
@@ -275,7 +363,8 @@ fn create(ed: &mut Editor, ctx: &egui::Context, setup: Setup, canvas: bool) {
 pub fn create_pending(ed: &mut Editor) {
     if let Some(s) = ed.home.pending.take() {
         ed.new_document(s.w, s.h, s.fps);
-        ed.doc.set_canvas(std::mem::take(&mut ed.home.pending_canvas));
+        ed.doc
+            .set_canvas(std::mem::take(&mut ed.home.pending_canvas));
         (ed.home.units, ed.props_tab) = (s.units, PropsTab::Doc);
     }
 }
@@ -314,31 +403,77 @@ pub fn screen(ui: &mut Ui, ed: &mut Editor) {
     p.rect_filled(r, 0.0, theme::APP_BG);
     let rail = Rect::from_min_size(r.min, vec2(216.0, r.height()));
     p.vline(rail.right(), rail.y_range(), Stroke::new(1.0, theme::BAR));
-    if push(ui, Rect::from_min_size(rail.min + vec2(20.0, 24.0), vec2(176.0, 32.0)), "Create New", true, 16.0).clicked() {
+    if push(
+        ui,
+        Rect::from_min_size(rail.min + vec2(20.0, 24.0), vec2(176.0, 32.0)),
+        "Create New",
+        true,
+        16.0,
+    )
+    .clicked()
+    {
         open_new(ed, 0, 0);
     }
-    if push(ui, Rect::from_min_size(rail.min + vec2(20.0, 68.0), vec2(176.0, 32.0)), "Open", false, 16.0).clicked() {
+    if push(
+        ui,
+        Rect::from_min_size(rail.min + vec2(20.0, 68.0), vec2(176.0, 32.0)),
+        "Open",
+        false,
+        16.0,
+    )
+    .clicked()
+    {
         ed.run(Action::Open, ui.ctx());
     }
 
     // "Start a new file fast": bare glyphs, a box behind the one under the pointer.
     let cx = (rail.right() + r.right()) / 2.0;
     let top = r.top() + 56.0;
-    p.text(pos2(cx, top), Align2::CENTER_TOP, "Start a new file fast", theme::semibold(16.0), Color32::WHITE);
+    p.text(
+        pos2(cx, top),
+        Align2::CENTER_TOP,
+        "Start a new file fast",
+        theme::semibold(16.0),
+        Color32::WHITE,
+    );
     let glyphs = top + 69.0;
     for (i, &(name, icon, tab, tile, now)) in QUICK.iter().enumerate() {
         let x = cx + (i as f32 - 2.5) * 98.0;
-        let rect = Rect::from_min_max(pos2(x - 46.0, glyphs - 16.0), pos2(x + 46.0, glyphs + 100.0));
+        let rect = Rect::from_min_max(
+            pos2(x - 46.0, glyphs - 16.0),
+            pos2(x + 46.0, glyphs + 100.0),
+        );
         let resp = ui.interact(rect, ui.id().with(("quick", i)), Sense::click());
         if resp.hovered() {
             p.rect_filled(rect, 4.0, theme::BUTTON);
         }
-        icons::paint(&p, Rect::from_center_size(pos2(x, glyphs + 25.0), vec2(72.0, 72.0)), icon, theme::TEXT);
-        p.text(pos2(x, glyphs + 70.0), Align2::CENTER_TOP, name, theme::semibold(12.0), Color32::WHITE);
+        icons::paint(
+            &p,
+            Rect::from_center_size(pos2(x, glyphs + 25.0), vec2(72.0, 72.0)),
+            icon,
+            theme::TEXT,
+        );
+        p.text(
+            pos2(x, glyphs + 70.0),
+            Align2::CENTER_TOP,
+            name,
+            theme::semibold(12.0),
+            Color32::WHITE,
+        );
         resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name));
         if resp.clicked() {
             match TABS[tab].2.get(tile) {
-                Some(&(_, w, h, fps)) if now => create(ed, ui.ctx(), Setup { w, h, fps, units: Units::Pixels }, tab == ADS),
+                Some(&(_, w, h, fps)) if now => create(
+                    ed,
+                    ui.ctx(),
+                    Setup {
+                        w,
+                        h,
+                        fps,
+                        units: Units::Pixels,
+                    },
+                    tab == ADS,
+                ),
                 _ => open_new(ed, tab, tile),
             }
         }
@@ -347,10 +482,22 @@ pub fn screen(ui: &mut Ui, ed: &mut Editor) {
     // Recent files, newest first, as in File > Open Recent.
     let left = cx - 360.0;
     let mut y = glyphs + 156.0;
-    p.text(pos2(left, y), Align2::LEFT_TOP, "Recent", theme::semibold(16.0), Color32::WHITE);
+    p.text(
+        pos2(left, y),
+        Align2::LEFT_TOP,
+        "Recent",
+        theme::semibold(16.0),
+        Color32::WHITE,
+    );
     y += 36.0;
     if ed.recent.is_empty() {
-        p.text(pos2(left + 12.0, y + 8.0), Align2::LEFT_TOP, "Documents you open show up here.", theme::italic(13.0), theme::TEXT_DIM);
+        p.text(
+            pos2(left + 12.0, y + 8.0),
+            Align2::LEFT_TOP,
+            "Documents you open show up here.",
+            theme::italic(13.0),
+            theme::TEXT_DIM,
+        );
     }
     let mut picked = None;
     for (i, path) in ed.recent.iter().enumerate() {
@@ -359,9 +506,24 @@ pub fn screen(ui: &mut Ui, ed: &mut Editor) {
         if resp.hovered() {
             p.rect_filled(row, 4.0, theme::BUTTON);
         }
-        icons::paint(&p, Rect::from_center_size(row.left_center() + vec2(20.0, 0.0), vec2(16.0, 16.0)), Icon::Layer, theme::TEXT_DIM);
-        let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
-        p.text(row.left_center() + vec2(40.0, 0.0), Align2::LEFT_CENTER, &name, FontId::proportional(13.0), theme::TEXT);
+        icons::paint(
+            &p,
+            Rect::from_center_size(row.left_center() + vec2(20.0, 0.0), vec2(16.0, 16.0)),
+            Icon::Layer,
+            theme::TEXT_DIM,
+        );
+        let name = path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy()
+            .into_owned();
+        p.text(
+            row.left_center() + vec2(40.0, 0.0),
+            Align2::LEFT_CENTER,
+            &name,
+            FontId::proportional(13.0),
+            theme::TEXT,
+        );
         resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &name));
         if resp.on_hover_text(path.display().to_string()).clicked() {
             picked = Some(i);
@@ -386,9 +548,15 @@ pub fn dialogs(ctx: &egui::Context, ed: &mut Editor) {
 
 /// A dialog window: our own title bar sits inside the 1 px outline.
 pub(crate) fn dialog(id: &str, ctx: &egui::Context, fill: Color32) -> egui::Modal {
-    let frame = Frame::NONE.fill(fill).inner_margin(1).stroke(Stroke::new(1.0, theme::POPUP_BORDER)).shadow(ctx.global_style().visuals.popup_shadow);
+    let frame = Frame::NONE
+        .fill(fill)
+        .inner_margin(1)
+        .stroke(Stroke::new(1.0, theme::POPUP_BORDER))
+        .shadow(ctx.global_style().visuals.popup_shadow);
     // Native dialogs don't dim the window behind them.
-    egui::Modal::new(Id::new(id)).frame(frame).backdrop_color(Color32::TRANSPARENT)
+    egui::Modal::new(Id::new(id))
+        .frame(frame)
+        .backdrop_color(Color32::TRANSPARENT)
 }
 
 /// A dialog's title bar, like the app bar: the title, and a close box that
@@ -399,12 +567,27 @@ pub(crate) fn title_bar(ui: &mut Ui, title: &str, width: f32) -> bool {
     let resp = ui.interact(close, ui.id().with((title, "close")), Sense::click());
     let p = ui.painter();
     p.rect_filled(rect, 0.0, theme::BAR);
-    p.text(rect.left_center() + vec2(12.0, 0.0), Align2::LEFT_CENTER, title, FontId::proportional(12.0), theme::TEXT);
+    p.text(
+        rect.left_center() + vec2(12.0, 0.0),
+        Align2::LEFT_CENTER,
+        title,
+        FontId::proportional(12.0),
+        theme::TEXT,
+    );
     if resp.hovered() {
         p.rect_filled(close, 0.0, theme::CLOSE_HOVER);
     }
-    let color = if resp.hovered() { Color32::WHITE } else { theme::TEXT };
-    icons::paint(p, Rect::from_center_size(close.center(), vec2(14.0, 14.0)), Icon::WinClose, color);
+    let color = if resp.hovered() {
+        Color32::WHITE
+    } else {
+        theme::TEXT
+    };
+    icons::paint(
+        p,
+        Rect::from_center_size(close.center(), vec2(14.0, 14.0)),
+        Icon::WinClose,
+        color,
+    );
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Close"));
     resp.clicked()
 }
@@ -416,14 +599,43 @@ pub(crate) fn push(ui: &mut Ui, rect: Rect, label: &str, cta: bool, radius: f32)
     let p = ui.painter();
     let down = resp.is_pointer_button_down_on();
     if cta {
-        p.rect_filled(rect, radius, if down { theme::CTA_DOWN } else if resp.hovered() { theme::CTA_HOVER } else { theme::CTA });
+        p.rect_filled(
+            rect,
+            radius,
+            if down {
+                theme::CTA_DOWN
+            } else if resp.hovered() {
+                theme::CTA_HOVER
+            } else {
+                theme::CTA
+            },
+        );
     } else {
         if resp.hovered() {
-            p.rect_filled(rect, radius, if down { theme::BUTTON_ACTIVE } else { theme::BUTTON_HOVER });
+            p.rect_filled(
+                rect,
+                radius,
+                if down {
+                    theme::BUTTON_ACTIVE
+                } else {
+                    theme::BUTTON_HOVER
+                },
+            );
         }
-        p.rect_stroke(rect, radius, Stroke::new(2.0, theme::TEXT_DIM), StrokeKind::Inside);
+        p.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(2.0, theme::TEXT_DIM),
+            StrokeKind::Inside,
+        );
     }
-    p.text(rect.center(), Align2::CENTER_CENTER, label, theme::semibold(13.0), Color32::WHITE);
+    p.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        theme::semibold(13.0),
+        Color32::WHITE,
+    );
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
     resp
 }
@@ -432,7 +644,9 @@ pub(crate) fn push(ui: &mut Ui, rect: Rect, label: &str, cta: bool, radius: f32)
 /// right, and Create; about 775 × 575 below its title bar.
 fn new_document(ctx: &egui::Context, ed: &mut Editor) {
     let defaults = ed.home.defaults;
-    let Some(nd) = &mut ed.home.new_doc else { return };
+    let Some(nd) = &mut ed.home.new_doc else {
+        return;
+    };
     // An open dropdown takes Enter and Escape for itself.
     let popup_open = egui::Popup::is_any_open(ctx);
     let (mut create_now, mut close, mut make_default) = (false, false, false);
@@ -443,12 +657,18 @@ fn new_document(ctx: &egui::Context, ed: &mut Editor) {
         if let Some(tab) = tabs(ui, strip, nd.tab).filter(|&tab| tab != nd.tab) {
             nd.select(tab, if tab == ADVANCED { AS3 } else { 0 }, defaults);
         }
-        let pane = Rect::from_min_max(pos2(body.left(), strip.bottom()), pos2(body.left() + 502.0, body.bottom()));
+        let pane = Rect::from_min_max(
+            pos2(body.left(), strip.bottom()),
+            pos2(body.left() + 502.0, body.bottom()),
+        );
         if let Some((tile, double)) = tiles(ui, pane, nd) {
             nd.select(nd.tab, tile, defaults);
             create_now = double;
         }
-        let panel = Rect::from_min_max(pos2(pane.right(), strip.bottom()), body.max - vec2(15.0, 9.0));
+        let panel = Rect::from_min_max(
+            pos2(pane.right(), strip.bottom()),
+            body.max - vec2(15.0, 9.0),
+        );
         let (c, m) = details(ui, panel, nd, defaults);
         (create_now, make_default) = (create_now || c, m);
     });
@@ -475,21 +695,42 @@ fn tabs(ui: &mut Ui, strip: Rect, open: usize) -> Option<usize> {
     p.rect_filled(strip, 0.0, STRIP);
     let (mut x, mut clicked) = (strip.left() + 25.0, None);
     for (i, &(name, icon, _)) in TABS.iter().enumerate() {
-        let galley = p.layout_no_wrap(name.to_string(), FontId::proportional(13.0), Color32::PLACEHOLDER);
+        let galley = p.layout_no_wrap(
+            name.to_string(),
+            FontId::proportional(13.0),
+            Color32::PLACEHOLDER,
+        );
         let w = galley.size().x;
-        let left = if i == ADVANCED { strip.right() - 25.0 - w } else { x };
+        let left = if i == ADVANCED {
+            strip.right() - 25.0 - w
+        } else {
+            x
+        };
         x = left + w + 44.0;
-        let resp = ui.interact(Rect::from_x_y_ranges(left..=left + w, strip.y_range()), ui.id().with(("nd-tab", i)), Sense::click());
+        let resp = ui.interact(
+            Rect::from_x_y_ranges(left..=left + w, strip.y_range()),
+            ui.id().with(("nd-tab", i)),
+            Sense::click(),
+        );
         let on = i == open;
         let (text, glyph) = match (on, resp.hovered()) {
             (true, _) => (Color32::WHITE, Color32::WHITE),
             (_, true) => (theme::TEXT, theme::TEXT),
             _ => (theme::TEXT_DIM, TAB_ICON),
         };
-        icons::paint(&p, Rect::from_center_size(pos2(left + w / 2.0, strip.top() + 50.0), vec2(30.0, 30.0)), icon, glyph);
+        icons::paint(
+            &p,
+            Rect::from_center_size(pos2(left + w / 2.0, strip.top() + 50.0), vec2(30.0, 30.0)),
+            icon,
+            glyph,
+        );
         p.galley(pos2(left, strip.top() + 77.0), galley, text);
         if on {
-            p.hline(left..=left + w, strip.bottom() - 1.0, Stroke::new(2.0, Color32::WHITE));
+            p.hline(
+                left..=left + w,
+                strip.bottom() - 1.0,
+                Stroke::new(2.0, Color32::WHITE),
+            );
         }
         resp.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, name));
         if resp.clicked() {
@@ -506,22 +747,47 @@ fn tiles(ui: &mut Ui, pane: Rect, nd: &NewDoc) -> Option<(usize, bool)> {
     p.rect_filled(pane, 0.0, theme::APP_BG);
     let presets = TABS[nd.tab].2;
     let (heading, count, size) = match nd.tab {
-        ADVANCED => (format!("PLATFORMS ({})", PLATFORMS.len()), PLATFORMS.len(), vec2(135.0, 115.0)),
-        _ => (format!("PRESETS ({})", presets.len()), presets.len(), vec2(136.0, 136.0)),
+        ADVANCED => (
+            format!("PLATFORMS ({})", PLATFORMS.len()),
+            PLATFORMS.len(),
+            vec2(135.0, 115.0),
+        ),
+        _ => (
+            format!("PRESETS ({})", presets.len()),
+            presets.len(),
+            vec2(136.0, 136.0),
+        ),
     };
-    p.text(pane.min + vec2(26.0, 33.0), Align2::LEFT_TOP, heading, theme::semibold(11.0), theme::TEXT_DIM);
+    p.text(
+        pane.min + vec2(26.0, 33.0),
+        Align2::LEFT_TOP,
+        heading,
+        theme::semibold(11.0),
+        theme::TEXT_DIM,
+    );
     let mut picked = None;
     // ponytail: no scrolling; every tab's list fits in two rows.
-    for i in 0..count {
+    for (i, preset) in (0..count).map(|i| (i, presets.get(i))) {
         let (col, row) = ((i % 3) as f32, (i / 3) as f32);
-        let rect = Rect::from_min_size(pane.min + vec2(26.0 + col * (size.x + 18.0), 67.0 + row * (size.y + 14.0)), size);
+        let rect = Rect::from_min_size(
+            pane.min + vec2(26.0 + col * (size.x + 18.0), 67.0 + row * (size.y + 14.0)),
+            size,
+        );
         let selected = i == nd.tile;
-        let resp = match presets.get(i) {
+        let resp = match preset {
             Some(&(name, w, h, _)) => {
                 let size = format!("{} x {}", thousands(w), thousands(h));
                 tile(ui, rect, name, Icon::NdPreset, Some(&size), selected, true)
             }
-            None => tile(ui, rect, PLATFORMS[i].0, PLATFORMS[i].1, None, selected, PLATFORMS[i].2),
+            None => tile(
+                ui,
+                rect,
+                PLATFORMS[i].0,
+                PLATFORMS[i].1,
+                None,
+                selected,
+                PLATFORMS[i].2,
+            ),
         };
         if resp.clicked() {
             picked = Some((i, resp.double_clicked()));
@@ -535,7 +801,7 @@ fn thousands(v: f32) -> String {
     let digits = (v.round() as u64).to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -544,24 +810,85 @@ fn thousands(v: f32) -> String {
 }
 
 /// One New Document tile: glyph, name and size, a blue border when selected.
-fn tile(ui: &mut Ui, rect: Rect, name: &str, icon: Icon, size: Option<&str>, selected: bool, enabled: bool) -> Response {
-    let resp = ui.interact(rect, ui.id().with(("nd-tile", name)), if enabled { Sense::click() } else { Sense::hover() });
+fn tile(
+    ui: &mut Ui,
+    rect: Rect,
+    name: &str,
+    icon: Icon,
+    size: Option<&str>,
+    selected: bool,
+    enabled: bool,
+) -> Response {
+    let resp = ui.interact(
+        rect,
+        ui.id().with(("nd-tile", name)),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let p = ui.painter();
-    p.rect_filled(rect, 4.0, if enabled && resp.hovered() && !selected { theme::BUTTON_HOVER } else { theme::BUTTON });
+    p.rect_filled(
+        rect,
+        4.0,
+        if enabled && resp.hovered() && !selected {
+            theme::BUTTON_HOVER
+        } else {
+            theme::BUTTON
+        },
+    );
     if selected {
-        p.rect_stroke(rect, 4.0, Stroke::new(2.0, theme::ACCENT), StrokeKind::Inside);
+        p.rect_stroke(
+            rect,
+            4.0,
+            Stroke::new(2.0, theme::ACCENT),
+            StrokeKind::Inside,
+        );
     }
-    let (glyph, text) = if enabled { (theme::TEXT, Color32::WHITE) } else { (theme::TEXT_DISABLED, theme::TEXT_DISABLED) };
+    let (glyph, text) = if enabled {
+        (theme::TEXT, Color32::WHITE)
+    } else {
+        (theme::TEXT_DISABLED, theme::TEXT_DISABLED)
+    };
     // A preset's glyph starts 28 px down, its name over the size line; a
     // platform tile has no size line, so its name sits lower.
-    let (glyph_y, name_y) = if size.is_some() { (53.0, 35.0) } else { (45.0, 14.0) };
-    icons::paint(p, Rect::from_center_size(pos2(rect.center().x, rect.top() + glyph_y), vec2(72.0, 72.0)), icon, glyph);
-    p.text(pos2(rect.center().x, rect.bottom() - name_y), Align2::CENTER_BOTTOM, name, theme::semibold(12.0), text);
+    let (glyph_y, name_y) = if size.is_some() {
+        (53.0, 35.0)
+    } else {
+        (45.0, 14.0)
+    };
+    icons::paint(
+        p,
+        Rect::from_center_size(
+            pos2(rect.center().x, rect.top() + glyph_y),
+            vec2(72.0, 72.0),
+        ),
+        icon,
+        glyph,
+    );
+    p.text(
+        pos2(rect.center().x, rect.bottom() - name_y),
+        Align2::CENTER_BOTTOM,
+        name,
+        theme::semibold(12.0),
+        text,
+    );
     if let Some(size) = size {
-        p.text(pos2(rect.center().x, rect.bottom() - 32.0), Align2::CENTER_TOP, size, FontId::proportional(12.0), theme::TEXT_DIM);
+        p.text(
+            pos2(rect.center().x, rect.bottom() - 32.0),
+            Align2::CENTER_TOP,
+            size,
+            FontId::proportional(12.0),
+            theme::TEXT_DIM,
+        );
     }
     resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, selected, name));
-    if enabled { resp } else { resp.on_hover_text("animx makes ActionScript 3.0 and HTML5 Canvas documents") }
+    if enabled {
+        resp
+    } else {
+        resp.on_hover_text("animx makes ActionScript 3.0 and HTML5 Canvas documents")
+    }
 }
 
 /// New Document's Details panel: size, units, frame rate and platform, then
@@ -571,11 +898,23 @@ fn details(ui: &mut Ui, panel: Rect, nd: &mut NewDoc, defaults: Setup) -> (bool,
     p.rect_filled(panel, 0.0, theme::BUTTON);
     let advanced = nd.tab == ADVANCED;
     let left = panel.left() + 23.0;
-    p.text(pos2(left, panel.top() + 23.0), Align2::LEFT_TOP, "DETAILS", theme::semibold(11.0), theme::TEXT_DIM);
+    p.text(
+        pos2(left, panel.top() + 23.0),
+        Align2::LEFT_TOP,
+        "DETAILS",
+        theme::semibold(11.0),
+        theme::TEXT_DIM,
+    );
     // Each label and its field take 70 px.
     let row = |i: f32| panel.top() + 55.0 + i * 70.0;
     let label = |x: f32, y: f32, text: &str| {
-        p.text(pos2(x, y), Align2::LEFT_TOP, text, FontId::proportional(12.0), theme::TEXT_DIM);
+        p.text(
+            pos2(x, y),
+            Align2::LEFT_TOP,
+            text,
+            FontId::proportional(12.0),
+            theme::TEXT_DIM,
+        );
     };
     let at = |x: f32, i: f32, w: f32| Rect::from_min_size(pos2(x, row(i) + 20.0), vec2(w, 31.0));
     label(left, row(0.0), "Width");
@@ -584,7 +923,13 @@ fn details(ui: &mut Ui, panel: Rect, nd: &mut NewDoc, defaults: Setup) -> (bool,
     field(ui, at(left + 118.0, 0.0, 93.0), "nd-height", &mut nd.h);
 
     label(left, row(1.0), "Units");
-    let units = dropdown(ui, at(left, 1.0, 211.0), "nd-units", nd.units.name(), advanced);
+    let units = dropdown(
+        ui,
+        at(left, 1.0, 211.0),
+        "nd-units",
+        nd.units.name(),
+        advanced,
+    );
     let mut picked = None;
     egui::Popup::menu(&units).show(|ui| {
         // As wide as the dropdown, less the popup's 4 px margins.
@@ -606,12 +951,29 @@ fn details(ui: &mut Ui, panel: Rect, nd: &mut NewDoc, defaults: Setup) -> (bool,
     let platform = if nd.is_canvas() { CANVAS } else { AS3 };
     if advanced {
         // Advanced names the platform and says what it makes, instead of a dropdown.
-        p.text(pos2(left, row(3.0)), Align2::LEFT_TOP, PLATFORMS[platform].0, FontId::proportional(13.0), theme::TEXT_DIM);
-        let about = p.layout([CANVAS_ABOUT, AS3_ABOUT][platform].into(), theme::italic(12.0), theme::TEXT_DIM, 211.0);
+        p.text(
+            pos2(left, row(3.0)),
+            Align2::LEFT_TOP,
+            PLATFORMS[platform].0,
+            FontId::proportional(13.0),
+            theme::TEXT_DIM,
+        );
+        let about = p.layout(
+            [CANVAS_ABOUT, AS3_ABOUT][platform].into(),
+            theme::italic(12.0),
+            theme::TEXT_DIM,
+            211.0,
+        );
         p.galley(pos2(left, row(3.0) + 22.0), about, theme::TEXT_DIM);
     } else {
         label(left, row(3.0), "Platform Type");
-        let field = dropdown(ui, at(left, 3.0, 211.0), "nd-platform", PLATFORMS[platform].0, true);
+        let field = dropdown(
+            ui,
+            at(left, 3.0, 211.0),
+            "nd-platform",
+            PLATFORMS[platform].0,
+            true,
+        );
         egui::Popup::menu(&field).show(|ui| {
             ui.set_min_width(203.0);
             for i in [AS3, CANVAS] {
@@ -623,8 +985,19 @@ fn details(ui: &mut Ui, panel: Rect, nd: &mut NewDoc, defaults: Setup) -> (bool,
     }
 
     let create = Rect::from_min_size(panel.max - vec2(23.0 + 72.0, 23.0 + 31.0), vec2(72.0, 31.0));
-    let make_default = advanced && push(ui, Rect::from_min_size(create.min - vec2(134.0, 0.0), vec2(122.0, 31.0)), "Make Default", false, 15.5).clicked();
-    (push(ui, create, "Create", true, 15.5).clicked(), make_default)
+    let make_default = advanced
+        && push(
+            ui,
+            Rect::from_min_size(create.min - vec2(134.0, 0.0), vec2(122.0, 31.0)),
+            "Make Default",
+            false,
+            15.5,
+        )
+        .clicked();
+    (
+        push(ui, create, "Create", true, 15.5).clicked(),
+        make_default,
+    )
 }
 
 /// A New Document text field: dark box, light value, blue outline while typing.
@@ -638,23 +1011,55 @@ fn field(ui: &mut Ui, rect: Rect, id: &str, text: &mut String) -> Response {
         .vertical_align(Align::Center)
         .min_size(rect.size());
     let resp = ui.put(rect, edit);
-    let border = if resp.has_focus() { theme::ACCENT } else { FIELD_BORDER };
-    ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, border), StrokeKind::Inside);
+    let border = if resp.has_focus() {
+        theme::ACCENT
+    } else {
+        FIELD_BORDER
+    };
+    ui.painter()
+        .rect_stroke(rect, 2.0, Stroke::new(1.0, border), StrokeKind::Inside);
     resp
 }
 
 /// A New Document dropdown: the value and a chevron in a field's box; greyed when off.
 fn dropdown(ui: &mut Ui, rect: Rect, id: &str, value: &str, enabled: bool) -> Response {
-    let resp = ui.interact(rect, Id::new(id), if enabled { Sense::click() } else { Sense::hover() });
+    let resp = ui.interact(
+        rect,
+        Id::new(id),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let p = ui.painter();
     if enabled {
         p.rect_filled(rect, 2.0, theme::INSET);
     }
-    let border = if enabled && resp.hovered() { theme::OUTLINE } else { FIELD_BORDER };
+    let border = if enabled && resp.hovered() {
+        theme::OUTLINE
+    } else {
+        FIELD_BORDER
+    };
     p.rect_stroke(rect, 2.0, Stroke::new(1.0, border), StrokeKind::Inside);
-    let color = if enabled { theme::TEXT } else { theme::TEXT_DISABLED };
-    p.text(rect.left_center() + vec2(9.0, 0.0), Align2::LEFT_CENTER, value, FontId::proportional(13.0), color);
-    icons::paint(p, Rect::from_center_size(rect.right_center() - vec2(15.0, 0.0), vec2(14.0, 14.0)), Icon::ChevronDown, color);
+    let color = if enabled {
+        theme::TEXT
+    } else {
+        theme::TEXT_DISABLED
+    };
+    p.text(
+        rect.left_center() + vec2(9.0, 0.0),
+        Align2::LEFT_CENTER,
+        value,
+        FontId::proportional(13.0),
+        color,
+    );
+    icons::paint(
+        p,
+        Rect::from_center_size(rect.right_center() - vec2(15.0, 0.0), vec2(14.0, 14.0)),
+        Icon::ChevronDown,
+        color,
+    );
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, enabled, value));
     resp
 }
@@ -662,24 +1067,40 @@ fn dropdown(ui: &mut Ui, rect: Rect, id: &str, value: &str, enabled: bool) -> Re
 /// Modify > Document: units, stage size (scaling or anchoring the content),
 /// stage colour and frame rate. OK applies them as one undo step.
 fn document_settings(ctx: &egui::Context, ed: &mut Editor) {
-    let Some(s) = &mut ed.home.settings else { return };
+    let Some(s) = &mut ed.home.settings else {
+        return;
+    };
     let popup_open = egui::Popup::is_any_open(ctx);
     let (mut ok, mut cancel, mut make_default) = (false, false, false);
     dialog("document-settings", ctx, theme::PANEL_BG).show(ctx, |ui| {
         cancel = title_bar(ui, "Document Settings", 470.0);
-        Frame::NONE.inner_margin(Margin { left: 20, right: 20, top: 18, bottom: 16 }).show(ui, |ui| {
-            ui.set_width(430.0);
-            Grid::new("document-settings").num_columns(2).spacing([16.0, 14.0]).show(ui, |ui| settings_rows(ui, s));
-            ui.add_space(20.0);
-            ui.horizontal(|ui| {
-                make_default = ui.add(egui::Button::new("Make Default").min_size(vec2(0.0, 28.0))).clicked();
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let (_, rect) = ui.allocate_space(vec2(72.0, 28.0));
-                    ok = push(ui, rect, "OK", true, 4.0).clicked();
-                    cancel |= ui.add(egui::Button::new("Cancel").min_size(vec2(72.0, 28.0))).clicked();
+        Frame::NONE
+            .inner_margin(Margin {
+                left: 20,
+                right: 20,
+                top: 18,
+                bottom: 16,
+            })
+            .show(ui, |ui| {
+                ui.set_width(430.0);
+                Grid::new("document-settings")
+                    .num_columns(2)
+                    .spacing([16.0, 14.0])
+                    .show(ui, |ui| settings_rows(ui, s));
+                ui.add_space(20.0);
+                ui.horizontal(|ui| {
+                    make_default = ui
+                        .add(egui::Button::new("Make Default").min_size(vec2(0.0, 28.0)))
+                        .clicked();
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let (_, rect) = ui.allocate_space(vec2(72.0, 28.0));
+                        ok = push(ui, rect, "OK", true, 4.0).clicked();
+                        cancel |= ui
+                            .add(egui::Button::new("Cancel").min_size(vec2(72.0, 28.0)))
+                            .clicked();
+                    });
                 });
             });
-        });
     });
     if !popup_open {
         ok |= ctx.input(|i| i.key_pressed(Key::Enter));
@@ -687,7 +1108,12 @@ fn document_settings(ctx: &egui::Context, ed: &mut Editor) {
     }
     if make_default {
         let px = s.units.px();
-        ed.home.defaults = Setup { w: (s.w * px).round(), h: (s.h * px).round(), fps: s.fps, units: s.units };
+        ed.home.defaults = Setup {
+            w: (s.w * px).round(),
+            h: (s.h * px).round(),
+            fps: s.fps,
+            units: s.units,
+        };
     }
     if cancel {
         ed.home.settings = None;
@@ -701,11 +1127,14 @@ fn settings_rows(ui: &mut Ui, s: &mut Settings) {
     let label = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).color(theme::TEXT_DIM));
     label(ui, "Units");
     let mut units = s.units;
-    ComboBox::from_id_salt("ds-units").selected_text(units.name()).width(150.0).show_ui(ui, |ui| {
-        for u in Units::ALL {
-            ui.selectable_value(&mut units, u, u.name());
-        }
-    });
+    ComboBox::from_id_salt("ds-units")
+        .selected_text(units.name())
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            for u in Units::ALL {
+                ui.selectable_value(&mut units, u, u.name());
+            }
+        });
     if units != s.units {
         let k = s.units.px() / units.px();
         (s.w, s.h, s.units) = (s.w * k, s.h * k, units);
@@ -718,7 +1147,14 @@ fn settings_rows(ui: &mut Ui, s: &mut Settings) {
         let (w, h, linked) = (s.w, s.h, s.link || s.scale);
         size_value(ui, &mut s.w, s.units);
         ui.label("W");
-        let link = theme::icon_button(ui, 22.0, linked, !s.scale, "Link width and height", |p, r, c| icons::paint(p, r.shrink(3.0), Icon::Link, c));
+        let link = theme::icon_button(
+            ui,
+            22.0,
+            linked,
+            !s.scale,
+            "Link width and height",
+            |p, r, c| icons::paint(p, r.shrink(3.0), Icon::Link, c),
+        );
         if link.clicked() {
             s.link = !s.link;
         }
@@ -740,19 +1176,31 @@ fn settings_rows(ui: &mut Ui, s: &mut Settings) {
     ui.end_row();
 
     label(ui, "Anchor");
-    ui.add_enabled_ui(!s.scale, |ui| crate::convert_symbol::registration_grid(ui, &mut s.anchor));
+    ui.add_enabled_ui(!s.scale, |ui| {
+        crate::convert_symbol::registration_grid(ui, &mut s.anchor)
+    });
     ui.end_row();
 
     label(ui, "Stage color");
     ui.horizontal(|ui| {
-        egui::color_picker::color_edit_button_srgba(ui, &mut s.color, egui::color_picker::Alpha::Opaque);
+        egui::color_picker::color_edit_button_srgba(
+            ui,
+            &mut s.color,
+            egui::color_picker::Alpha::Opaque,
+        );
         ui.add_space(12.0);
         ui.checkbox(&mut s.pasteboard, "Apply to pasteboard");
     });
     ui.end_row();
 
     label(ui, "Frame rate");
-    ui.add_sized(vec2(64.0, 22.0), DragValue::new(&mut s.fps).range(0.01..=120.0).speed(0.1).fixed_decimals(2));
+    ui.add_sized(
+        vec2(64.0, 22.0),
+        DragValue::new(&mut s.fps)
+            .range(0.01..=120.0)
+            .speed(0.1)
+            .fixed_decimals(2),
+    );
     ui.end_row();
 }
 
@@ -760,7 +1208,13 @@ fn settings_rows(ui: &mut Ui, s: &mut Settings) {
 fn size_value(ui: &mut Ui, v: &mut f32, units: Units) {
     let px = units.px();
     let decimals = if units == Units::Pixels { 0 } else { 2 };
-    ui.add_sized(vec2(64.0, 22.0), DragValue::new(v).range(1.0 / px..=8192.0 / px).speed(1.0 / px).fixed_decimals(decimals));
+    ui.add_sized(
+        vec2(64.0, 22.0),
+        DragValue::new(v)
+            .range(1.0 / px..=8192.0 / px)
+            .speed(1.0 / px)
+            .fixed_decimals(decimals),
+    );
 }
 
 /// Document Settings' OK: whatever changed, as one undo step. A new stage size
@@ -770,18 +1224,37 @@ fn apply(ed: &mut Editor, s: Settings) {
     let px = s.units.px();
     let doc = &ed.doc;
     // Untouched sizes keep their exact value; typed ones land on whole pixels.
-    let size = |v: f32, old: f32| if (v * px - old).abs() < 0.01 { old } else { (v * px).round().clamp(1.0, 8192.0) };
-    let (w, h, fps) = (size(s.w, doc.width), size(s.h, doc.height), s.fps.clamp(0.01, 120.0));
+    let size = |v: f32, old: f32| {
+        if (v * px - old).abs() < 0.01 {
+            old
+        } else {
+            (v * px).round().clamp(1.0, 8192.0)
+        }
+    };
+    let (w, h, fps) = (
+        size(s.w, doc.width),
+        size(s.h, doc.height),
+        s.fps.clamp(0.01, 120.0),
+    );
     let recolor = s.color != color32(doc.background);
     let resized = (w, h) != (doc.width, doc.height);
     if !resized && !recolor && fps == doc.frame_rate {
         return;
     }
     let (sx, sy) = (w / doc.width, h / doc.height);
-    let (dx, dy) = ((w - doc.width) * s.anchor.0 as f32 / 2.0, (h - doc.height) * s.anchor.1 as f32 / 2.0);
+    let (dx, dy) = (
+        (w - doc.width) * s.anchor.0 as f32 / 2.0,
+        (h - doc.height) * s.anchor.1 as f32 / 2.0,
+    );
     ed.checkpoint();
     if resized {
-        let elements = ed.doc.scenes.iter_mut().flat_map(|t| &mut t.layers).flat_map(|l| &mut l.frames).flat_map(|f| &mut f.elements);
+        let elements = ed
+            .doc
+            .scenes
+            .iter_mut()
+            .flat_map(|t| &mut t.layers)
+            .flat_map(|l| &mut l.frames)
+            .flat_map(|f| &mut f.elements);
         for el in elements {
             if s.scale {
                 scale(el, sx, sy);
@@ -814,7 +1287,9 @@ mod tests {
 
     /// The editor launched without a file, run until idle.
     fn launch(renderer: bool) -> Harness<'static, Editor> {
-        let builder = Harness::builder().with_size(vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0);
+        let builder = Harness::builder()
+            .with_size(vec2(1600.0, 900.0))
+            .with_step_dt(1.0 / 60.0);
         let builder = if renderer { builder.wgpu() } else { builder };
         let mut h = builder.build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.run();
@@ -835,11 +1310,22 @@ mod tests {
         let mut h = launch(false);
         h.get_by_label("Create New").click();
         h.run();
-        assert!(h.state().home.new_doc.is_some(), "Create New opens New Document");
+        assert!(
+            h.state().home.new_doc.is_some(),
+            "Create New opens New Document"
+        );
         h.get_by_label("Create").click();
         h.run();
         let ed = h.state();
-        assert_eq!((ed.doc.width, ed.doc.height, ed.doc.frame_rate, ed.title.as_str()), (1280.0, 720.0, 30.0, "Untitled-1"));
+        assert_eq!(
+            (
+                ed.doc.width,
+                ed.doc.height,
+                ed.doc.frame_rate,
+                ed.title.as_str()
+            ),
+            (1280.0, 720.0, 30.0, "Untitled-1")
+        );
         assert!(!ed.home.shown && ed.home.new_doc.is_none() && !ed.dirty);
         assert_eq!((ed.zoom, ed.pan), (1.0, Vec2::ZERO), "centred at 100%");
     }
@@ -851,18 +1337,30 @@ mod tests {
         mouse_drag(&mut h, (100.0, 100.0), (200.0, 150.0));
         h.key_press_modifiers(Modifiers::COMMAND, Key::J);
         h.run();
-        h.state_mut().home.settings.as_mut().expect("Ctrl+J opens Document Settings").w = 750.0;
+        h.state_mut()
+            .home
+            .settings
+            .as_mut()
+            .expect("Ctrl+J opens Document Settings")
+            .w = 750.0;
         h.get_by_label("OK").click();
         h.run();
         let ed = h.state();
         assert!(ed.home.settings.is_none());
         // The anchor starts in the centre, so the drawing moves by half the growth.
         assert_eq!(ed.doc.width, 750.0);
-        assert!((shape_bounds(ed).min.0 - 199.5).abs() < 1.0, "{:?}", shape_bounds(ed));
+        assert!(
+            (shape_bounds(ed).min.0 - 199.5).abs() < 1.0,
+            "{:?}",
+            shape_bounds(ed)
+        );
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         h.step();
         let ed = h.state();
-        assert!(ed.doc.width == 550.0 && (shape_bounds(ed).min.0 - 99.5).abs() < 1.0, "one undo restores it");
+        assert!(
+            ed.doc.width == 550.0 && (shape_bounds(ed).min.0 - 99.5).abs() < 1.0,
+            "one undo restores it"
+        );
 
         // Scale Content scales the drawing with the stage instead.
         let ctx = h.ctx.clone();
@@ -873,14 +1371,20 @@ mod tests {
         h.key_press(Key::Enter);
         h.step();
         let b = shape_bounds(h.state());
-        assert!((b.min.0 - 199.0).abs() < 1.0 && (b.max.0 - 401.0).abs() < 1.0, "{b:?}");
+        assert!(
+            (b.min.0 - 199.0).abs() < 1.0 && (b.max.0 - 401.0).abs() < 1.0,
+            "{b:?}"
+        );
     }
 
     #[test]
     fn close_returns_to_home() {
         let mut h = blank();
         toggle(h.state_mut());
-        assert!(h.state().home.shown, "the Home button shows Home over the document");
+        assert!(
+            h.state().home.shown,
+            "the Home button shows Home over the document"
+        );
         toggle(h.state_mut());
         assert!(!h.state().home.shown, "and takes it away again");
         h.key_press_modifiers(Modifiers::COMMAND, Key::W);
@@ -898,7 +1402,10 @@ mod tests {
         h.get_by_label("Full HD").click();
         h.run();
         let ed = h.state();
-        eprintln!("P1 full hd: {}x{} {} shown={} title={}", ed.doc.width, ed.doc.height, ed.doc.frame_rate, ed.home.shown, ed.title);
+        eprintln!(
+            "P1 full hd: {}x{} {} shown={} title={}",
+            ed.doc.width, ed.doc.height, ed.doc.frame_rate, ed.home.shown, ed.title
+        );
 
         // 2. Dirty doc, Home, tile -> a second tab.
         let ctx = h.ctx.clone();
@@ -909,13 +1416,29 @@ mod tests {
         h.run();
         h.get_by_label("Android 16:9").click();
         h.run();
-        eprintln!("P2 nd tab={:?}", h.state().home.new_doc.as_ref().map(|n| (n.tab, n.tile, n.w.clone(), n.h.clone(), n.fps.clone())));
+        eprintln!(
+            "P2 nd tab={:?}",
+            h.state().home.new_doc.as_ref().map(|n| (
+                n.tab,
+                n.tile,
+                n.w.clone(),
+                n.h.clone(),
+                n.fps.clone()
+            ))
+        );
         h.get_by_label("Create").click();
         h.run();
-        eprintln!("P2 confirm={:?} pending={:?}", h.state().confirm, h.state().home.pending);
+        eprintln!(
+            "P2 confirm={:?} pending={:?}",
+            h.state().confirm,
+            h.state().home.pending
+        );
         let ed = h.state();
         assert_eq!(ed.documents().len(), 2);
-        eprintln!("P2 after: {}x{} {} title={} shown={}", ed.doc.width, ed.doc.height, ed.doc.frame_rate, ed.title, ed.home.shown);
+        eprintln!(
+            "P2 after: {}x{} {} title={} shown={}",
+            ed.doc.width, ed.doc.height, ed.doc.frame_rate, ed.title, ed.home.shown
+        );
 
         // 3. Escape closes New Document.
         h.key_press_modifiers(Modifiers::COMMAND, Key::N);
@@ -949,15 +1472,26 @@ mod tests {
                 Err("unused".into())
             }
         }
-        h.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(fixture())));
+        h.input_mut()
+            .dropped_files
+            .push(std::sync::Arc::new(Dropped(fixture())));
         h.step();
         h.step();
         let ed = h.state();
-        eprintln!("P5 after drop: title={} size={}x{} settings_open={}", ed.title, ed.doc.width, ed.doc.height, ed.home.settings.is_some());
+        eprintln!(
+            "P5 after drop: title={} size={}x{} settings_open={}",
+            ed.title,
+            ed.doc.width,
+            ed.doc.height,
+            ed.home.settings.is_some()
+        );
         h.key_press(Key::Enter);
         h.run();
         let ed = h.state();
-        eprintln!("P5 after OK: title={} size={}x{} dirty={}", ed.title, ed.doc.width, ed.doc.height, ed.dirty);
+        eprintln!(
+            "P5 after OK: title={} size={}x{} dirty={}",
+            ed.title, ed.doc.width, ed.doc.height, ed.dirty
+        );
     }
 
     /// Writes target/screenshots/home.png: Home at launch, with a few recent files.
@@ -966,7 +1500,9 @@ mod tests {
     fn home_screenshot() {
         let mut h = launch(true);
         let docs = PathBuf::from("C:/Users/me/Documents");
-        h.state_mut().recent = ["walk-cycle.fla", "logo-sting.fla", "spring-banner.fla"].map(|n| docs.join(n)).into();
+        h.state_mut().recent = ["walk-cycle.fla", "logo-sting.fla", "spring-banner.fla"]
+            .map(|n| docs.join(n))
+            .into();
         h.run();
         screenshot(&mut h, "home");
     }

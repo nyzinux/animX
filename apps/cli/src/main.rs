@@ -51,13 +51,19 @@ fn run(args: Vec<String>) -> Result<()> {
             "--symbol" => symbols.push(value()?),
             "--format" => {
                 let name = value()?;
-                sheet.format = spritesheet::DataFormat::parse(&name).ok_or(format!("unknown sprite sheet format \"{name}\"\n{USAGE}"))?;
+                sheet.format = spritesheet::DataFormat::parse(&name)
+                    .ok_or(format!("unknown sprite sheet format \"{name}\"\n{USAGE}"))?;
             }
             "--algorithm" => {
                 sheet.algorithm = match value()?.to_ascii_lowercase().as_str() {
                     "basic" => spritesheet::Algorithm::Basic,
                     "maxrects" => spritesheet::Algorithm::MaxRects,
-                    other => return Err(format!("unknown packing algorithm \"{other}\": basic or maxrects").into()),
+                    other => {
+                        return Err(format!(
+                            "unknown packing algorithm \"{other}\": basic or maxrects"
+                        )
+                        .into());
+                    }
                 }
             }
             "--no-trim" => sheet.trim = false,
@@ -70,7 +76,19 @@ fn run(args: Vec<String>) -> Result<()> {
         }
     }
     let input = input.ok_or(USAGE)?;
-    if !["render", "swf", "html5", "image", "gif", "png-sequence", "video", "publish", "spritesheet"].contains(&command.as_str()) {
+    if ![
+        "render",
+        "swf",
+        "html5",
+        "image",
+        "gif",
+        "png-sequence",
+        "video",
+        "publish",
+        "spritesheet",
+    ]
+    .contains(&command.as_str())
+    {
         return Err(USAGE.into());
     }
     let frame = frame.checked_sub(1).ok_or("frames start at 1")?;
@@ -91,14 +109,26 @@ fn run(args: Vec<String>) -> Result<()> {
         }
         "image" => {
             let out = out_or("png");
-            let jpeg = out.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"));
-            let format = if jpeg { Format::Jpeg(quality) } else { Format::Png };
+            let jpeg = out
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"));
+            let format = if jpeg {
+                Format::Jpeg(quality)
+            } else {
+                Format::Png
+            };
             let (bytes, skipped) = export::image(&doc, frame, scale, transparent, format)?;
             std::fs::write(&out, bytes)?;
             (vec![out], skipped)
         }
         "gif" => {
-            let (bytes, skipped) = export::gif(&doc, 0..export::frame_count(&doc), scale, transparent, repeat)?;
+            let (bytes, skipped) = export::gif(
+                &doc,
+                0..export::frame_count(&doc),
+                scale,
+                transparent,
+                repeat,
+            )?;
             let out = out_or("gif");
             std::fs::write(&out, bytes)?;
             (vec![out], skipped)
@@ -123,7 +153,9 @@ fn run(args: Vec<String>) -> Result<()> {
             for s in &symbols {
                 let found = spritesheet::symbols_in(&doc, s);
                 if found.is_empty() {
-                    return Err(format!("there's no symbol or folder \"{s}\" in the library").into());
+                    return Err(
+                        format!("there's no symbol or folder \"{s}\" in the library").into(),
+                    );
                 }
                 for f in found {
                     if !all.contains(&f) {
@@ -132,12 +164,18 @@ fn run(args: Vec<String>) -> Result<()> {
                 }
             }
             sheet.scale = scale;
-            let out = out.clone().unwrap_or_else(|| input.with_file_name(spritesheet::animation_name(&symbols[0])));
+            let out = out
+                .clone()
+                .unwrap_or_else(|| input.with_file_name(spritesheet::animation_name(&symbols[0])));
             spritesheet::export(&doc, &all, &sheet, &out)?
         }
         "html5" => {
-            let stem = input.file_stem().map_or("movie".into(), |s| s.to_string_lossy());
-            let out = out.clone().unwrap_or_else(|| input.with_file_name(format!("{stem}-html5")));
+            let stem = input
+                .file_stem()
+                .map_or("movie".into(), |s| s.to_string_lossy());
+            let out = out
+                .clone()
+                .unwrap_or_else(|| input.with_file_name(format!("{stem}-html5")));
             let skipped = html5::publish(&doc, &out, "index")?;
             (vec![out], skipped)
         }

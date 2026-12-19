@@ -9,7 +9,16 @@ pub fn duplicate(doc: &mut Document, i: usize) -> usize {
     let mut copy = doc.scenes[i].clone();
     let base = format!("{} copy", copy.name);
     let taken = |name: &String| doc.scenes.iter().any(|s| &s.name == name);
-    copy.name = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base} {n}") }).find(|n| !taken(n)).unwrap_or(base);
+    copy.name = (1..)
+        .map(|n| {
+            if n == 1 {
+                base.clone()
+            } else {
+                format!("{base} {n}")
+            }
+        })
+        .find(|n| !taken(n))
+        .unwrap_or(base);
     doc.scenes.insert(i + 1, copy);
     i + 1
 }
@@ -29,7 +38,12 @@ pub fn rename(doc: &mut Document, i: usize, name: &str) -> Result<()> {
     if name.is_empty() {
         return Err("A scene needs a name.".into());
     }
-    if doc.scenes.iter().enumerate().any(|(j, s)| j != i && s.name == name) {
+    if doc
+        .scenes
+        .iter()
+        .enumerate()
+        .any(|(j, s)| j != i && s.name == name)
+    {
         return Err(format!("There is already a scene named \"{name}\".").into());
     }
     doc.scenes[i].name = name.to_string();
@@ -61,7 +75,11 @@ mod tests {
         assert_eq!(duplicate(&mut doc, 0), 1);
         assert_eq!(duplicate(&mut doc, 0), 1);
         assert_eq!(names(&doc), ["Scene 1", "Scene 1 copy 2", "Scene 1 copy"]);
-        assert_eq!(doc.scenes[2].frame_count(), 5, "a copy holds the same frames");
+        assert_eq!(
+            doc.scenes[2].frame_count(),
+            5,
+            "a copy holds the same frames"
+        );
 
         assert!(rename(&mut doc, 1, "Scene 1").is_err() && rename(&mut doc, 1, "  ").is_err());
         rename(&mut doc, 1, " Intro ").unwrap();

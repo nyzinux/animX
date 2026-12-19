@@ -39,7 +39,13 @@ pub struct Voice {
 impl Voice {
     /// Keyframe sound `s`, `pcm` decoded, `offset` seconds in and cut off after `limit`
     /// seconds; None if that's past its end.
-    pub fn new(owner: Owner, pcm: Arc<Pcm>, s: &FrameSound, offset: f64, limit: Option<f64>) -> Option<Voice> {
+    pub fn new(
+        owner: Owner,
+        pcm: Arc<Pcm>,
+        s: &FrameSound,
+        offset: f64,
+        limit: Option<f64>,
+    ) -> Option<Voice> {
         let rate = pcm.rate.max(1) as f64;
         let at = |p: u32| (p as f64 * rate / 44100.0).min(pcm.len() as f64);
         let (from, to) = (at(s.in_point), s.out_point.map_or(pcm.len() as f64, at));
@@ -67,7 +73,7 @@ impl Voice {
     /// Adds what comes next of it to `out` (interleaved stereo); false once it's done.
     fn play(&mut self, out: &mut [f32]) -> bool {
         let rate = self.pcm.rate.max(1) as f64;
-        for frame in out.chunks_exact_mut(2) {
+        for frame in out.as_chunks_mut::<2>().0 {
             if self.left == Some(0) {
                 return false;
             }
@@ -123,7 +129,10 @@ impl Player {
     /// The voices playing: whose, which sound, and whether it streams.
     #[cfg(test)]
     pub fn voices(&self) -> Vec<(Owner, String, bool)> {
-        lock(&self.voices).iter().map(|v| (v.owner, v.name.clone(), v.stream)).collect()
+        lock(&self.voices)
+            .iter()
+            .map(|v| (v.owner, v.name.clone(), v.stream))
+            .collect()
     }
 
     fn open(&mut self) {
@@ -132,7 +141,11 @@ impl Player {
             return;
         }
         let voices = self.voices.clone();
-        let params = tinyaudio::OutputDeviceParameters { channels_count: 2, sample_rate: RATE as usize, channel_sample_count: 1024 };
+        let params = tinyaudio::OutputDeviceParameters {
+            channels_count: 2,
+            sample_rate: RATE as usize,
+            channel_sample_count: 1024,
+        };
         let device = tinyaudio::run_output_device(params, move |out| {
             out.fill(0.0);
             lock(&voices).retain_mut(|v| v.play(out));
@@ -155,18 +168,37 @@ mod tests {
 
     #[test]
     fn voices_play_their_stretch_and_repeat() {
-        let pcm = Arc::new(Pcm { rate: 44100, channels: 1, samples: vec![8192, 16384, 24576, 32767] });
-        let s = FrameSound { in_point: 1, out_point: Some(3), repeat: 2, ..FrameSound::new("a") };
+        let pcm = Arc::new(Pcm {
+            rate: 44100,
+            channels: 1,
+            samples: vec![8192, 16384, 24576, 32767],
+        });
+        let s = FrameSound {
+            in_point: 1,
+            out_point: Some(3),
+            repeat: 2,
+            ..FrameSound::new("a")
+        };
         let mut v = Voice::new(Owner::Editor, pcm.clone(), &s, 0.0, None).unwrap();
         let mut out = vec![0.0; 10];
         assert!(!v.play(&mut out), "four samples, then done");
         let left: Vec<f32> = out.chunks(2).map(|f| f[0]).collect();
         assert_eq!(left, [0.5, 0.75, 0.5, 0.75, 0.0]);
         // A stream joined part way, and cut off.
-        let mut v = Voice::new(Owner::Movie, pcm.clone(), &FrameSound::new("a"), 2.0 / 44100.0, Some(1.0 / 44100.0)).unwrap();
+        let mut v = Voice::new(
+            Owner::Movie,
+            pcm.clone(),
+            &FrameSound::new("a"),
+            2.0 / 44100.0,
+            Some(1.0 / 44100.0),
+        )
+        .unwrap();
         let mut out = vec![0.0; 4];
         assert!(!v.play(&mut out));
         assert_eq!(out, [0.75, 0.75, 0.0, 0.0]);
-        assert!(Voice::new(Owner::Editor, pcm, &FrameSound::new("a"), 1.0, None).is_none(), "past its end");
+        assert!(
+            Voice::new(Owner::Editor, pcm, &FrameSound::new("a"), 1.0, None).is_none(),
+            "past its end"
+        );
     }
 }

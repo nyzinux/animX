@@ -2,9 +2,9 @@
 //! Registration. Insert > New Symbol (Ctrl+F8) uses it too, as Create New
 //! Symbol: no registration, and an empty symbol that opens for editing.
 
-use eframe::egui::{self, Align, Color32, Key, Layout, RichText, Sense, Stroke, StrokeKind, vec2};
 use animx_core::doc::SymbolKind;
 use animx_core::{hit, symbols};
+use eframe::egui::{self, Align, Color32, Key, Layout, RichText, Sense, Stroke, StrokeKind, vec2};
 
 use crate::app::{Editor, PropsTab};
 use crate::theme;
@@ -21,46 +21,73 @@ pub struct Dialog {
 /// Opens the dialog for the current selection; does nothing without one.
 pub fn open(ed: &mut Editor) {
     if !ed.selection.is_empty() {
-        ed.convert = Some(Dialog { name: symbols::next_symbol_name(&ed.doc), kind: SymbolKind::MovieClip, registration: (0, 0), new: false });
+        ed.convert = Some(Dialog {
+            name: symbols::next_symbol_name(&ed.doc),
+            kind: SymbolKind::MovieClip,
+            registration: (0, 0),
+            new: false,
+        });
     }
 }
 
 /// Opens it as Create New Symbol.
 pub fn open_new(ed: &mut Editor) {
-    ed.convert = Some(Dialog { name: symbols::next_symbol_name(&ed.doc), kind: SymbolKind::MovieClip, registration: (0, 0), new: true });
+    ed.convert = Some(Dialog {
+        name: symbols::next_symbol_name(&ed.doc),
+        kind: SymbolKind::MovieClip,
+        registration: (0, 0),
+        new: true,
+    });
 }
 
 pub fn show(ctx: &egui::Context, ed: &mut Editor) {
-    let Some(dialog) = &mut ed.convert else { return };
+    let Some(dialog) = &mut ed.convert else {
+        return;
+    };
     let mut ok = ctx.input(|i| i.key_pressed(Key::Enter));
     let mut cancel = false;
     let modal = egui::Modal::new(egui::Id::new("convert-to-symbol")).show(ctx, |ui| {
         ui.set_width(380.0);
-        let title = if dialog.new { "Create New Symbol" } else { "Convert to Symbol" };
+        let title = if dialog.new {
+            "Create New Symbol"
+        } else {
+            "Convert to Symbol"
+        };
         ui.label(RichText::new(title).heading().color(theme::TEXT));
         ui.add_space(8.0);
-        egui::Grid::new("convert-fields").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-            ui.label(RichText::new("Name").color(theme::TEXT_DIM));
-            ui.add(egui::TextEdit::singleline(&mut dialog.name).desired_width(240.0)).request_focus();
-            ui.end_row();
-            ui.label(RichText::new("Type").color(theme::TEXT_DIM));
-            ui.horizontal(|ui| {
-                egui::ComboBox::from_id_salt("symbol-type").selected_text(kind_name(dialog.kind)).width(130.0).show_ui(ui, |ui| {
-                    for kind in [SymbolKind::MovieClip, SymbolKind::Button, SymbolKind::Graphic] {
-                        ui.selectable_value(&mut dialog.kind, kind, kind_name(kind));
+        egui::Grid::new("convert-fields")
+            .num_columns(2)
+            .spacing([12.0, 10.0])
+            .show(ui, |ui| {
+                ui.label(RichText::new("Name").color(theme::TEXT_DIM));
+                ui.add(egui::TextEdit::singleline(&mut dialog.name).desired_width(240.0))
+                    .request_focus();
+                ui.end_row();
+                ui.label(RichText::new("Type").color(theme::TEXT_DIM));
+                ui.horizontal(|ui| {
+                    egui::ComboBox::from_id_salt("symbol-type")
+                        .selected_text(kind_name(dialog.kind))
+                        .width(130.0)
+                        .show_ui(ui, |ui| {
+                            for kind in [
+                                SymbolKind::MovieClip,
+                                SymbolKind::Button,
+                                SymbolKind::Graphic,
+                            ] {
+                                ui.selectable_value(&mut dialog.kind, kind, kind_name(kind));
+                            }
+                        });
+                    if !dialog.new {
+                        ui.add_space(12.0);
+                        ui.label(RichText::new("Registration").color(theme::TEXT_DIM));
+                        registration_grid(ui, &mut dialog.registration);
                     }
                 });
-                if !dialog.new {
-                    ui.add_space(12.0);
-                    ui.label(RichText::new("Registration").color(theme::TEXT_DIM));
-                    registration_grid(ui, &mut dialog.registration);
-                }
+                ui.end_row();
+                ui.label(RichText::new("Folder").color(theme::TEXT_DIM));
+                ui.label("Library root");
+                ui.end_row();
             });
-            ui.end_row();
-            ui.label(RichText::new("Folder").color(theme::TEXT_DIM));
-            ui.label("Library root");
-            ui.end_row();
-        });
         ui.add_space(12.0);
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
             cancel |= ui.button("  Cancel  ").clicked();
@@ -78,18 +105,38 @@ pub fn show(ctx: &egui::Context, ed: &mut Editor) {
 }
 
 fn convert(ed: &mut Editor) {
-    let Some(dialog) = ed.convert.take() else { return };
+    let Some(dialog) = ed.convert.take() else {
+        return;
+    };
     let name = dialog.name.trim().to_string();
     // Work on a copy, so a refused name leaves no undo step behind.
     let mut doc = ed.doc.clone();
     let made = if dialog.new {
         symbols::new_symbol(&mut doc, &name, dialog.kind).map(|()| None)
     } else {
-        let Some(b) = hit::bounds(&ed.doc, ed.timeline(), ed.frame, &ed.selection) else { return };
-        let (col, row) = (dialog.registration.0 as f32 / 2.0, dialog.registration.1 as f32 / 2.0);
-        let registration = (b.min.0 + (b.max.0 - b.min.0) * col, b.min.1 + (b.max.1 - b.min.1) * row);
+        let Some(b) = hit::bounds(&ed.doc, ed.timeline(), ed.frame, &ed.selection) else {
+            return;
+        };
+        let (col, row) = (
+            dialog.registration.0 as f32 / 2.0,
+            dialog.registration.1 as f32 / 2.0,
+        );
+        let registration = (
+            b.min.0 + (b.max.0 - b.min.0) * col,
+            b.min.1 + (b.max.1 - b.min.1) * row,
+        );
         let inside = ed.editing.last().map(|t| t.symbol.as_str());
-        symbols::convert_to_symbol_in(&mut doc, ed.scene, inside, ed.frame, &ed.selection, &name, dialog.kind, registration).map(Some)
+        symbols::convert_to_symbol_in(
+            &mut doc,
+            ed.scene,
+            inside,
+            ed.frame,
+            &ed.selection,
+            &name,
+            dialog.kind,
+            registration,
+        )
+        .map(Some)
     };
     match made {
         Ok(instance) => {
@@ -134,7 +181,12 @@ pub fn registration_grid(ui: &mut egui::Ui, cell: &mut (u8, u8)) {
             if *cell == (col, row) {
                 p.rect_filled(square, 0.0, Color32::WHITE);
             } else {
-                p.rect_stroke(square, 0.0, Stroke::new(1.0, theme::TEXT_DIM), StrokeKind::Inside);
+                p.rect_stroke(
+                    square,
+                    0.0,
+                    Stroke::new(1.0, theme::TEXT_DIM),
+                    StrokeKind::Inside,
+                );
             }
         }
     }

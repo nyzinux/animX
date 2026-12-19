@@ -5,12 +5,15 @@
 
 use std::ops::Range;
 
-use eframe::egui::text::{CCursor, CCursorRange};
-use eframe::egui::{self, Area, Color32, EventFilter, Id, Key, Modifiers, Painter, Rect, Response, Stroke, StrokeKind, Ui, vec2};
 use animx_core::doc::{Element, Extra, Matrix, Point, Rgba, Text, TextAlign, TextKind, TextRun};
 use animx_core::fonts;
 use animx_core::hit::ElementRef;
 use animx_core::text::{self, Layout};
+use eframe::egui::text::{CCursor, CCursorRange};
+use eframe::egui::{
+    self, Area, Color32, EventFilter, Id, Key, Modifiers, Painter, Rect, Response, Stroke,
+    StrokeKind, Ui, vec2,
+};
 
 use crate::app::{Editor, rgba};
 use crate::icons::Icon;
@@ -37,7 +40,13 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         // Times New Roman, 12 pt: Animate's starting font.
-        State { face: "TimesNewRomanPSMT".into(), size: 12.0, letter_spacing: 0.0, align: TextAlign::Left, editing: None }
+        State {
+            face: "TimesNewRomanPSMT".into(),
+            size: 12.0,
+            letter_spacing: 0.0,
+            align: TextAlign::Left,
+            editing: None,
+        }
     }
 }
 
@@ -114,8 +123,14 @@ pub fn kind_name(kind: TextKind) -> &'static str {
 /// Pointer and keyboard input on the stage while this tool is active.
 pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) {
     check(ed);
-    let (pressed, down, pos, shift) =
-        ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.interact_pos(), i.modifiers.shift));
+    let (pressed, down, pos, shift) = ui.input(|i| {
+        (
+            i.pointer.primary_pressed(),
+            i.pointer.primary_down(),
+            i.pointer.interact_pos(),
+            i.modifiers.shift,
+        )
+    });
     if let Some(pos) = pos {
         let p = local_point(ed, stage, pos);
         if pressed && resp.hovered() {
@@ -171,7 +186,9 @@ fn press(ed: &mut Editor, p: Point, shift: bool) {
 
 fn drag(ed: &mut Editor, p: Point) {
     let zoom = ed.zoom;
-    let Some(s) = &mut ed.text.editing else { return };
+    let Some(s) = &mut ed.text.editing else {
+        return;
+    };
     match s.drag {
         Some(Drag::Select(anchor)) => {
             let (i, _) = s.index_at(p);
@@ -183,7 +200,11 @@ fn drag(ed: &mut Editor, p: Point) {
             // Dragged wider than a few screen pixels, the box takes that width, as in Animate.
             let w = (p.0 - start.0).abs();
             s.text.width = (w * zoom > 4.0).then_some(w);
-            s.text.matrix.tx = if s.text.width.is_some() { start.0.min(p.0) } else { start.0 };
+            s.text.matrix.tx = if s.text.width.is_some() {
+                start.0.min(p.0)
+            } else {
+                start.0
+            };
         }
         None => {}
     }
@@ -209,9 +230,14 @@ pub fn edit_at(ed: &mut Editor, r: ElementRef, at: Point) {
 
 /// Starts typing in text `r` of the edited timeline, the caret nearest `at`.
 fn edit(ed: &mut Editor, r: ElementRef, at: Point) {
-    let Some(Element::Text(t)) = element(ed, r).cloned() else { return };
+    let Some(Element::Text(t)) = element(ed, r).cloned() else {
+        return;
+    };
     // A motion tween's text is typed in where it shows (`write` keeps its own place).
-    let t = Text { matrix: crate::tweens::shown_matrix(ed, r).unwrap_or(t.matrix), ..t };
+    let t = Text {
+        matrix: crate::tweens::shown_matrix(ed, r).unwrap_or(t.matrix),
+        ..t
+    };
     // Properties shows the text's style, and the fill its color, as in Animate.
     if let Some(run) = t.runs.first() {
         ed.text.face = run.face.clone();
@@ -235,14 +261,21 @@ fn start(ed: &mut Editor, p: Point) {
     }
     let text = Text {
         kind: TextKind::Static,
-        matrix: Matrix { tx: p.0, ty: p.1, ..Matrix::IDENTITY },
+        matrix: Matrix {
+            tx: p.0,
+            ty: p.1,
+            ..Matrix::IDENTITY
+        },
         width: None,
         align: ed.text.align,
         // Animate's default line spacing.
         line_spacing: 2.0,
         runs: vec![new_run(ed)],
         // Static text can't be selected in the movie unless asked, as Animate makes it.
-        extra: Extra { attrs: vec![("isSelectable".into(), "false".into())], ..Extra::default() },
+        extra: Extra {
+            attrs: vec![("isSelectable".into(), "false".into())],
+            ..Extra::default()
+        },
     };
     ed.selection.clear();
     let mut s = Session::new(None, text, ed);
@@ -268,7 +301,9 @@ fn new_run(ed: &Editor) -> TextRun {
 /// undo the text isn't what was typed: that stops it, leaving the document be.
 fn check(ed: &mut Editor) {
     let Some(s) = &ed.text.editing else { return };
-    let intact = s.target.is_none_or(|r| matches!(element(ed, r), Some(Element::Text(t)) if *t == held(ed, r, s)));
+    let intact = s
+        .target
+        .is_none_or(|r| matches!(element(ed, r), Some(Element::Text(t)) if *t == held(ed, r, s)));
     if !intact {
         ed.text.editing = None;
     } else if s.frame != ed.frame || s.depth != ed.editing.len() {
@@ -279,14 +314,21 @@ fn check(ed: &mut Editor) {
 /// Ends typing; static text left empty goes, as in Animate. Dynamic and input
 /// text may be empty, for the movie or the viewer to fill in.
 pub fn commit(ed: &mut Editor) {
-    let Some(s) = ed.text.editing.take() else { return };
+    let Some(s) = ed.text.editing.take() else {
+        return;
+    };
     if let Some(r) = s.target
         && s.text.kind == TextKind::Static
         && text::string(&s.text).is_empty()
         && matches!(element(ed, r), Some(Element::Text(t)) if *t == held(ed, r, &s))
     {
         ed.checkpoint_gesture("text");
-        if let Some(key) = ed.timeline_mut().layers.get_mut(r.layer).and_then(|l| l.frames.get_mut(r.keyframe)) {
+        if let Some(key) = ed
+            .timeline_mut()
+            .layers
+            .get_mut(r.layer)
+            .and_then(|l| l.frames.get_mut(r.keyframe))
+        {
             key.elements.remove(r.element);
         }
     }
@@ -307,34 +349,57 @@ fn keyboard(ui: &Ui, ed: &mut Editor, stage: Rect) {
     let layout = text::layout(&s.text);
     // The field sits at the caret, where an input method shows its window.
     let l = layout.line_of(s.cursor.1);
-    let top = layout.lines.get(l).map_or(0.0, |line| line.baseline - line.ascent);
-    let at = screen_point(ed, stage, s.text.matrix.apply((layout.x_of(l, s.cursor.1), top)));
+    let top = layout
+        .lines
+        .get(l)
+        .map_or(0.0, |line| line.baseline - line.ascent);
+    let at = screen_point(
+        ed,
+        stage,
+        s.text.matrix.apply((layout.x_of(l, s.cursor.1), top)),
+    );
 
-    let Some(s) = &mut ed.text.editing else { return };
+    let Some(s) = &mut ed.text.editing else {
+        return;
+    };
     if focused {
         line_keys(&ctx, s, &layout);
     }
     if std::mem::take(&mut s.moved) {
-        let mut state =
-            if std::mem::take(&mut s.fresh) { Default::default() } else { egui::TextEdit::load_state(&ctx, id).unwrap_or_default() };
-        state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(s.cursor.0), CCursor::new(s.cursor.1))));
+        let mut state = if std::mem::take(&mut s.fresh) {
+            Default::default()
+        } else {
+            egui::TextEdit::load_state(&ctx, id).unwrap_or_default()
+        };
+        state.cursor.set_char_range(Some(CCursorRange::two(
+            CCursor::new(s.cursor.0),
+            CCursor::new(s.cursor.1),
+        )));
         egui::TextEdit::store_state(&ctx, id, state);
     }
-    let field = Area::new(id.with("area")).fixed_pos(at).interactable(false).show(&ctx, |ui| {
-        // Invisible: the document draws the text, and `overlay` the caret and selection.
-        let v = ui.visuals_mut();
-        (v.text_cursor.stroke, v.text_cursor.blink) = (Stroke::NONE, false);
-        (v.selection.bg_fill, v.selection.stroke) = (Color32::TRANSPARENT, Stroke::NONE);
-        egui::TextEdit::multiline(&mut s.buffer)
-            .id(id)
-            .frame(egui::Frame::NONE)
-            .text_color(Color32::TRANSPARENT)
-            .desired_width(f32::INFINITY)
-            .desired_rows(1)
-            // Escape ends typing here, and Tab doesn't move on to another field.
-            .event_filter(EventFilter { horizontal_arrows: true, vertical_arrows: true, tab: true, escape: true })
-            .show(ui)
-    });
+    let field = Area::new(id.with("area"))
+        .fixed_pos(at)
+        .interactable(false)
+        .show(&ctx, |ui| {
+            // Invisible: the document draws the text, and `overlay` the caret and selection.
+            let v = ui.visuals_mut();
+            (v.text_cursor.stroke, v.text_cursor.blink) = (Stroke::NONE, false);
+            (v.selection.bg_fill, v.selection.stroke) = (Color32::TRANSPARENT, Stroke::NONE);
+            egui::TextEdit::multiline(&mut s.buffer)
+                .id(id)
+                .frame(egui::Frame::NONE)
+                .text_color(Color32::TRANSPARENT)
+                .desired_width(f32::INFINITY)
+                .desired_rows(1)
+                // Escape ends typing here, and Tab doesn't move on to another field.
+                .event_filter(EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    tab: true,
+                    escape: true,
+                })
+                .show(ui)
+        });
     let out = field.inner;
     // Clicks surrender egui's focus; typing goes on unless another field took the keyboard.
     if ctx.memory(|m| m.focused().is_none()) {
@@ -385,8 +450,16 @@ fn line_keys(ctx: &egui::Context, s: &mut Session, layout: &Layout) {
 fn diff(old: &str, new: &str) -> (Range<usize>, String) {
     let (a, b): (Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect());
     let start = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let end = a[start..].iter().rev().zip(b[start..].iter().rev()).take_while(|(x, y)| x == y).count();
-    (start..a.len() - end, b[start..b.len() - end].iter().collect())
+    let end = a[start..]
+        .iter()
+        .rev()
+        .zip(b[start..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    (
+        start..a.len() - end,
+        b[start..b.len() - end].iter().collect(),
+    )
 }
 
 /// Puts the text as typed into the document: where it is, or, once it has
@@ -425,17 +498,32 @@ fn add(ed: &mut Editor, l: usize, text: Text) -> Option<ElementRef> {
     let k = layer.keyframe_at(f)?;
     let elements = &mut layer.frames[k].elements;
     elements.push(Element::Text(text));
-    Some(ElementRef { layer: l, keyframe: k, element: elements.len() - 1 })
+    Some(ElementRef {
+        layer: l,
+        keyframe: k,
+        element: elements.len() - 1,
+    })
 }
 
 fn element(ed: &Editor, r: ElementRef) -> Option<&Element> {
-    ed.timeline().layers.get(r.layer)?.frames.get(r.keyframe)?.elements.get(r.element)
+    ed.timeline()
+        .layers
+        .get(r.layer)?
+        .frames
+        .get(r.keyframe)?
+        .elements
+        .get(r.element)
 }
 
 /// The text being typed as text `r` holds it: a motion tween's, typed where it shows, keeps its own place.
 fn held(ed: &Editor, r: ElementRef, s: &Session) -> Text {
     match element(ed, r) {
-        Some(Element::Text(own)) if animx_core::motion::tweening(ed.timeline(), r, s.frame) => Text { matrix: own.matrix, ..s.text.clone() },
+        Some(Element::Text(own)) if animx_core::motion::tweening(ed.timeline(), r, s.frame) => {
+            Text {
+                matrix: own.matrix,
+                ..s.text.clone()
+            }
+        }
         _ => s.text.clone(),
     }
 }
@@ -444,7 +532,9 @@ fn held(ed: &Editor, r: ElementRef, s: &Session) -> Text {
 // ponytail: to the whole text, where Animate styles the selected characters. Split the runs
 // at the selection to style part of a text.
 fn restyle(ed: &mut Editor, change: impl Fn(&mut TextRun)) {
-    let Some(s) = &mut ed.text.editing else { return };
+    let Some(s) = &mut ed.text.editing else {
+        return;
+    };
     s.text.runs.iter_mut().for_each(change);
     write(ed);
 }
@@ -461,7 +551,14 @@ pub fn overlay(p: &Painter, ed: &Editor, stage: Rect) {
     let layout = text::layout(&s.text);
     let to_screen = |q: Point| screen_point(ed, stage, s.text.matrix.apply(q));
     // A box in the text's coordinates, as it shows on screen.
-    let quad = |x0: f32, y0: f32, x1: f32, y1: f32| vec![to_screen((x0, y0)), to_screen((x1, y0)), to_screen((x1, y1)), to_screen((x0, y1))];
+    let quad = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        vec![
+            to_screen((x0, y0)),
+            to_screen((x1, y0)),
+            to_screen((x1, y1)),
+            to_screen((x0, y1)),
+        ]
+    };
 
     let (a, b) = (s.cursor.0.min(s.cursor.1), s.cursor.0.max(s.cursor.1));
     for (l, line) in layout.lines.iter().enumerate() {
@@ -470,25 +567,49 @@ pub fn overlay(p: &Painter, ed: &Editor, stage: Rect) {
         if a == b {
             if l == layout.line_of(b) {
                 let x = layout.x_of(l, b);
-                p.line_segment([to_screen((x, top)), to_screen((x, bottom))], Stroke::new(1.0, Color32::BLACK));
+                p.line_segment(
+                    [to_screen((x, top)), to_screen((x, bottom))],
+                    Stroke::new(1.0, Color32::BLACK),
+                );
             }
         } else if a <= end && b > line.start {
             let x0 = layout.x_of(l, a.max(line.start));
             let x1 = layout.x_of(l, b.min(end));
             // Selected on past the line's end, its newline shows as a sliver.
-            let x1 = if b > end { x1.max(x0) + line.ascent / 3.0 } else { x1 };
-            p.add(egui::Shape::convex_polygon(quad(x0, top, x1, bottom), theme::SELECTION_BOX.gamma_multiply(0.35), Stroke::NONE));
+            let x1 = if b > end {
+                x1.max(x0) + line.ascent / 3.0
+            } else {
+                x1
+            };
+            p.add(egui::Shape::convex_polygon(
+                quad(x0, top, x1, bottom),
+                theme::SELECTION_BOX.gamma_multiply(0.35),
+                Stroke::NONE,
+            ));
         }
     }
 
     let (w, h) = (layout.width, layout.height);
-    p.add(egui::Shape::closed_line(quad(0.0, 0.0, w, h), Stroke::new(1.0, BOX)));
+    p.add(egui::Shape::closed_line(
+        quad(0.0, 0.0, w, h),
+        Stroke::new(1.0, BOX),
+    ));
     // Static text's handle is at the top right, dynamic and input text's at the bottom right.
-    let corner = to_screen(if s.text.kind == TextKind::Static { (w, 0.0) } else { (w, h) });
+    let corner = to_screen(if s.text.kind == TextKind::Static {
+        (w, 0.0)
+    } else {
+        (w, h)
+    });
     if s.text.width.is_none() {
         p.circle(corner, 3.5, Color32::WHITE, Stroke::new(1.0, BOX));
     } else {
-        p.rect(Rect::from_center_size(corner, vec2(7.0, 7.0)), 0.0, Color32::WHITE, Stroke::new(1.0, BOX), StrokeKind::Middle);
+        p.rect(
+            Rect::from_center_size(corner, vec2(7.0, 7.0)),
+            0.0,
+            Color32::WHITE,
+            Stroke::new(1.0, BOX),
+            StrokeKind::Middle,
+        );
     }
 }
 
@@ -498,10 +619,15 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
     use crate::widgets::{self, Number, WORD_W};
     // ponytail: shows the kind, but new text is always static. Dynamic and input text need
     // their own options (instance name, line type, embedding) to be worth making.
-    let kind = ed.text.editing.as_ref().map_or(TextKind::Static, |s| s.text.kind);
+    let kind = ed
+        .text
+        .editing
+        .as_ref()
+        .map_or(TextKind::Static, |s| s.text.kind);
     widgets::row(ui, |ui| {
         ui.add_space(16.0);
-        let kinds = [TextKind::Static, TextKind::Dynamic, TextKind::Input].map(|k| (k, kind_name(k), k == kind));
+        let kinds = [TextKind::Static, TextKind::Dynamic, TextKind::Input]
+            .map(|k| (k, kind_name(k), k == kind));
         widgets::pick(ui, "Text type", kind, &kinds, ui.available_width() - 16.0);
     });
     theme::section(ui, "Character", |ui| {
@@ -511,16 +637,23 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
         let mut picked = None;
         widgets::row(ui, |ui| {
             widgets::label(ui, "Family", WORD_W);
-            widgets::dropdown(ui, "Font family", &family, ui.available_width() - 4.0, |ui| {
-                ui.set_max_height(320.0);
-                for name in fonts::families() {
-                    if widgets::choice(ui, name == family, true, name).clicked() {
-                        // The family's face nearest the one in use.
-                        let (bold, italic) = face.map_or((false, false), |f| (f.weight >= 600, f.italic));
-                        picked = fonts::resolve(name, bold, italic);
+            widgets::dropdown(
+                ui,
+                "Font family",
+                &family,
+                ui.available_width() - 4.0,
+                |ui| {
+                    ui.set_max_height(320.0);
+                    for name in fonts::families() {
+                        if widgets::choice(ui, name == family, true, name).clicked() {
+                            // The family's face nearest the one in use.
+                            let (bold, italic) =
+                                face.map_or((false, false), |f| (f.weight >= 600, f.italic));
+                            picked = fonts::resolve(name, bold, italic);
+                        }
                     }
-                }
-            });
+                },
+            );
         });
         widgets::row(ui, |ui| {
             widgets::label(ui, "Style", WORD_W);
@@ -536,12 +669,21 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
         if let Some(f) = picked {
             ed.text.face = f.postscript.clone();
             // The face carries the weight and slant now.
-            restyle(ed, |run| (run.face, run.bold, run.italic) = (f.postscript.clone(), false, false));
+            restyle(ed, |run| {
+                (run.face, run.bold, run.italic) = (f.postscript.clone(), false, false)
+            });
         }
         widgets::row(ui, |ui| {
             widgets::label(ui, "Size", WORD_W);
             let mut size = ed.text.size;
-            if ui.add(Number::new("Size", &mut size, 1.0..=2500.0).speed(0.5).suffix(" pt")).changed() {
+            if ui
+                .add(
+                    Number::new("Size", &mut size, 1.0..=2500.0)
+                        .speed(0.5)
+                        .suffix(" pt"),
+                )
+                .changed()
+            {
                 ed.text.size = size;
                 restyle(ed, |run| run.size = size);
             }
@@ -549,7 +691,10 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
         widgets::row(ui, |ui| {
             widgets::label(ui, "Letter spacing", 84.0);
             let mut spacing = ed.text.letter_spacing;
-            if ui.add(Number::new("Letter spacing", &mut spacing, -60.0..=60.0).speed(0.1)).changed() {
+            if ui
+                .add(Number::new("Letter spacing", &mut spacing, -60.0..=60.0).speed(0.1))
+                .changed()
+            {
                 ed.text.letter_spacing = spacing;
                 restyle(ed, |run| run.letter_spacing = spacing);
             }
@@ -564,8 +709,16 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let [r, g, b, a] = ed.fill_color.to_srgba_unmultiplied();
                 let mut alpha = (a as f32 / 2.55).round();
-                if ui.add(Number::new("Text alpha", &mut alpha, 0.0..=100.0).suffix(" %").width(44.0)).changed() {
-                    ed.fill_color = Color32::from_rgba_unmultiplied(r, g, b, (alpha * 2.55).round() as u8);
+                if ui
+                    .add(
+                        Number::new("Text alpha", &mut alpha, 0.0..=100.0)
+                            .suffix(" %")
+                            .width(44.0),
+                    )
+                    .changed()
+                {
+                    ed.fill_color =
+                        Color32::from_rgba_unmultiplied(r, g, b, (alpha * 2.55).round() as u8);
                 }
                 widgets::checker(ui);
             });
@@ -574,8 +727,18 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
     theme::section(ui, "Paragraph", |ui| {
         widgets::row(ui, |ui| {
             widgets::label(ui, "Format", WORD_W);
-            let aligns = [TextAlign::Left, TextAlign::Center, TextAlign::Right, TextAlign::Justify];
-            let items = [(Icon::AlignLeft, "Align left", true), (Icon::AlignCenter, "Align center", true), (Icon::AlignRight, "Align right", true), (Icon::AlignJustify, "Justify", true)];
+            let aligns = [
+                TextAlign::Left,
+                TextAlign::Center,
+                TextAlign::Right,
+                TextAlign::Justify,
+            ];
+            let items = [
+                (Icon::AlignLeft, "Align left", true),
+                (Icon::AlignCenter, "Align center", true),
+                (Icon::AlignRight, "Align right", true),
+                (Icon::AlignJustify, "Justify", true),
+            ];
             let current = aligns.iter().position(|&a| a == ed.text.align).unwrap_or(0);
             if let Some(i) = widgets::segmented(ui, &items, current, 28.0, false) {
                 ed.text.align = aligns[i];
@@ -590,17 +753,28 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::{Event, Key, Modifiers};
     use animx_core::doc::{Document, Symbol, SymbolKind};
+    use eframe::egui::{Event, Key, Modifiers};
 
     use super::*;
-    use crate::app::testkit::*;
     use crate::app::PropsTab;
+    use crate::app::testkit::*;
 
     /// The text on stage at the current frame.
     fn texts(ed: &Editor) -> Vec<Text> {
-        let element = |r: ElementRef| ed.timeline().layers[r.layer].frames[r.keyframe].elements[r.element].clone();
-        ed.all_elements().into_iter().filter_map(|r| if let Element::Text(t) = element(r) { Some(t) } else { None }).collect()
+        let element = |r: ElementRef| {
+            ed.timeline().layers[r.layer].frames[r.keyframe].elements[r.element].clone()
+        };
+        ed.all_elements()
+            .into_iter()
+            .filter_map(|r| {
+                if let Element::Text(t) = element(r) {
+                    Some(t)
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     fn strings(ed: &Editor) -> Vec<String> {
@@ -623,7 +797,10 @@ mod tests {
         h.state_mut().tool = Tool::Text;
         mouse_click(&mut h, (100.0, 80.0));
         assert!(h.state().text.editing.is_some());
-        assert!(texts(h.state()).is_empty(), "nothing in the document until something's typed");
+        assert!(
+            texts(h.state()).is_empty(),
+            "nothing in the document until something's typed"
+        );
 
         type_text(&mut h, "Hello");
         press(&mut h, Modifiers::NONE, Key::Enter);
@@ -638,8 +815,15 @@ mod tests {
         assert_eq!(ed.tool, Tool::Text);
         assert_eq!(strings(ed), ["Hello\nvow "]);
         let t = &texts(ed)[0];
-        assert_eq!((t.kind, t.width, t.runs[0].face.as_str(), t.runs[0].size), (TextKind::Static, None, "TimesNewRomanPSMT", 12.0));
-        assert!((t.matrix.tx - 100.0).abs() < 1.0 && (t.matrix.ty - 80.0).abs() < 1.0, "{:?}", t.matrix);
+        assert_eq!(
+            (t.kind, t.width, t.runs[0].face.as_str(), t.runs[0].size),
+            (TextKind::Static, None, "TimesNewRomanPSMT", 12.0)
+        );
+        assert!(
+            (t.matrix.tx - 100.0).abs() < 1.0 && (t.matrix.ty - 80.0).abs() < 1.0,
+            "{:?}",
+            t.matrix
+        );
         assert_eq!(t.runs[0].color, rgba(ed.fill_color), "in the fill color");
 
         // Ctrl+A selects the text, not the stage; typing replaces it.
@@ -672,7 +856,11 @@ mod tests {
         // Clicking the text types in it, at the caret.
         mouse_click(&mut h, (100.0, 88.0));
         let s = h.state().text.editing.as_ref().expect("typing");
-        assert!(s.target.is_some() && s.cursor == (0, 0), "caret before the first character: {:?}", s.cursor);
+        assert!(
+            s.target.is_some() && s.cursor == (0, 0),
+            "caret before the first character: {:?}",
+            s.cursor
+        );
         press(&mut h, Modifiers::NONE, Key::End);
         type_text(&mut h, "d");
         assert_eq!(strings(h.state()), ["abcd"]);
@@ -692,13 +880,37 @@ mod tests {
     fn empty_input_text_stays() {
         // Unlike static text, a field the viewer types in (or the movie fills) may be empty.
         let mut h = blank();
-        let run = TextRun { text: String::new(), ..new_run(h.state()) };
-        let matrix = Matrix { tx: 100.0, ty: 80.0, ..Matrix::IDENTITY };
-        let field = Text { kind: TextKind::Input, matrix, width: Some(80.0), align: TextAlign::Left, line_spacing: 2.0, runs: vec![run], extra: Extra::default() };
-        h.state_mut().doc.scenes[0].layers[0].frames[0].elements.push(Element::Text(field));
+        let run = TextRun {
+            text: String::new(),
+            ..new_run(h.state())
+        };
+        let matrix = Matrix {
+            tx: 100.0,
+            ty: 80.0,
+            ..Matrix::IDENTITY
+        };
+        let field = Text {
+            kind: TextKind::Input,
+            matrix,
+            width: Some(80.0),
+            align: TextAlign::Left,
+            line_spacing: 2.0,
+            runs: vec![run],
+            extra: Extra::default(),
+        };
+        h.state_mut().doc.scenes[0].layers[0].frames[0]
+            .elements
+            .push(Element::Text(field));
         h.state_mut().tool = Tool::Text;
         mouse_click(&mut h, (140.0, 88.0));
-        assert!(h.state().text.editing.as_ref().is_some_and(|s| s.target.is_some()), "typing in the field");
+        assert!(
+            h.state()
+                .text
+                .editing
+                .as_ref()
+                .is_some_and(|s| s.target.is_some()),
+            "typing in the field"
+        );
         press(&mut h, Modifiers::NONE, Key::Escape);
         assert_eq!(strings(h.state()), [""]);
     }
@@ -726,7 +938,14 @@ mod tests {
         let mut h = blank();
         let ed = h.state_mut();
         let timeline = Document::new(1.0, 1.0, 1.0).scenes.remove(0);
-        ed.doc.library.insert("Sym".into(), Symbol { kind: SymbolKind::Graphic, timeline, extra: Extra::default() });
+        ed.doc.library.insert(
+            "Sym".into(),
+            Symbol {
+                kind: SymbolKind::Graphic,
+                timeline,
+                extra: Extra::default(),
+            },
+        );
         ed.edit_library_symbol("Sym");
         ed.tool = Tool::Text;
         mouse_click(&mut h, (100.0, 80.0));
@@ -736,7 +955,10 @@ mod tests {
         h.state_mut().exit_symbol();
         h.step();
         let elements = &h.state().doc.library["Sym"].timeline.layers[0].frames[0].elements;
-        assert!(elements.is_empty() && h.state().text.editing.is_none(), "{elements:?}");
+        assert!(
+            elements.is_empty() && h.state().text.editing.is_none(),
+            "{elements:?}"
+        );
     }
 
     #[test]
@@ -748,14 +970,23 @@ mod tests {
         // The layer's cell at the playhead: its frame and the text get selected, and F5 is the timeline's again.
         click_cell(&mut h, (0, 0), Modifiers::NONE);
         press(&mut h, Modifiers::NONE, Key::F5);
-        assert_eq!((h.state().timeline().layers[0].frames[0].duration, strings(h.state())), (2, vec!["abc".to_string()]));
+        assert_eq!(
+            (
+                h.state().timeline().layers[0].frames[0].duration,
+                strings(h.state())
+            ),
+            (2, vec!["abc".to_string()])
+        );
         // Its name too.
         mouse_click(&mut h, (100.0, 200.0));
         type_text(&mut h, "de");
         let name = h.state().layer_rows.left_top() + vec2(80.0, h.state().tl.row_h / 2.0);
         screen_click(&mut h, name, Modifiers::NONE);
         press(&mut h, Modifiers::NONE, Key::F5);
-        assert!(h.state().text.editing.is_none() && h.state().timeline().layers[0].frames[0].duration > 2);
+        assert!(
+            h.state().text.editing.is_none()
+                && h.state().timeline().layers[0].frames[0].duration > 2
+        );
     }
 
     #[test]
@@ -765,7 +996,10 @@ mod tests {
         mouse_click(&mut h, (100.0, 80.0));
         h.state_mut().new_document(550.0, 400.0, 24.0);
         h.step();
-        assert!(h.state().text.editing.is_none(), "the old document's text box followed");
+        assert!(
+            h.state().text.editing.is_none(),
+            "the old document's text box followed"
+        );
     }
 
     #[test]
@@ -778,7 +1012,10 @@ mod tests {
         let width = t.width.expect("a fixed width");
         assert!((width - 60.0).abs() < 1.0, "{width}");
         let layout = text::layout(t);
-        assert!(layout.lines.len() > 1 && (layout.width - width).abs() < 1e-3, "{layout:?}");
+        assert!(
+            layout.lines.len() > 1 && (layout.width - width).abs() < 1e-3,
+            "{layout:?}"
+        );
     }
 
     #[test]
@@ -803,7 +1040,13 @@ mod tests {
             h.step();
         }
         assert_eq!(h.state().tool, Tool::Text);
-        assert!(h.state().text.editing.as_ref().is_some_and(|s| s.target.is_some()));
+        assert!(
+            h.state()
+                .text
+                .editing
+                .as_ref()
+                .is_some_and(|s| s.target.is_some())
+        );
         type_text(&mut h, "x");
         assert_eq!(strings(h.state()).len(), 1);
         assert!(strings(h.state())[0].contains('x'));
@@ -821,9 +1064,16 @@ mod tests {
         restyle(ed, |run| run.size = 30.0);
         h.step();
         let t = &texts(h.state())[0];
-        assert_eq!((t.runs[0].size, t.runs[0].color), (30.0, [1.0, 0.0, 0.0, 1.0]));
+        assert_eq!(
+            (t.runs[0].size, t.runs[0].color),
+            (30.0, [1.0, 0.0, 0.0, 1.0])
+        );
         type_text(&mut h, "d");
-        assert_eq!(texts(h.state())[0].runs.len(), 1, "typed on in the same style");
+        assert_eq!(
+            texts(h.state())[0].runs.len(),
+            1,
+            "typed on in the same style"
+        );
     }
 
     #[test]

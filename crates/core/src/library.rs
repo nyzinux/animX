@@ -11,7 +11,9 @@ use crate::xfl_write::escape;
 /// the items' names make.
 pub fn folders(doc: &Document) -> Vec<String> {
     let listed = listed(doc).into_iter().map(|(name, _)| name);
-    let mut all: Vec<String> = listed.flat_map(|f| [parents(&f), vec![f]].concat()).collect();
+    let mut all: Vec<String> = listed
+        .flat_map(|f| [parents(&f), vec![f]].concat())
+        .collect();
     all.extend(items(doc).flat_map(|name| parents(name)));
     all.sort();
     all.dedup();
@@ -20,7 +22,9 @@ pub fn folders(doc: &Document) -> Vec<String> {
 
 /// The folders holding `path`, outermost first: "a" and "a/b" for "a/b/c".
 fn parents(path: &str) -> Vec<String> {
-    path.match_indices('/').map(|(i, _)| path[..i].to_string()).collect()
+    path.match_indices('/')
+        .map(|(i, _)| path[..i].to_string())
+        .collect()
 }
 
 /// An item's own name, without its folders.
@@ -30,13 +34,17 @@ pub fn leaf(path: &str) -> &str {
 
 /// The paths of the library's items: symbols, bitmaps and sounds.
 fn items(doc: &Document) -> impl Iterator<Item = &String> {
-    doc.library.keys().chain(doc.bitmaps().map(|b| &b.name)).chain(doc.sounds.keys())
+    doc.library
+        .keys()
+        .chain(doc.bitmaps().map(|b| &b.name))
+        .chain(doc.sounds.keys())
 }
 
 /// Whether an item or folder of the library is at `path`, or inside it.
 pub fn in_use(doc: &Document, path: &str) -> bool {
     let inside = format!("{path}/");
-    items(doc).any(|n| n == path || n.starts_with(&inside)) || folders(doc).iter().any(|f| f == path)
+    items(doc).any(|n| n == path || n.starts_with(&inside))
+        || folders(doc).iter().any(|f| f == path)
 }
 
 /// New Folder: "untitled folder N" in folder `parent` ("" for the library's root), as Animate
@@ -44,9 +52,16 @@ pub fn in_use(doc: &Document, path: &str) -> bool {
 pub fn new_folder(doc: &mut Document, parent: &str) -> String {
     let path = |n: u32| {
         let leaf = format!("untitled folder {n}");
-        if parent.is_empty() { leaf } else { format!("{parent}/{leaf}") }
+        if parent.is_empty() {
+            leaf
+        } else {
+            format!("{parent}/{leaf}")
+        }
     };
-    let path = (1..).map(path).find(|p| !in_use(doc, p)).unwrap_or_default();
+    let path = (1..)
+        .map(path)
+        .find(|p| !in_use(doc, p))
+        .unwrap_or_default();
     let mut all = with_attrs(doc);
     all.push((path.clone(), String::new()));
     set_listed(doc, &all);
@@ -68,7 +83,11 @@ pub fn rename(doc: &mut Document, from: &str, to: &str) -> Result<()> {
         return Err("A folder can't go inside itself.".into());
     }
     if in_use(doc, to) {
-        return Err(format!("The name \"{}\" is already in use in the library.", leaf(to)).into());
+        return Err(format!(
+            "The name \"{}\" is already in use in the library.",
+            leaf(to)
+        )
+        .into());
     }
     let under = |name: &str| name == from || name.starts_with(&inside);
     let moved = |name: &str| format!("{to}{}", &name[from.len()..]);
@@ -111,17 +130,34 @@ pub fn forget_folder(doc: &mut Document, path: &str) {
 /// The name Duplicate suggests for a copy of `name`: "<name> copy", then "<name> copy 2"...
 pub fn copy_name(doc: &Document, name: &str) -> String {
     let base = format!("{name} copy");
-    (1..).map(|n| if n == 1 { base.clone() } else { format!("{base} {n}") }).find(|n| !in_use(doc, n)).unwrap_or(base)
+    (1..)
+        .map(|n| {
+            if n == 1 {
+                base.clone()
+            } else {
+                format!("{base} {n}")
+            }
+        })
+        .find(|n| !in_use(doc, n))
+        .unwrap_or(base)
 }
 
 /// Duplicate Symbol: a copy of symbol `name` at `copy`, its own symbol from now on.
 pub fn duplicate(doc: &mut Document, name: &str, copy: &str) -> Result<()> {
-    let mut symbol = doc.library.get(name).cloned().ok_or("That symbol is no longer in the library.")?;
+    let mut symbol = doc
+        .library
+        .get(name)
+        .cloned()
+        .ok_or("That symbol is no longer in the library.")?;
     if copy.split('/').any(|part| part.trim().is_empty()) {
         return Err("A symbol needs a name.".into());
     }
     if in_use(doc, copy) {
-        return Err(format!("The name \"{}\" is already in use in the library.", leaf(copy)).into());
+        return Err(format!(
+            "The name \"{}\" is already in use in the library.",
+            leaf(copy)
+        )
+        .into());
     }
     symbol.timeline.name = leaf(copy).to_string();
     // Animate's id for a library item is the original's; the copy goes without, as new symbols do.
@@ -143,7 +179,10 @@ pub fn set_linkage(symbol: &mut Symbol, class: Option<&str>) {
             symbol.extra.set("linkageExportForAS", Some("true"));
             symbol.extra.set("linkageClassName", Some(class));
         }
-        None => symbol.extra.attrs.retain(|(k, _)| !k.starts_with("linkage")),
+        None => symbol
+            .extra
+            .attrs
+            .retain(|(k, _)| !k.starts_with("linkage")),
     }
 }
 
@@ -158,8 +197,14 @@ fn for_instances(doc: &mut Document, f: &mut dyn FnMut(&mut String)) {
             }
         }
     }
-    let timelines = doc.scenes.iter_mut().chain(doc.library.values_mut().map(|s| &mut s.timeline));
-    for key in timelines.flat_map(|tl| &mut tl.layers).flat_map(|l| &mut l.frames) {
+    let timelines = doc
+        .scenes
+        .iter_mut()
+        .chain(doc.library.values_mut().map(|s| &mut s.timeline));
+    for key in timelines
+        .flat_map(|tl| &mut tl.layers)
+        .flat_map(|l| &mut l.frames)
+    {
         walk(&mut key.elements, f);
     }
 }
@@ -173,13 +218,27 @@ fn folders_slot(doc: &Document) -> Option<(bool, usize)> {
 
 /// The folders `<folders>` lists, each with the rest of its DOMFolderItem's attributes as written.
 fn listed(doc: &Document) -> Vec<(String, String)> {
-    let Some((before, i)) = folders_slot(doc) else { return Vec::new() };
-    let xml = if before { &doc.extra.before[i] } else { &doc.extra.after[i] };
-    let Ok(parsed) = roxmltree::Document::parse(xml) else { return Vec::new() };
-    let items = parsed.root_element().children().filter(|n| n.has_tag_name("DOMFolderItem"));
+    let Some((before, i)) = folders_slot(doc) else {
+        return Vec::new();
+    };
+    let xml = if before {
+        &doc.extra.before[i]
+    } else {
+        &doc.extra.after[i]
+    };
+    let Ok(parsed) = roxmltree::Document::parse(xml) else {
+        return Vec::new();
+    };
+    let items = parsed
+        .root_element()
+        .children()
+        .filter(|n| n.has_tag_name("DOMFolderItem"));
     items
         .filter_map(|n| {
-            let rest = n.attributes().filter(|a| a.name() != "name").map(|a| format!(" {}=\"{}\"", a.name(), escape(a.value())));
+            let rest = n
+                .attributes()
+                .filter(|a| a.name() != "name")
+                .map(|a| format!(" {}=\"{}\"", a.name(), escape(a.value())));
             Some((n.attribute("name")?.to_string(), rest.collect()))
         })
         .collect()
@@ -188,14 +247,29 @@ fn listed(doc: &Document) -> Vec<(String, String)> {
 /// Every folder, with its attributes where `<folders>` lists it.
 fn with_attrs(doc: &Document) -> Vec<(String, String)> {
     let listed = listed(doc);
-    let attrs = |f: &str| listed.iter().find(|(name, _)| name == f).map(|(_, rest)| rest.clone()).unwrap_or_default();
-    folders(doc).into_iter().map(|f| { let rest = attrs(&f); (f, rest) }).collect()
+    let attrs = |f: &str| {
+        listed
+            .iter()
+            .find(|(name, _)| name == f)
+            .map(|(_, rest)| rest.clone())
+            .unwrap_or_default()
+    };
+    folders(doc)
+        .into_iter()
+        .map(|f| {
+            let rest = attrs(&f);
+            (f, rest)
+        })
+        .collect()
 }
 
 /// Writes `folders` as the document's `<folders>`, where it was or first, where Animate writes it.
 // ponytail: new folders get no itemID, as symbols' <Include>s get none; add one if Animate wants it.
 fn set_listed(doc: &mut Document, folders: &[(String, String)]) {
-    let items: String = folders.iter().map(|(name, rest)| format!("\n    <DOMFolderItem name=\"{}\"{rest}/>", escape(name))).collect();
+    let items: String = folders
+        .iter()
+        .map(|(name, rest)| format!("\n    <DOMFolderItem name=\"{}\"{rest}/>", escape(name)))
+        .collect();
     let xml = format!("<folders>{items}\n  </folders>");
     match (folders_slot(doc), folders.is_empty()) {
         (Some((true, i)), true) => drop(doc.extra.before.remove(i)),
@@ -213,28 +287,48 @@ mod tests {
     use crate::doc::*;
 
     fn symbol(name: &str) -> Symbol {
-        Symbol { kind: SymbolKind::MovieClip, timeline: Timeline::new(name), extra: Extra::default() }
+        Symbol {
+            kind: SymbolKind::MovieClip,
+            timeline: Timeline::new(name),
+            extra: Extra::default(),
+        }
     }
 
     fn instance(symbol: &str) -> Element {
         let (matrix, color) = (Matrix::IDENTITY, ColorTransform::IDENTITY);
         let kind = SymbolKind::MovieClip;
-        Element::Instance(Instance { symbol: symbol.into(), kind, matrix, pivot: (0.0, 0.0), color, looping: Loop::Loop, first_frame: 0, extra: Extra::default() })
+        Element::Instance(Instance {
+            symbol: symbol.into(),
+            kind,
+            matrix,
+            pivot: (0.0, 0.0),
+            color,
+            looping: Loop::Loop,
+            first_frame: 0,
+            extra: Extra::default(),
+        })
     }
 
     #[test]
     fn empty_folders_stay_and_round_trip() {
         let mut doc = Document::new(550.0, 400.0, 24.0);
         doc.library.insert("Props/Ball".into(), symbol("Ball"));
-        doc.scenes[0].layers[0].frames[0].elements.push(instance("Props/Ball"));
+        doc.scenes[0].layers[0].frames[0]
+            .elements
+            .push(instance("Props/Ball"));
         assert_eq!(folders(&doc), ["Props"]);
         assert_eq!(new_folder(&mut doc, ""), "untitled folder 1");
         assert_eq!(new_folder(&mut doc, "Props"), "Props/untitled folder 1");
-        assert_eq!(folders(&doc), ["Props", "Props/untitled folder 1", "untitled folder 1"]);
+        assert_eq!(
+            folders(&doc),
+            ["Props", "Props/untitled folder 1", "untitled folder 1"]
+        );
 
         // Into the empty folder: the instance follows, and Props stays, though empty now.
         rename(&mut doc, "Props/Ball", "untitled folder 1/Ball").unwrap();
-        let Element::Instance(i) = &doc.scenes[0].layers[0].frames[0].elements[0] else { panic!() };
+        let Element::Instance(i) = &doc.scenes[0].layers[0].frames[0].elements[0] else {
+            panic!()
+        };
         assert_eq!(i.symbol, "untitled folder 1/Ball");
         assert_eq!(doc.library["untitled folder 1/Ball"].timeline.name, "Ball");
         assert!(folders(&doc).contains(&"Props".to_string()));
@@ -250,17 +344,33 @@ mod tests {
         crate::xfl_write::save(&doc, &dir).unwrap();
         let back = crate::xfl::load(&dir).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(folders(&back), ["Props", "Props/Toys", "Props/untitled folder 1"]);
+        assert_eq!(
+            folders(&back),
+            ["Props", "Props/Toys", "Props/untitled folder 1"]
+        );
         forget_folder(&mut doc, "Props");
-        assert!(listed(&doc).is_empty() && folders(&doc) == ["Props", "Props/Toys"], "{:?}", folders(&doc));
+        assert!(
+            listed(&doc).is_empty() && folders(&doc) == ["Props", "Props/Toys"],
+            "{:?}",
+            folders(&doc)
+        );
     }
 
     #[test]
     fn animates_folder_items_keep_their_ids() {
         let mut doc = Document::new(550.0, 400.0, 24.0);
-        doc.extra.before.push(r#"<folders><DOMFolderItem name="Art" itemID="5f1-0001" isExpanded="true"/></folders>"#.into());
+        doc.extra.before.push(
+            r#"<folders><DOMFolderItem name="Art" itemID="5f1-0001" isExpanded="true"/></folders>"#
+                .into(),
+        );
         rename(&mut doc, "Art", "Artwork").unwrap();
-        assert_eq!(listed(&doc), [("Artwork".to_string(), r#" itemID="5f1-0001" isExpanded="true""#.to_string())]);
+        assert_eq!(
+            listed(&doc),
+            [(
+                "Artwork".to_string(),
+                r#" itemID="5f1-0001" isExpanded="true""#.to_string()
+            )]
+        );
     }
 
     #[test]
@@ -273,7 +383,11 @@ mod tests {
         duplicate(&mut doc, "Props/Ball", "Props/Ball copy").unwrap();
         assert_eq!(copy_name(&doc, "Props/Ball"), "Props/Ball copy 2");
         assert_eq!(doc.library["Props/Ball copy"].timeline.name, "Ball copy");
-        assert_eq!(doc.library["Props/Ball copy"].extra.get("itemID"), None, "the original's id stays the original's");
+        assert_eq!(
+            doc.library["Props/Ball copy"].extra.get("itemID"),
+            None,
+            "the original's id stays the original's"
+        );
         assert!(duplicate(&mut doc, "Props/Ball", "Props/Ball copy").is_err());
 
         let ball = doc.library.get_mut("Props/Ball").unwrap();
@@ -281,6 +395,9 @@ mod tests {
         set_linkage(ball, Some("Ball"));
         assert_eq!(linkage(ball), Some("Ball"));
         set_linkage(ball, None);
-        assert!(linkage(ball).is_none() && ball.extra.attrs == [("itemID".to_string(), "5f1-0002".to_string())]);
+        assert!(
+            linkage(ball).is_none()
+                && ball.extra.attrs == [("itemID".to_string(), "5f1-0002".to_string())]
+        );
     }
 }

@@ -13,11 +13,21 @@ use crate::transform::transform;
 
 impl Timeline {
     pub fn element(&self, r: ElementRef) -> Option<&Element> {
-        self.layers.get(r.layer)?.frames.get(r.keyframe)?.elements.get(r.element)
+        self.layers
+            .get(r.layer)?
+            .frames
+            .get(r.keyframe)?
+            .elements
+            .get(r.element)
     }
 
     pub fn element_mut(&mut self, r: ElementRef) -> Option<&mut Element> {
-        self.layers.get_mut(r.layer)?.frames.get_mut(r.keyframe)?.elements.get_mut(r.element)
+        self.layers
+            .get_mut(r.layer)?
+            .frames
+            .get_mut(r.keyframe)?
+            .elements
+            .get_mut(r.element)
     }
 }
 
@@ -31,7 +41,10 @@ fn stacked(refs: &[ElementRef]) -> Vec<ElementRef> {
 
 /// Copy: the elements `refs`, bottom-most first.
 pub fn copy(tl: &Timeline, refs: &[ElementRef]) -> Vec<Element> {
-    stacked(refs).into_iter().filter_map(|r| tl.element(r).cloned()).collect()
+    stacked(refs)
+        .into_iter()
+        .filter_map(|r| tl.element(r).cloned())
+        .collect()
 }
 
 /// Cut and Clear: removes the elements `refs` and returns them, bottom-most first.
@@ -51,16 +64,31 @@ pub fn take(tl: &mut Timeline, refs: &[ElementRef]) -> Vec<Element> {
 
 /// Paste: `elements` on top of what layer `layer` shows at `frame`, in a new
 /// blank keyframe there if the layer ends before it. Returns where they went.
-pub fn paste(tl: &mut Timeline, layer: usize, frame: u32, elements: Vec<Element>) -> Vec<ElementRef> {
-    let Some(l) = tl.layers.get_mut(layer) else { return Vec::new() };
+pub fn paste(
+    tl: &mut Timeline,
+    layer: usize,
+    frame: u32,
+    elements: Vec<Element>,
+) -> Vec<ElementRef> {
+    let Some(l) = tl.layers.get_mut(layer) else {
+        return Vec::new();
+    };
     if l.keyframe_at(frame).is_none() {
         l.insert_blank_keyframe(frame);
     }
-    let Some(keyframe) = l.keyframe_at(frame) else { return Vec::new() };
+    let Some(keyframe) = l.keyframe_at(frame) else {
+        return Vec::new();
+    };
     let key = &mut l.frames[keyframe];
     let first = key.elements.len();
     key.elements.extend(elements);
-    (first..key.elements.len()).map(|element| ElementRef { layer, keyframe, element }).collect()
+    (first..key.elements.len())
+        .map(|element| ElementRef {
+            layer,
+            keyframe,
+            element,
+        })
+        .collect()
 }
 
 /// Duplicate: a copy of each element `refs`, moved by `(dx, dy)`, on top of
@@ -68,10 +96,15 @@ pub fn paste(tl: &mut Timeline, layer: usize, frame: u32, elements: Vec<Element>
 pub fn duplicate(tl: &mut Timeline, refs: &[ElementRef], (dx, dy): Point) -> Vec<ElementRef> {
     let mut copies = Vec::new();
     for r in stacked(refs) {
-        let Some(mut el) = tl.element(r).cloned() else { continue };
+        let Some(mut el) = tl.element(r).cloned() else {
+            continue;
+        };
         hit::translate(&mut el, dx, dy);
         let key = &mut tl.layers[r.layer].frames[r.keyframe];
-        copies.push(ElementRef { element: key.elements.len(), ..r });
+        copies.push(ElementRef {
+            element: key.elements.len(),
+            ..r
+        });
         key.elements.push(el);
     }
     copies
@@ -80,11 +113,16 @@ pub fn duplicate(tl: &mut Timeline, refs: &[ElementRef], (dx, dy): Point) -> Vec
 /// Group: the elements `refs` become one group, bottom-most first, on the
 /// topmost layer among them, where the lowest of them there was. Returns the group.
 pub fn group(tl: &mut Timeline, refs: &[ElementRef]) -> Option<ElementRef> {
-    let refs: Vec<_> = stacked(refs).into_iter().filter(|&r| tl.element(r).is_some()).collect();
+    let refs: Vec<_> = stacked(refs)
+        .into_iter()
+        .filter(|&r| tl.element(r).is_some())
+        .collect();
     let top = refs.iter().map(|r| r.layer).min()?;
     let at = *refs.iter().find(|r| r.layer == top)?;
     let members = take(tl, &refs);
-    tl.layers[at.layer].frames[at.keyframe].elements.insert(at.element, Element::Group(members));
+    tl.layers[at.layer].frames[at.keyframe]
+        .elements
+        .insert(at.element, Element::Group(members));
     Some(at)
 }
 
@@ -97,17 +135,28 @@ pub fn broken_apart(doc: &Document, el: &Element, offset: u32) -> Option<Vec<Ele
     let inst = match el {
         Element::Group(members) => return Some(members.clone()),
         Element::Instance(inst) => inst,
-        Element::Bitmap(b) => return Some(vec![Element::Shape(crate::bitmap::broken_apart(doc, b)?)]),
+        Element::Bitmap(b) => {
+            return Some(vec![Element::Shape(crate::bitmap::broken_apart(doc, b)?)]);
+        }
         // ponytail: Animate breaks text into a text per letter, then those into shapes. That
         // needs the glyph outlines as shapes (text.rs has them for drawing); until then it stays.
         Element::Text(_) | Element::Shape(_) | Element::Unsupported { .. } => return None,
     };
     let tl = &doc.library.get(&inst.symbol)?.timeline;
-    let frame = if inst.kind == SymbolKind::Graphic { graphic_frame(inst, offset, tl) } else { 0 };
+    let frame = if inst.kind == SymbolKind::Graphic {
+        graphic_frame(inst, offset, tl)
+    } else {
+        0
+    };
     // ponytail: the instance's color effect doesn't carry over to the parts; bake it into their
     // solid colors if that's wanted.
     let mut parts = Vec::new();
-    for layer in tl.layers.iter().rev().filter(|l| l.kind == LayerKind::Normal) {
+    for layer in tl
+        .layers
+        .iter()
+        .rev()
+        .filter(|l| l.kind == LayerKind::Normal)
+    {
         if let Some(i) = layer.keyframe_at(frame) {
             let key = &layer.frames[i];
             parts.extend(on_stage(key, layer.frames.get(i + 1), frame - key.index));
@@ -119,18 +168,39 @@ pub fn broken_apart(doc: &Document, el: &Element, offset: u32) -> Option<Vec<Ele
 
 /// Puts the parts of each element named in `parts` in its place, and returns
 /// where the elements of `selection` went: a replaced one's parts, in its place.
-pub fn replace(tl: &mut Timeline, selection: &[ElementRef], mut parts: HashMap<ElementRef, Vec<Element>>) -> Vec<ElementRef> {
-    let keys: BTreeSet<_> = selection.iter().chain(parts.keys()).map(|r| (r.layer, r.keyframe)).collect();
+pub fn replace(
+    tl: &mut Timeline,
+    selection: &[ElementRef],
+    mut parts: HashMap<ElementRef, Vec<Element>>,
+) -> Vec<ElementRef> {
+    let keys: BTreeSet<_> = selection
+        .iter()
+        .chain(parts.keys())
+        .map(|r| (r.layer, r.keyframe))
+        .collect();
     let mut out = Vec::new();
     for (layer, keyframe) in keys {
-        let Some(key) = tl.layers.get_mut(layer).and_then(|l| l.frames.get_mut(keyframe)) else { continue };
+        let Some(key) = tl
+            .layers
+            .get_mut(layer)
+            .and_then(|l| l.frames.get_mut(keyframe))
+        else {
+            continue;
+        };
         for (element, el) in std::mem::take(&mut key.elements).into_iter().enumerate() {
-            let r = ElementRef { layer, keyframe, element };
+            let r = ElementRef {
+                layer,
+                keyframe,
+                element,
+            };
             let new = parts.remove(&r);
             let picked = new.is_some() || selection.contains(&r);
             for el in new.unwrap_or_else(|| vec![el]) {
                 if picked {
-                    out.push(ElementRef { element: key.elements.len(), ..r });
+                    out.push(ElementRef {
+                        element: key.elements.len(),
+                        ..r
+                    });
                 }
                 key.elements.push(el);
             }
@@ -154,9 +224,23 @@ pub fn arrange(tl: &mut Timeline, refs: &[ElementRef], how: Arrange) -> Vec<Elem
     let keys: BTreeSet<_> = refs.iter().map(|r| (r.layer, r.keyframe)).collect();
     let mut out = Vec::new();
     for (layer, keyframe) in keys {
-        let Some(key) = tl.layers.get_mut(layer).and_then(|l| l.frames.get_mut(keyframe)) else { continue };
+        let Some(key) = tl
+            .layers
+            .get_mut(layer)
+            .and_then(|l| l.frames.get_mut(keyframe))
+        else {
+            continue;
+        };
         let n = key.elements.len();
-        let picked: Vec<bool> = (0..n).map(|element| refs.contains(&ElementRef { layer, keyframe, element })).collect();
+        let picked: Vec<bool> = (0..n)
+            .map(|element| {
+                refs.contains(&ElementRef {
+                    layer,
+                    keyframe,
+                    element,
+                })
+            })
+            .collect();
         // Where each element comes from, by where it goes.
         let mut order: Vec<usize> = (0..n).collect();
         match how {
@@ -179,9 +263,20 @@ pub fn arrange(tl: &mut Timeline, refs: &[ElementRef], how: Arrange) -> Vec<Elem
                 }
             }
         }
-        let mut old: Vec<Option<Element>> = std::mem::take(&mut key.elements).into_iter().map(Some).collect();
+        let mut old: Vec<Option<Element>> = std::mem::take(&mut key.elements)
+            .into_iter()
+            .map(Some)
+            .collect();
         key.elements = order.iter().filter_map(|&i| old[i].take()).collect();
-        out.extend((0..n).filter(|&e| picked[order[e]]).map(|element| ElementRef { layer, keyframe, element }));
+        out.extend(
+            (0..n)
+                .filter(|&e| picked[order[e]])
+                .map(|element| ElementRef {
+                    layer,
+                    keyframe,
+                    element,
+                }),
+        );
     }
     out
 }
@@ -204,14 +299,28 @@ pub enum Align {
 // ponytail: Distribute and Space keep between the outermost boxes even with a stage given, where
 // Animate spreads them across the stage. Add that once it's been checked against Animate.
 pub fn align(boxes: &[Rect], stage: Option<Rect>, how: Align) -> Vec<Matrix> {
-    let Some(all) = boxes.iter().copied().reduce(Rect::union) else { return Vec::new() };
+    let Some(all) = boxes.iter().copied().reduce(Rect::union) else {
+        return Vec::new();
+    };
     let to = stage.unwrap_or(all);
-    let span = |r: &Rect, y: bool| if y { (r.min.1, r.max.1) } else { (r.min.0, r.max.0) };
+    let span = |r: &Rect, y: bool| {
+        if y {
+            (r.min.1, r.max.1)
+        } else {
+            (r.min.0, r.max.0)
+        }
+    };
     let line = |r: &Rect, y: bool, at: f32| {
         let (lo, hi) = span(r, y);
         lo + (hi - lo) * at
     };
-    let shift = |d: f32, y: bool| if y { Matrix::translate(0.0, d) } else { Matrix::translate(d, 0.0) };
+    let shift = |d: f32, y: bool| {
+        if y {
+            Matrix::translate(0.0, d)
+        } else {
+            Matrix::translate(d, 0.0)
+        }
+    };
     let by = |key: &dyn Fn(&Rect) -> f32| {
         let mut order: Vec<usize> = (0..boxes.len()).collect();
         order.sort_by(|&a, &b| key(&boxes[a]).total_cmp(&key(&boxes[b])));
@@ -245,9 +354,13 @@ pub fn align(boxes: &[Rect], stage: Option<Rect>, how: Align) -> Vec<Matrix> {
         }
         Align::Match { width, height } => {
             let size = |r: &Rect| (r.max.0 - r.min.0, r.max.1 - r.min.1);
-            let largest = boxes.iter().map(size).fold((0.0f32, 0.0f32), |a, b| (a.0.max(b.0), a.1.max(b.1)));
+            let largest = boxes
+                .iter()
+                .map(size)
+                .fold((0.0f32, 0.0f32), |a, b| (a.0.max(b.0), a.1.max(b.1)));
             let (w, h) = stage.map_or(largest, |s| size(&s));
-            let factor = |on: bool, to: f32, from: f32| if on && from > 0.0 { to / from } else { 1.0 };
+            let factor =
+                |on: bool, to: f32, from: f32| if on && from > 0.0 { to / from } else { 1.0 };
             for (m, r) in out.iter_mut().zip(boxes) {
                 let (bw, bh) = size(r);
                 *m = Matrix::scale(factor(width, w, bw), factor(height, h, bh)).about(r.min);
@@ -263,12 +376,19 @@ mod tests {
     use crate::draw;
 
     fn el(layer: usize, keyframe: usize, element: usize) -> ElementRef {
-        ElementRef { layer, keyframe, element }
+        ElementRef {
+            layer,
+            keyframe,
+            element,
+        }
     }
 
     /// An element known by its name.
     fn mark(name: &str) -> Element {
-        Element::Unsupported { name: name.into(), xml: String::new() }
+        Element::Unsupported {
+            name: name.into(),
+            xml: String::new(),
+        }
     }
 
     fn names(elements: &[Element]) -> String {
@@ -299,7 +419,12 @@ mod tests {
     }
 
     fn at(tl: &Timeline, refs: &[ElementRef]) -> String {
-        names(&refs.iter().map(|&r| tl.element(r).unwrap().clone()).collect::<Vec<_>>())
+        names(
+            &refs
+                .iter()
+                .map(|&r| tl.element(r).unwrap().clone())
+                .collect::<Vec<_>>(),
+        )
     }
 
     #[test]
@@ -314,17 +439,30 @@ mod tests {
         // Pasting past the layer's end makes a blank keyframe there.
         let pasted = paste(&mut tl, 1, 3, vec![mark("x"), mark("y")]);
         assert_eq!(pasted, [el(1, 1, 0), el(1, 1, 1)]);
-        assert_eq!((tl.layers[1].frames[1].index, tl.layers[1].frames[0].duration), (3, 3));
+        assert_eq!(
+            (
+                tl.layers[1].frames[1].index,
+                tl.layers[1].frames[0].duration
+            ),
+            (3, 3)
+        );
         assert_eq!(at(&tl, &pasted), "x y");
         assert!(paste(&mut tl, 9, 0, vec![mark("z")]).is_empty());
 
         // Copies go on top of their own keyframes, moved.
         let mut tl = Timeline::new("Scene 1");
-        let square = draw::rectangle([(0.0, 0.0), (10.0, 10.0)], 0.0, None, Some(Paint::Solid([1.0; 4])));
+        let square = draw::rectangle(
+            [(0.0, 0.0), (10.0, 10.0)],
+            0.0,
+            None,
+            Some(Paint::Solid([1.0; 4])),
+        );
         tl.layers[0].frames[0].elements = vec![Element::Shape(square), mark("b")];
         let copies = duplicate(&mut tl, &[el(0, 0, 0)], (10.0, 10.0));
         assert_eq!(copies, [el(0, 0, 2)]);
-        let Some(Element::Shape(s)) = tl.element(copies[0]) else { panic!("not a shape") };
+        let Some(Element::Shape(s)) = tl.element(copies[0]) else {
+            panic!("not a shape")
+        };
         assert_eq!((s.matrix.tx, s.matrix.ty), (10.0, 10.0));
     }
 
@@ -334,7 +472,10 @@ mod tests {
         // c and e go into a group on the top layer, where c was, e below c.
         let g = group(&mut tl, &[el(0, 0, 2), el(1, 0, 1)]).unwrap();
         assert_eq!(g, el(0, 0, 2));
-        assert_eq!((layer(&tl, 0), layer(&tl, 1)), ("a b (e c)".into(), "d".into()));
+        assert_eq!(
+            (layer(&tl, 0), layer(&tl, 1)),
+            ("a b (e c)".into(), "d".into())
+        );
         let g = group(&mut tl, &[g, el(0, 0, 0)]).unwrap();
         assert_eq!((g, layer(&tl, 0)), (el(0, 0, 0), "(a (e c)) b".into()));
         assert_eq!(group(&mut tl, &[]), None);
@@ -346,10 +487,16 @@ mod tests {
         };
         let p = parts(&tl, g);
         let picked = replace(&mut tl, &[g, el(0, 0, 1)], p);
-        assert_eq!((layer(&tl, 0), at(&tl, &picked)), ("a (e c) b".into(), "a (e c) b".into()));
+        assert_eq!(
+            (layer(&tl, 0), at(&tl, &picked)),
+            ("a (e c) b".into(), "a (e c) b".into())
+        );
         let p = parts(&tl, el(0, 0, 1));
         let picked = replace(&mut tl, &[el(0, 0, 1)], p);
-        assert_eq!((layer(&tl, 0), at(&tl, &picked)), ("a e c b".into(), "e c".into()));
+        assert_eq!(
+            (layer(&tl, 0), at(&tl, &picked)),
+            ("a e c b".into(), "e c".into())
+        );
     }
 
     #[test]
@@ -357,7 +504,12 @@ mod tests {
         let mut doc = Document::new(550.0, 400.0, 24.0);
         // "Walk": a 10 px square at x = 0 then x = 20, over a guide layer that never shows.
         let square = |x: f32| {
-            let mut s = draw::rectangle([(0.0, 0.0), (10.0, 10.0)], 0.0, None, Some(Paint::Solid([1.0; 4])));
+            let mut s = draw::rectangle(
+                [(0.0, 0.0), (10.0, 10.0)],
+                0.0,
+                None,
+                Some(Paint::Solid([1.0; 4])),
+            );
             s.matrix = Matrix::translate(x, 0.0);
             Element::Shape(s)
         };
@@ -369,7 +521,14 @@ mod tests {
         guide.kind = LayerKind::Guide;
         guide.frames[0].elements = vec![mark("guide")];
         walk.layers.push(guide);
-        doc.library.insert("Walk".into(), Symbol { kind: SymbolKind::Graphic, timeline: walk, extra: Extra::default() });
+        doc.library.insert(
+            "Walk".into(),
+            Symbol {
+                kind: SymbolKind::Graphic,
+                timeline: walk,
+                extra: Extra::default(),
+            },
+        );
 
         let instance = |kind| {
             Element::Instance(Instance {
@@ -388,10 +547,23 @@ mod tests {
             _ => panic!("one shape expected: {parts:?}"),
         };
         // A graphic shows the frame it has reached; a movie clip its first.
-        assert_eq!(x_of(&broken_apart(&doc, &instance(SymbolKind::Graphic), 1).unwrap()), (140.0, 2.0));
-        assert_eq!(x_of(&broken_apart(&doc, &instance(SymbolKind::Graphic), 2).unwrap()), (100.0, 2.0), "it loops");
-        assert_eq!(x_of(&broken_apart(&doc, &instance(SymbolKind::MovieClip), 1).unwrap()), (100.0, 2.0));
-        assert_eq!(broken_apart(&doc, &Element::Group(vec![mark("a")]), 0), Some(vec![mark("a")]));
+        assert_eq!(
+            x_of(&broken_apart(&doc, &instance(SymbolKind::Graphic), 1).unwrap()),
+            (140.0, 2.0)
+        );
+        assert_eq!(
+            x_of(&broken_apart(&doc, &instance(SymbolKind::Graphic), 2).unwrap()),
+            (100.0, 2.0),
+            "it loops"
+        );
+        assert_eq!(
+            x_of(&broken_apart(&doc, &instance(SymbolKind::MovieClip), 1).unwrap()),
+            (100.0, 2.0)
+        );
+        assert_eq!(
+            broken_apart(&doc, &Element::Group(vec![mark("a")]), 0),
+            Some(vec![mark("a")])
+        );
         assert_eq!(broken_apart(&doc, &square(0.0), 0), None);
     }
 
@@ -403,7 +575,11 @@ mod tests {
             let refs: Vec<_> = picked.iter().map(|&e| el(0, 0, e)).collect();
             let moved = arrange(&mut tl, &refs, how);
             // The same elements stay picked, at their new places.
-            assert_eq!(at(&tl, &moved), names(&copy(&timeline(&[&["a", "b", "c", "d"]]), &refs)), "{how:?}");
+            assert_eq!(
+                at(&tl, &moved),
+                names(&copy(&timeline(&[&["a", "b", "c", "d"]]), &refs)),
+                "{how:?}"
+            );
             assert_eq!(layer(&tl, 1), "e f", "other layers stay");
             layer(&tl, 0)
         };
@@ -418,37 +594,92 @@ mod tests {
     }
 
     fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> Rect {
-        Rect { min: (x0, y0), max: (x1, y1) }
+        Rect {
+            min: (x0, y0),
+            max: (x1, y1),
+        }
     }
 
     /// The boxes after `align`.
     fn aligned(boxes: &[Rect], stage: Option<Rect>, how: Align) -> Vec<Rect> {
         let moves = align(boxes, stage, how);
-        boxes.iter().zip(moves).map(|(r, m)| Rect { min: m.apply(r.min), max: m.apply(r.max) }).collect()
+        boxes
+            .iter()
+            .zip(moves)
+            .map(|(r, m)| Rect {
+                min: m.apply(r.min),
+                max: m.apply(r.max),
+            })
+            .collect()
     }
 
     #[test]
     fn align_distribute_space_and_match() {
-        let boxes = [rect(0.0, 0.0, 10.0, 10.0), rect(30.0, 5.0, 50.0, 15.0), rect(100.0, 40.0, 140.0, 80.0)];
+        let boxes = [
+            rect(0.0, 0.0, 10.0, 10.0),
+            rect(30.0, 5.0, 50.0, 15.0),
+            rect(100.0, 40.0, 140.0, 80.0),
+        ];
         let lefts = |rs: Vec<Rect>| rs.iter().map(|r| r.min.0).collect::<Vec<_>>();
         let tops = |rs: Vec<Rect>| rs.iter().map(|r| r.min.1).collect::<Vec<_>>();
-        assert_eq!(lefts(aligned(&boxes, None, Align::Edges { y: false, at: 0.0 })), [0.0; 3]);
-        assert_eq!(lefts(aligned(&boxes, None, Align::Edges { y: false, at: 1.0 })), [130.0, 120.0, 100.0]);
-        assert_eq!(tops(aligned(&boxes, None, Align::Edges { y: true, at: 0.5 })), [35.0, 35.0, 20.0]);
+        assert_eq!(
+            lefts(aligned(&boxes, None, Align::Edges { y: false, at: 0.0 })),
+            [0.0; 3]
+        );
+        assert_eq!(
+            lefts(aligned(&boxes, None, Align::Edges { y: false, at: 1.0 })),
+            [130.0, 120.0, 100.0]
+        );
+        assert_eq!(
+            tops(aligned(&boxes, None, Align::Edges { y: true, at: 0.5 })),
+            [35.0, 35.0, 20.0]
+        );
         let stage = Some(rect(0.0, 0.0, 550.0, 400.0));
-        assert_eq!(tops(aligned(&boxes, stage, Align::Edges { y: true, at: 1.0 })), [390.0, 390.0, 360.0]);
+        assert_eq!(
+            tops(aligned(&boxes, stage, Align::Edges { y: true, at: 1.0 })),
+            [390.0, 390.0, 360.0]
+        );
 
         // Centers 5, 40, 120 spread to 5, 62.5, 120.
         let centers = aligned(&boxes, None, Align::Distribute { y: false, at: 0.5 });
-        assert_eq!(centers.iter().map(|r| (r.min.0 + r.max.0) / 2.0).collect::<Vec<_>>(), [5.0, 62.5, 120.0]);
+        assert_eq!(
+            centers
+                .iter()
+                .map(|r| (r.min.0 + r.max.0) / 2.0)
+                .collect::<Vec<_>>(),
+            [5.0, 62.5, 120.0]
+        );
         // 140 across holds 70 of boxes, so the two gaps are 35 each.
-        assert_eq!(lefts(aligned(&boxes, None, Align::Space { y: false })), [0.0, 45.0, 100.0]);
+        assert_eq!(
+            lefts(aligned(&boxes, None, Align::Space { y: false })),
+            [0.0, 45.0, 100.0]
+        );
 
-        let matched = aligned(&boxes, None, Align::Match { width: true, height: false });
-        assert!(matched.iter().all(|r| r.max.0 - r.min.0 == 40.0), "{matched:?}");
-        assert_eq!(matched[1].min, boxes[1].min, "they grow from their top-left corners");
+        let matched = aligned(
+            &boxes,
+            None,
+            Align::Match {
+                width: true,
+                height: false,
+            },
+        );
+        assert!(
+            matched.iter().all(|r| r.max.0 - r.min.0 == 40.0),
+            "{matched:?}"
+        );
+        assert_eq!(
+            matched[1].min, boxes[1].min,
+            "they grow from their top-left corners"
+        );
         assert_eq!(matched[1].max.1, boxes[1].max.1);
-        let to_stage = aligned(&boxes[..1], stage, Align::Match { width: true, height: true });
+        let to_stage = aligned(
+            &boxes[..1],
+            stage,
+            Align::Match {
+                width: true,
+                height: true,
+            },
+        );
         assert_eq!(to_stage[0], rect(0.0, 0.0, 550.0, 400.0));
         assert!(align(&[], None, Align::Space { y: true }).is_empty());
     }

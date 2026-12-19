@@ -4,14 +4,14 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use eframe::egui::{
-    self, Color32, ColorImage, CornerRadius, FontId, Frame, Key, Modifiers, Rect, Sense, Stroke,
-    TextureHandle, TextureOptions, Ui, Vec2, pos2, vec2,
-};
 use animx_core::doc::{Document, Element, LayerKind, Matrix, Paint, Point, Rgba, Shape, Timeline};
 use animx_core::hit::{self, ElementRef};
 use animx_core::render::{render_layer, render_timeline};
 use animx_core::{arrange, draw, symbols, transform, xfl, xfl_write};
+use eframe::egui::{
+    self, Color32, ColorImage, CornerRadius, FontId, Frame, Key, Modifiers, Rect, Sense, Stroke,
+    TextureHandle, TextureOptions, Ui, Vec2, pos2, vec2,
+};
 
 use crate::icons::Icon;
 use crate::tools::Tool;
@@ -255,7 +255,11 @@ fn timeline_of<'a>(doc: &'a Document, scene: usize, editing: &[EditTarget]) -> &
     }
 }
 
-fn timeline_of_mut<'a>(doc: &'a mut Document, scene: usize, editing: &[EditTarget]) -> &'a mut Timeline {
+fn timeline_of_mut<'a>(
+    doc: &'a mut Document,
+    scene: usize,
+    editing: &[EditTarget],
+) -> &'a mut Timeline {
     match editing.last().and_then(|t| doc.library.get_mut(&t.symbol)) {
         Some(symbol) => &mut symbol.timeline,
         None => &mut doc.scenes[scene],
@@ -299,7 +303,10 @@ fn cached<K: std::hash::Hash + Eq>(
         return cache.get(&id).map(|(tex, _)| tex.id());
     }
     let pixmap = render()?;
-    let image = ColorImage::from_rgba_premultiplied([pixmap.width() as usize, pixmap.height() as usize], pixmap.data());
+    let image = ColorImage::from_rgba_premultiplied(
+        [pixmap.width() as usize, pixmap.height() as usize],
+        pixmap.data(),
+    );
     Some(match cache.entry(id) {
         Entry::Occupied(mut slot) => {
             let (tex, k) = slot.get_mut();
@@ -307,7 +314,13 @@ fn cached<K: std::hash::Hash + Eq>(
             *k = key;
             tex.id()
         }
-        Entry::Vacant(slot) => slot.insert((ctx.load_texture("stage", image, TextureOptions::LINEAR), key)).0.id(),
+        Entry::Vacant(slot) => slot
+            .insert((
+                ctx.load_texture("stage", image, TextureOptions::LINEAR),
+                key,
+            ))
+            .0
+            .id(),
     })
 }
 
@@ -474,6 +487,7 @@ pub struct Editor {
     pub key_command: Action,
     /// Scroll the timeline to center the playhead on the next draw.
     pub center_frame: bool,
+    #[allow(clippy::type_complexity)]
     onion_cache: std::collections::HashMap<(usize, u32, Option<[u8; 4]>), (TextureHandle, u64)>,
     pub logo: Option<TextureHandle>,
     /// Bumped on every document change, to invalidate the stage image.
@@ -536,10 +550,15 @@ impl Editor {
         // Ctrl+= and Ctrl+- zoom the stage. egui would zoom its whole UI with them
         // while a dialog keeps them from `shortcuts`.
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        let logo = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png")).ok().map(|icon| {
-            let image = ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
-            ctx.load_texture("logo", image, TextureOptions::LINEAR)
-        });
+        let logo = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"))
+            .ok()
+            .map(|icon| {
+                let image = ColorImage::from_rgba_unmultiplied(
+                    [icon.width as usize, icon.height as usize],
+                    &icon.rgba,
+                );
+                ctx.load_texture("logo", image, TextureOptions::LINEAR)
+            });
         let mut ed = Editor {
             doc: Document::new(550.0, 400.0, 24.0),
             title: String::new(),
@@ -665,7 +684,9 @@ impl Editor {
     }
 
     pub fn open_dialog(&mut self) {
-        let picked = rfd::FileDialog::new().add_filter("Animate documents", &["fla", "xfl"]).pick_file();
+        let picked = rfd::FileDialog::new()
+            .add_filter("Animate documents", &["fla", "xfl"])
+            .pick_file();
         if let Some(path) = picked {
             self.open(path);
         }
@@ -694,7 +715,10 @@ impl Editor {
         }
         match xfl::load(&path) {
             Ok(doc) => {
-                let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let title = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 self.log(format!("Opened {}", path.display()));
                 self.remember(&path);
                 self.load(doc, title, Some(path));
@@ -707,7 +731,13 @@ impl Editor {
     /// on frame 1 of its first scene, centered at 100% as Animate opens documents.
     pub fn load(&mut self, doc: Document, title: String, path: Option<PathBuf>) {
         self.leave_document();
-        let mut session = Session { publish: crate::publish::State::read(path.as_deref()), doc, title, path, ..Default::default() };
+        let mut session = Session {
+            publish: crate::publish::State::read(path.as_deref()),
+            doc,
+            title,
+            path,
+            ..Default::default()
+        };
         self.exchange(&mut session);
         if self.home.doc_open {
             self.docs[self.active] = session;
@@ -731,8 +761,14 @@ impl Editor {
         swap(&mut self.layer, &mut other.layer);
         swap(&mut self.zoom, &mut other.zoom);
         swap(&mut self.pan, &mut other.pan);
-        swap(&mut self.first_visible_frame, &mut other.first_visible_frame);
-        swap(&mut self.first_visible_layer, &mut other.first_visible_layer);
+        swap(
+            &mut self.first_visible_frame,
+            &mut other.first_visible_frame,
+        );
+        swap(
+            &mut self.first_visible_layer,
+            &mut other.first_visible_layer,
+        );
         swap(&mut self.library_selection, &mut other.library_selection);
         swap(&mut self.library_selected, &mut other.library_selected);
         swap(&mut self.library_anchor, &mut other.library_anchor);
@@ -787,7 +823,11 @@ impl Editor {
     }
 
     fn path_of(&self, i: usize) -> Option<&std::path::Path> {
-        if i == self.active { self.path.as_deref() } else { self.docs.get(i)?.path.as_deref() }
+        if i == self.active {
+            self.path.as_deref()
+        } else {
+            self.docs.get(i)?.path.as_deref()
+        }
     }
 
     /// Whether any open document has unsaved changes.
@@ -850,7 +890,8 @@ impl Editor {
         if self.undo.len() == UNDO_LEVELS {
             self.undo.remove(0);
         }
-        self.undo.push((self.doc.clone(), self.selection.clone(), self.place()));
+        self.undo
+            .push((self.doc.clone(), self.selection.clone(), self.place()));
         self.redo.clear();
         self.gesture = None;
         self.dirty = true;
@@ -890,8 +931,17 @@ impl Editor {
     /// The timeline being edited, as an undo step names it: the scene's index and
     /// name, and the symbols being edited in it.
     fn place(&self) -> (usize, String, Vec<String>) {
-        let name = self.doc.scenes.get(self.scene).map(|s| s.name.clone()).unwrap_or_default();
-        (self.scene, name, self.editing.iter().map(|t| t.symbol.clone()).collect())
+        let name = self
+            .doc
+            .scenes
+            .get(self.scene)
+            .map(|s| s.name.clone())
+            .unwrap_or_default();
+        (
+            self.scene,
+            name,
+            self.editing.iter().map(|t| t.symbol.clone()).collect(),
+        )
     }
 
     /// Undo and redo: puts `step` in, returning what it replaced. The scene shown
@@ -899,8 +949,17 @@ impl Editor {
     /// was made in. The step's selection comes back only to the timeline it was made in.
     fn swap(&mut self, (doc, selection, at): Step) -> Step {
         let here = self.place();
-        let back = (std::mem::replace(&mut self.doc, doc), std::mem::take(&mut self.selection), here.clone());
-        let scene = self.doc.scenes.iter().position(|s| s.name == here.1).unwrap_or(at.0);
+        let back = (
+            std::mem::replace(&mut self.doc, doc),
+            std::mem::take(&mut self.selection),
+            here.clone(),
+        );
+        let scene = self
+            .doc
+            .scenes
+            .iter()
+            .position(|s| s.name == here.1)
+            .unwrap_or(at.0);
         self.after_history(scene);
         let now = self.place();
         if (&now.1, &now.2) == (&at.1, &at.2) {
@@ -922,33 +981,62 @@ impl Editor {
         }
         self.scene = scene.min(self.doc.scenes.len().saturating_sub(1));
         // Stop editing symbols the undo or redo removed (and any inside them).
-        let kept = self.editing.iter().take_while(|t| self.doc.library.contains_key(&t.symbol)).count();
+        let kept = self
+            .editing
+            .iter()
+            .take_while(|t| self.doc.library.contains_key(&t.symbol))
+            .count();
         self.editing.truncate(kept);
-        self.layer = self.layer.min(self.timeline().layers.len().saturating_sub(1));
+        self.layer = self
+            .layer
+            .min(self.timeline().layers.len().saturating_sub(1));
         self.prune_selection();
     }
 
     /// Drops selected elements that no longer exist, aren't on the current
     /// frame, or are on a layer since hidden or locked, where the stage can't select.
     pub fn prune_selection(&mut self) {
-        let (layers, f) = (&timeline_of(&self.doc, self.scene, &self.editing).layers, self.frame);
+        let (layers, f) = (
+            &timeline_of(&self.doc, self.scene, &self.editing).layers,
+            self.frame,
+        );
         self.selection.retain(|r| {
-            let key = layers.get(r.layer).filter(|l| l.visible() && !l.locked()).and_then(|l| l.frames.get(r.keyframe));
-            key.is_some_and(|k| (k.index..k.index + k.duration).contains(&f) && r.element < k.elements.len())
+            let key = layers
+                .get(r.layer)
+                .filter(|l| l.visible() && !l.locked())
+                .and_then(|l| l.frames.get(r.keyframe));
+            key.is_some_and(|k| {
+                (k.index..k.index + k.duration).contains(&f) && r.element < k.elements.len()
+            })
         });
     }
 
     /// After layers were added, removed or moved: the selection stays on its
     /// elements, `row(l)` being where layer `l` went (None: removed).
     pub fn follow_layers(&mut self, row: impl Fn(usize) -> Option<usize>) {
-        self.selection = self.selection.iter().filter_map(|&r| Some(ElementRef { layer: row(r.layer)?, ..r })).collect();
+        self.selection = self
+            .selection
+            .iter()
+            .filter_map(|&r| {
+                Some(ElementRef {
+                    layer: row(r.layer)?,
+                    ..r
+                })
+            })
+            .collect();
     }
 
     /// Whether drawing and pasting can land on the active layer: a normal, guide
     /// or mask layer, shown and unlocked.
     pub fn drawable(&self) -> bool {
         let layer = self.timeline().layers.get(self.layer);
-        layer.is_some_and(|l| matches!(l.kind, LayerKind::Normal | LayerKind::Guide | LayerKind::Mask) && l.visible() && !l.locked())
+        layer.is_some_and(|l| {
+            matches!(
+                l.kind,
+                LayerKind::Normal | LayerKind::Guide | LayerKind::Mask
+            ) && l.visible()
+                && !l.locked()
+        })
     }
 
     pub fn element(&self, r: ElementRef) -> Option<&Element> {
@@ -968,7 +1056,9 @@ impl Editor {
         // A motion tween's target, inside its span, gets a position keyframe instead.
         let frame = self.frame;
         for r in self.selection.clone() {
-            animx_core::motion::edit_shown(self.timeline_mut(), r, frame, |el| hit::translate(el, dx, dy));
+            animx_core::motion::edit_shown(self.timeline_mut(), r, frame, |el| {
+                hit::translate(el, dx, dy)
+            });
         }
     }
 
@@ -977,7 +1067,11 @@ impl Editor {
         let mut all = Vec::new();
         for (l, layer) in self.timeline().layers.iter().enumerate().rev() {
             if let Some(k) = layer.keyframe_at(self.frame) {
-                all.extend((0..layer.frames[k].elements.len()).map(|e| ElementRef { layer: l, keyframe: k, element: e }));
+                all.extend((0..layer.frames[k].elements.len()).map(|e| ElementRef {
+                    layer: l,
+                    keyframe: k,
+                    element: e,
+                }));
             }
         }
         all
@@ -985,7 +1079,10 @@ impl Editor {
 
     /// Runs `edit` on a copy of the edited timeline; it returns the new
     /// selection. If anything changed, that's one undo step.
-    pub(crate) fn edit_timeline(&mut self, edit: impl FnOnce(&Document, &mut Timeline) -> Vec<ElementRef>) {
+    pub(crate) fn edit_timeline(
+        &mut self,
+        edit: impl FnOnce(&Document, &mut Timeline) -> Vec<ElementRef>,
+    ) {
         let mut tl = self.timeline().clone();
         let selection = edit(&self.doc, &mut tl);
         if tl != *self.timeline() {
@@ -1011,7 +1108,11 @@ impl Editor {
                 if !self.drawable() {
                     return self.log("Pasting needs a normal layer, shown and unlocked: select one in the timeline.");
                 }
-                if self.editing.last().is_some_and(|t| symbols::draws(&self.doc, &self.clipboard, &t.symbol)) {
+                if self
+                    .editing
+                    .last()
+                    .is_some_and(|t| symbols::draws(&self.doc, &self.clipboard, &t.symbol))
+                {
                     return self.log("Pasting that here would put a symbol inside itself.");
                 }
                 let center = (action == Action::PasteInCenter).then(|| self.view_center());
@@ -1021,26 +1122,36 @@ impl Editor {
                     if let Some((x, y)) = center
                         && let Some(b) = hit::bounds(doc, tl, frame, &pasted)
                     {
-                        let (dx, dy) = (x - (b.min.0 + b.max.0) / 2.0, y - (b.min.1 + b.max.1) / 2.0);
+                        let (dx, dy) =
+                            (x - (b.min.0 + b.max.0) / 2.0, y - (b.min.1 + b.max.1) / 2.0);
                         for &r in &pasted {
-                            tl.element_mut(r).into_iter().for_each(|el| hit::translate(el, dx, dy));
+                            tl.element_mut(r)
+                                .into_iter()
+                                .for_each(|el| hit::translate(el, dx, dy));
                         }
                     }
                     pasted
                 });
             }
-            Action::Duplicate => self.edit_timeline(|_, tl| arrange::duplicate(tl, &sel, DUPLICATE_OFFSET)),
-            Action::Group => self.edit_timeline(|_, tl| arrange::group(tl, &sel).into_iter().collect()),
+            Action::Duplicate => {
+                self.edit_timeline(|_, tl| arrange::duplicate(tl, &sel, DUPLICATE_OFFSET))
+            }
+            Action::Group => {
+                self.edit_timeline(|_, tl| arrange::group(tl, &sel).into_iter().collect())
+            }
             Action::Ungroup | Action::BreakApart => {
                 let tl = self.timeline();
                 let parts: std::collections::HashMap<_, _> = sel
                     .iter()
                     .filter_map(|&r| {
                         let el = tl.element(r)?;
-                        let offset = frame.saturating_sub(tl.layers[r.layer].frames[r.keyframe].index);
+                        let offset =
+                            frame.saturating_sub(tl.layers[r.layer].frames[r.keyframe].index);
                         let parts = match el {
                             Element::Group(members) => members.clone(),
-                            _ if action == Action::BreakApart => arrange::broken_apart(&self.doc, el, offset)?,
+                            _ if action == Action::BreakApart => {
+                                arrange::broken_apart(&self.doc, el, offset)?
+                            }
                             _ => return None,
                         };
                         Some((r, parts))
@@ -1050,13 +1161,24 @@ impl Editor {
             }
             Action::Arrange(how) => self.edit_timeline(|_, tl| arrange::arrange(tl, &sel, how)),
             Action::Align(how) => {
-                let boxes: Vec<_> = sel.iter().filter_map(|&r| hit::bounds(&self.doc, self.timeline(), frame, &[r]).map(|b| (r, b))).collect();
+                let boxes: Vec<_> = sel
+                    .iter()
+                    .filter_map(|&r| {
+                        hit::bounds(&self.doc, self.timeline(), frame, &[r]).map(|b| (r, b))
+                    })
+                    .collect();
                 let stage = self.align_to_stage.then(|| self.stage_box());
-                let moves = arrange::align(&boxes.iter().map(|&(_, b)| b).collect::<Vec<_>>(), stage, how);
+                let moves = arrange::align(
+                    &boxes.iter().map(|&(_, b)| b).collect::<Vec<_>>(),
+                    stage,
+                    how,
+                );
                 self.edit_timeline(|_, tl| {
                     for (&(r, _), m) in boxes.iter().zip(&moves) {
                         // A motion tween's target, inside its span, gets keyframes instead.
-                        animx_core::motion::edit_shown(tl, r, frame, |el| transform::transform(el, m));
+                        animx_core::motion::edit_shown(tl, r, frame, |el| {
+                            transform::transform(el, m)
+                        });
                     }
                     sel.clone()
                 });
@@ -1080,7 +1202,9 @@ impl Editor {
                     .collect();
                 self.edit_timeline(|_, tl| {
                     for &(r, p) in &fixed {
-                        animx_core::motion::edit_shown(tl, r, frame, |el| transform::remove_transform(el, p));
+                        animx_core::motion::edit_shown(tl, r, frame, |el| {
+                            transform::remove_transform(el, p)
+                        });
                     }
                     sel.clone()
                 });
@@ -1108,7 +1232,10 @@ impl Editor {
         let (xs, ys) = (corners.map(|p| p.0), corners.map(|p| p.1));
         let lo = |v: [f32; 4]| v.into_iter().fold(f32::INFINITY, f32::min);
         let hi = |v: [f32; 4]| v.into_iter().fold(f32::NEG_INFINITY, f32::max);
-        hit::Rect { min: (lo(xs), lo(ys)), max: (hi(xs), hi(ys)) }
+        hit::Rect {
+            min: (lo(xs), lo(ys)),
+            max: (hi(xs), hi(ys)),
+        }
     }
 
     fn delete_selection(&mut self) {
@@ -1126,7 +1253,9 @@ impl Editor {
     pub fn add_shape(&mut self, mut shape: Shape) {
         let (l, f) = (self.layer, self.frame);
         if !self.drawable() {
-            return self.log("Drawing needs a normal layer, shown and unlocked: select one in the timeline.");
+            return self.log(
+                "Drawing needs a normal layer, shown and unlocked: select one in the timeline.",
+            );
         }
         // Only the drawing tools add shapes, and a Pen path may end after another tool is picked.
         // ponytail: raw shapes don't merge here yet, so on stage both modes look alike; the file tells them apart.
@@ -1139,10 +1268,15 @@ impl Editor {
             tl.layers[l].insert_blank_keyframe(f);
         }
         // A parented layer's keyframe holds its drawings in its parent's object's space.
-        if let Some(into) = animx_core::layer_motion::parenting(tl, l, f).inverse().filter(|m| *m != Matrix::IDENTITY) {
+        if let Some(into) = animx_core::layer_motion::parenting(tl, l, f)
+            .inverse()
+            .filter(|m| *m != Matrix::IDENTITY)
+        {
             let mut el = Element::Shape(shape);
             transform::transform(&mut el, &into);
-            let Element::Shape(s) = el else { unreachable!() };
+            let Element::Shape(s) = el else {
+                unreachable!()
+            };
             shape = s;
         }
         let layer = &mut tl.layers[l];
@@ -1154,16 +1288,31 @@ impl Editor {
     /// The stroke the drawing tools use now.
     pub fn stroke(&self) -> animx_core::doc::Stroke {
         use animx_core::doc::Stroke;
-        let paint = self.stroke_gradient.clone().map_or(Paint::Solid(rgba(self.stroke_color)), Paint::Gradient);
-        Stroke { width: self.stroke_width, paint, cap: self.stroke_cap, join: self.stroke_join }
+        let paint = self
+            .stroke_gradient
+            .clone()
+            .map_or(Paint::Solid(rgba(self.stroke_color)), Paint::Gradient);
+        Stroke {
+            width: self.stroke_width,
+            paint,
+            cap: self.stroke_cap,
+            join: self.stroke_join,
+        }
     }
 
     pub fn fill(&self) -> Paint {
         // A bitmap fill while its bitmap is in this document's library.
-        if let Some(b) = self.bitmaps.fill.as_ref().filter(|b| self.doc.bitmap(&b.name).is_some()) {
+        if let Some(b) = self
+            .bitmaps
+            .fill
+            .as_ref()
+            .filter(|b| self.doc.bitmap(&b.name).is_some())
+        {
             return Paint::Bitmap(b.clone());
         }
-        self.fill_gradient.clone().map_or(Paint::Solid(rgba(self.fill_color)), Paint::Gradient)
+        self.fill_gradient
+            .clone()
+            .map_or(Paint::Solid(rgba(self.fill_color)), Paint::Gradient)
     }
 
     pub fn can_undo(&self) -> bool {
@@ -1186,7 +1335,10 @@ impl Editor {
     /// File > Save As: asks where, then saves an .fla there.
     pub fn save_as(&mut self) -> bool {
         let stem = self.title.trim_end_matches(".fla").to_string();
-        let picked = rfd::FileDialog::new().add_filter("Animate document", &["fla"]).set_file_name(format!("{stem}.fla")).save_file();
+        let picked = rfd::FileDialog::new()
+            .add_filter("Animate document", &["fla"])
+            .set_file_name(format!("{stem}.fla"))
+            .save_file();
         match picked {
             Some(path) => self.save_to(path),
             None => false,
@@ -1195,10 +1347,18 @@ impl Editor {
 
     fn save_to(&mut self, path: PathBuf) -> bool {
         // Media and settings the model doesn't hold come along from the source; publish settings are the editor's.
-        match xfl_write::save_with(&self.doc, self.path.as_deref(), &path, self.publish.files(&path)) {
+        match xfl_write::save_with(
+            &self.doc,
+            self.path.as_deref(),
+            &path,
+            self.publish.files(&path),
+        ) {
             Ok(()) => {
                 self.log(format!("Saved {}", path.display()));
-                self.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.title = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 self.remember(&path);
                 self.path = Some(path);
                 self.dirty = false;
@@ -1213,7 +1373,9 @@ impl Editor {
 
     /// Answers the "Save changes before closing?" prompt for `action`.
     fn resolve(&mut self, answer: Answer, ctx: &egui::Context) {
-        let Some(action) = self.confirm.take() else { return };
+        let Some(action) = self.confirm.take() else {
+            return;
+        };
         let go = match answer {
             Answer::Save => self.save(),
             Answer::DontSave => true,
@@ -1252,16 +1414,27 @@ impl Editor {
     /// with the rest of the stage dimmed behind it.
     pub fn enter_symbol(&mut self, r: ElementRef) {
         // Where it shows now: part way along a classic tween, say.
-        let Some(inst) = stage::shown_instance(self, r) else { return };
+        let Some(inst) = stage::shown_instance(self, r) else {
+            return;
+        };
         if !self.doc.library.contains_key(&inst.symbol) {
             return;
         }
         // A Pen path being drawn stays in the timeline it was drawn in.
         crate::pen::finish(self, false);
         crate::text_tool::commit(self);
-        let transform = self.editing.last().map_or(inst.matrix, |t| t.transform * inst.matrix);
+        let transform = self
+            .editing
+            .last()
+            .map_or(inst.matrix, |t| t.transform * inst.matrix);
         let isolated = self.editing.last().is_some_and(|t| t.isolated);
-        self.editing.push(EditTarget { symbol: inst.symbol, transform, frame: self.frame, layer: self.layer, isolated });
+        self.editing.push(EditTarget {
+            symbol: inst.symbol,
+            transform,
+            frame: self.frame,
+            layer: self.layer,
+            isolated,
+        });
         (self.frame, self.layer, self.playing) = (0, 0, None);
         self.selection.clear();
         self.rev += 1;
@@ -1278,28 +1451,60 @@ impl Editor {
         while !self.editing.is_empty() {
             self.exit_symbol();
         }
-        let transform = Matrix { tx: self.doc.width / 2.0, ty: self.doc.height / 2.0, ..Matrix::IDENTITY };
-        self.editing.push(EditTarget { symbol: name.to_string(), transform, frame: self.frame, layer: self.layer, isolated: true });
+        let transform = Matrix {
+            tx: self.doc.width / 2.0,
+            ty: self.doc.height / 2.0,
+            ..Matrix::IDENTITY
+        };
+        self.editing.push(EditTarget {
+            symbol: name.to_string(),
+            transform,
+            frame: self.frame,
+            layer: self.layer,
+            isolated: true,
+        });
         (self.frame, self.layer, self.playing) = (0, 0, None);
         self.selection.clear();
         self.rev += 1;
     }
 
     /// The Library's preview of symbol `name`'s first frame, fitted into `size` pixels.
-    pub fn library_preview(&mut self, ctx: &egui::Context, name: &str, size: Vec2) -> Option<egui::TextureId> {
-        let key = (self.rev, name.to_string(), size.x.to_bits(), size.y.to_bits());
+    pub fn library_preview(
+        &mut self,
+        ctx: &egui::Context,
+        name: &str,
+        size: Vec2,
+    ) -> Option<egui::TextureId> {
+        let key = (
+            self.rev,
+            name.to_string(),
+            size.x.to_bits(),
+            size.y.to_bits(),
+        );
         if self.preview.as_ref().map(|(_, k)| k) != Some(&key) {
             let tl = &self.doc.library.get(name)?.timeline;
             let refs: Vec<ElementRef> = tl
                 .layers
                 .iter()
                 .enumerate()
-                .filter_map(|(l, layer)| layer.keyframe_at(0).map(|k| (l, k, layer.frames[k].elements.len())))
-                .flat_map(|(l, k, n)| (0..n).map(move |e| ElementRef { layer: l, keyframe: k, element: e }))
+                .filter_map(|(l, layer)| {
+                    layer
+                        .keyframe_at(0)
+                        .map(|k| (l, k, layer.frames[k].elements.len()))
+                })
+                .flat_map(|(l, k, n)| {
+                    (0..n).map(move |e| ElementRef {
+                        layer: l,
+                        keyframe: k,
+                        element: e,
+                    })
+                })
                 .collect();
             let b = hit::bounds(&self.doc, tl, 0, &refs)?;
             let (w, h) = ((b.max.0 - b.min.0).max(1.0), (b.max.1 - b.min.1).max(1.0));
-            let fit = ((size.x - 12.0) / w).min((size.y - 12.0) / h).clamp(0.01, 4.0);
+            let fit = ((size.x - 12.0) / w)
+                .min((size.y - 12.0) / h)
+                .clamp(0.01, 4.0);
             let matrix = Matrix {
                 a: fit,
                 d: fit,
@@ -1307,9 +1512,16 @@ impl Editor {
                 ty: (size.y - h * fit) / 2.0 - b.min.1 * fit,
                 ..Matrix::IDENTITY
             };
-            let (pixmap, _) = render_timeline(&self.doc, tl, 0, &matrix, (size.x, size.y), 1.0).ok()?;
-            let image = ColorImage::from_rgba_premultiplied([pixmap.width() as usize, pixmap.height() as usize], pixmap.data());
-            self.preview = Some((ctx.load_texture("library-preview", image, TextureOptions::LINEAR), key));
+            let (pixmap, _) =
+                render_timeline(&self.doc, tl, 0, &matrix, (size.x, size.y), 1.0).ok()?;
+            let image = ColorImage::from_rgba_premultiplied(
+                [pixmap.width() as usize, pixmap.height() as usize],
+                pixmap.data(),
+            );
+            self.preview = Some((
+                ctx.load_texture("library-preview", image, TextureOptions::LINEAR),
+                key,
+            ));
         }
         self.preview.as_ref().map(|(tex, _)| tex.id())
     }
@@ -1350,7 +1562,9 @@ impl Editor {
     }
 
     fn tick(&mut self, ctx: &egui::Context) {
-        let Some((start, from)) = self.playing else { return };
+        let Some((start, from)) = self.playing else {
+            return;
+        };
         if self.actions.simple {
             return crate::actions_panel::simple_tick(self, ctx, start, from);
         }
@@ -1388,8 +1602,19 @@ impl Editor {
     /// the timeline being edited, the scene's or a symbol's.
     pub fn show_all(&mut self) {
         // In the scene's coordinates, where the stage shows them.
-        let to_scene = self.editing.last().map_or(Matrix::IDENTITY, |t| t.transform);
-        let Some(b) = hit::bounds_through(&self.doc, self.timeline(), self.frame, &self.all_elements(), to_scene) else { return self.fit_in_window() };
+        let to_scene = self
+            .editing
+            .last()
+            .map_or(Matrix::IDENTITY, |t| t.transform);
+        let Some(b) = hit::bounds_through(
+            &self.doc,
+            self.timeline(),
+            self.frame,
+            &self.all_elements(),
+            to_scene,
+        ) else {
+            return self.fit_in_window();
+        };
         if self.view_size.x > 0.0 {
             let size = vec2(b.max.0 - b.min.0, b.max.1 - b.min.1).max(Vec2::splat(1.0));
             self.zoom_to((self.view_size / size).min_elem() * 0.9);
@@ -1419,10 +1644,16 @@ impl Editor {
     fn toggle_panel(&mut self, panel: PanelId) {
         // Each dock's panels in the order of its tabs.
         let (shown, tab, dock): (&mut bool, &mut usize, &[PanelId]) = match panel {
-            PanelId::Timeline | PanelId::Output => (&mut self.show_bottom, &mut self.bottom_tab, &[PanelId::Timeline, PanelId::Output]),
-            PanelId::Properties | PanelId::Library | PanelId::Assets => {
-                (&mut self.show_right, &mut self.right_tab, &[PanelId::Properties, PanelId::Library, PanelId::Assets])
-            }
+            PanelId::Timeline | PanelId::Output => (
+                &mut self.show_bottom,
+                &mut self.bottom_tab,
+                &[PanelId::Timeline, PanelId::Output],
+            ),
+            PanelId::Properties | PanelId::Library | PanelId::Assets => (
+                &mut self.show_right,
+                &mut self.right_tab,
+                &[PanelId::Properties, PanelId::Library, PanelId::Assets],
+            ),
             PanelId::Tools => {
                 self.show_tools = !self.show_tools;
                 return;
@@ -1432,7 +1663,11 @@ impl Editor {
                 self.scene_panel.open = !self.scene_panel.open;
                 return;
             }
-            PanelId::Color | PanelId::Swatches | PanelId::Align | PanelId::Transform | PanelId::Info => {
+            PanelId::Color
+            | PanelId::Swatches
+            | PanelId::Align
+            | PanelId::Transform
+            | PanelId::Info => {
                 let flyout = crate::panels::Flyout::of(panel);
                 self.flyout = if self.flyout == flyout { None } else { flyout };
                 // The icon strip hosts it, so the right-hand dock shows.
@@ -1444,7 +1679,10 @@ impl Editor {
         if !*shown || *tab != want {
             (*shown, *tab) = (true, want);
             self.closed.retain(|&p| p != panel);
-        } else if let Some(other) = dock.iter().position(|p| *p != panel && !self.closed.contains(p)) {
+        } else if let Some(other) = dock
+            .iter()
+            .position(|p| *p != panel && !self.closed.contains(p))
+        {
             *tab = other;
             self.closed.push(panel);
         } else {
@@ -1461,15 +1699,25 @@ impl Editor {
             PanelId::Tools => self.show_tools,
             PanelId::Actions => self.actions.open,
             PanelId::Scene => self.scene_panel.open,
-            PanelId::Color | PanelId::Swatches | PanelId::Align | PanelId::Transform | PanelId::Info => {
-                self.show_right && self.flyout.is_some() && self.flyout == crate::panels::Flyout::of(panel)
+            PanelId::Color
+            | PanelId::Swatches
+            | PanelId::Align
+            | PanelId::Transform
+            | PanelId::Info => {
+                self.show_right
+                    && self.flyout.is_some()
+                    && self.flyout == crate::panels::Flyout::of(panel)
             }
         }
     }
 
     /// The tab label of docked `panel`: empty once it's closed, for the tab strip to skip.
     pub fn tab_label(&self, panel: PanelId, label: &'static str) -> &'static str {
-        if self.closed.contains(&panel) { "" } else { label }
+        if self.closed.contains(&panel) {
+            ""
+        } else {
+            label
+        }
     }
 
     /// The scene View > Go To `go` means from here.
@@ -1525,7 +1773,11 @@ impl Editor {
             }
             Action::NextDocument | Action::PrevDocument => {
                 let n = self.docs.len();
-                let step = if action == Action::NextDocument { 1 } else { n - 1 };
+                let step = if action == Action::NextDocument {
+                    1
+                } else {
+                    n - 1
+                };
                 self.switch_document((self.active + step) % n);
                 self.home.shown = false;
             }
@@ -1591,7 +1843,9 @@ impl Editor {
             | Action::CollapseAllFolders => timeline::command(self, action),
             // What can't be motion tweened as it is asks to be converted first.
             Action::CreateMotionTween => crate::tweens::create_motion_tween(self, ctx),
-            Action::AddShapeHint | Action::RemoveAllHints => crate::tweens::hint_command(self, action),
+            Action::AddShapeHint | Action::RemoveAllHints => {
+                crate::tweens::hint_command(self, action)
+            }
             Action::CutFrames | Action::CopyFrames if timeline::available(self, action) => {
                 timeline::command(self, action);
                 // Ctrl+Alt+V only reaches us as egui-winit's Paste event, which needs text on the clipboard.
@@ -1601,9 +1855,16 @@ impl Editor {
             Action::SelectAll | Action::InvertSelection => {
                 // Elements on locked and hidden layers can't be picked, as in Animate.
                 let layers = &self.timeline().layers;
-                let pickable: Vec<_> = self.all_elements().into_iter().filter(|r| layers[r.layer].visible() && !layers[r.layer].locked()).collect();
+                let pickable: Vec<_> = self
+                    .all_elements()
+                    .into_iter()
+                    .filter(|r| layers[r.layer].visible() && !layers[r.layer].locked())
+                    .collect();
                 let invert = action == Action::InvertSelection;
-                self.selection = pickable.into_iter().filter(|r| !invert || !self.selection.contains(r)).collect();
+                self.selection = pickable
+                    .into_iter()
+                    .filter(|r| !invert || !self.selection.contains(r))
+                    .collect();
             }
             Action::Deselect => {
                 // Deselect All (and Escape) also ends a Pen path, as in Animate.
@@ -1655,9 +1916,10 @@ impl Editor {
             | Action::RemoveTransform => self.element_command(action, ctx),
             Action::AlignToStage => self.align_to_stage = !self.align_to_stage,
             Action::FreeTransform => self.tool = Tool::FreeTransform,
-            Action::FlipHorizontal | Action::FlipVertical | Action::Rotate90Cw | Action::Rotate90Ccw => {
-                crate::free_transform::modify(self, action)
-            }
+            Action::FlipHorizontal
+            | Action::FlipVertical
+            | Action::Rotate90Cw
+            | Action::Rotate90Ccw => crate::free_transform::modify(self, action),
             Action::ScaleAndRotate => {
                 if !self.selection.is_empty() {
                     self.scale_rotate = Some((100.0, 0.0));
@@ -1687,7 +1949,9 @@ impl Editor {
                 self.home.shown = false;
             }
             // The playhead stops at the last frame.
-            Action::StepForward if self.frame + 1 < self.frame_count() => self.set_frame(self.frame + 1),
+            Action::StepForward if self.frame + 1 < self.frame_count() => {
+                self.set_frame(self.frame + 1)
+            }
             Action::StepForward => {}
             Action::StepBack => self.set_frame(self.frame.saturating_sub(1)),
             Action::LoopPlayback => self.loop_playback = !self.loop_playback,
@@ -1697,7 +1961,9 @@ impl Editor {
             Action::Undo => self.undo(),
             Action::Redo => self.redo(),
             Action::Show(panel) => self.toggle_panel(panel),
-            Action::TestMovie => self.test = Some(crate::test_movie::TestMovie::new(now, &self.doc)),
+            Action::TestMovie => {
+                self.test = Some(crate::test_movie::TestMovie::new(now, &self.doc))
+            }
             Action::OpenRecent(i) => {
                 if let Some(path) = self.recent.get(i).cloned() {
                     self.open(path);
@@ -1710,11 +1976,18 @@ impl Editor {
             }
             Action::About => self.about = true,
             Action::Stage(toggle) => self.stage.toggle(toggle),
-            Action::ImportToStage | Action::ImportToLibrary | Action::TraceBitmap => crate::bitmaps::command(self, action),
-            Action::PublishSettings | Action::Publish | Action::ExportImage | Action::ExportGif | Action::ExportMovie | Action::ExportVideo => {
-                crate::publish::command(self, action)
+            Action::ImportToStage | Action::ImportToLibrary | Action::TraceBitmap => {
+                crate::bitmaps::command(self, action)
             }
-            Action::SwapSymbol | Action::DuplicateSymbol => crate::symbol_dialogs::command(self, action),
+            Action::PublishSettings
+            | Action::Publish
+            | Action::ExportImage
+            | Action::ExportGif
+            | Action::ExportMovie
+            | Action::ExportVideo => crate::publish::command(self, action),
+            Action::SwapSymbol | Action::DuplicateSymbol => {
+                crate::symbol_dialogs::command(self, action)
+            }
             Action::SimpleButtons => self.simple_buttons = !self.simple_buttons,
         }
     }
@@ -1733,20 +2006,40 @@ impl Editor {
             (Modifiers::NONE, Key::Escape, Action::Deselect),
             // "+" is Shift+= on many keyboards, and on the keypad it's plain.
             (Modifiers::COMMAND, Key::Plus, Action::ZoomIn),
-            (Modifiers::COMMAND | Modifiers::SHIFT, Key::Plus, Action::ZoomIn),
-            (Modifiers::COMMAND | Modifiers::ALT, Key::O, Action::OnionSkin),
+            (
+                Modifiers::COMMAND | Modifiers::SHIFT,
+                Key::Plus,
+                Action::ZoomIn,
+            ),
+            (
+                Modifiers::COMMAND | Modifiers::ALT,
+                Key::O,
+                Action::OnionSkin,
+            ),
             (Modifiers::COMMAND, Key::Tab, Action::NextDocument),
-            (Modifiers::COMMAND | Modifiers::SHIFT, Key::Tab, Action::PrevDocument),
+            (
+                Modifiers::COMMAND | Modifiers::SHIFT,
+                Key::Tab,
+                Action::PrevDocument,
+            ),
         ]);
-        let (chords, keys): (Vec<_>, Vec<_>) = all.into_iter().partition(|(m, ..)| m.command || m.alt);
+        let (chords, keys): (Vec<_>, Vec<_>) =
+            all.into_iter().partition(|(m, ..)| m.command || m.alt);
         // A text field with the keyboard (the Text tool's too) keeps the keys that edit text,
         // Ctrl+A, Z, arrows and all; commands that don't touch the selection still work.
         // An Escape that just took a field's keyboard away is the field's, to cancel with.
-        let typing = ctx.egui_wants_keyboard_input() || self.focused.is_some_and(|id| ctx.memory(|m| m.had_focus_last_frame(id)));
+        let typing = ctx.egui_wants_keyboard_input()
+            || self
+                .focused
+                .is_some_and(|id| ctx.memory(|m| m.had_focus_last_frame(id)));
         // The panels' fields apply what's typed as it's typed, a run being one undo step:
         // that Escape undoes the field's run, leaving nothing to redo.
         // ponytail: settings outside the document (stroke width, onion frames) keep what was typed.
-        if typing && !ctx.egui_wants_keyboard_input() && self.gesture.is_some() && self.gesture_focus == self.focused {
+        if typing
+            && !ctx.egui_wants_keyboard_input()
+            && self.gesture.is_some()
+            && self.gesture_focus == self.focused
+        {
             self.undo();
             self.redo.pop();
         }
@@ -1755,7 +2048,10 @@ impl Editor {
         if !typing {
             ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
         }
-        let chords: Vec<_> = chords.into_iter().filter(|&(_, _, a)| !typing || runs_while_typing(a)).collect();
+        let chords: Vec<_> = chords
+            .into_iter()
+            .filter(|&(_, _, a)| !typing || runs_while_typing(a))
+            .collect();
         self.press(ctx, &chords);
         // Home hides the document, so its keys and tool keys wait. Plain keys also go to an
         // open menu or the Edit Toolbar drawer, so Escape closes it rather than deselecting.
@@ -1771,12 +2067,26 @@ impl Editor {
             let paste = has(|e| matches!(e, egui::Event::Paste(_)));
             // Ctrl+Shift+V; Shift+Insert, Windows' other Paste, is the plain one.
             let in_place = i.modifiers.shift && i.modifiers.command;
-            (has(|e| matches!(e, egui::Event::Cut)), copy, paste, in_place, i.modifiers.alt)
+            (
+                has(|e| matches!(e, egui::Event::Cut)),
+                copy,
+                paste,
+                in_place,
+                i.modifiers.alt,
+            )
         });
         let actions = if alt {
             [Action::CutFrames, Action::CopyFrames, Action::PasteFrames]
         } else {
-            [Action::Cut, Action::Copy, if in_place { Action::PasteInPlace } else { Action::PasteInCenter }]
+            [
+                Action::Cut,
+                Action::Copy,
+                if in_place {
+                    Action::PasteInPlace
+                } else {
+                    Action::PasteInCenter
+                },
+            ]
         };
         for (on, action) in [cut, copy, paste].into_iter().zip(actions) {
             if on {
@@ -1787,11 +2097,19 @@ impl Editor {
         self.press(ctx, &keys);
         // Arrow keys nudge the selection a pixel, or ten with Shift. During a stage
         // drag they're the tool's: Up and Down round a rectangle's corners.
-        for (key, dx, dy) in [(Key::ArrowLeft, -1.0, 0.0), (Key::ArrowRight, 1.0, 0.0), (Key::ArrowUp, 0.0, -1.0), (Key::ArrowDown, 0.0, 1.0)] {
+        for (key, dx, dy) in [
+            (Key::ArrowLeft, -1.0, 0.0),
+            (Key::ArrowRight, 1.0, 0.0),
+            (Key::ArrowUp, 0.0, -1.0),
+            (Key::ArrowDown, 0.0, 1.0),
+        ] {
             if self.drag.is_some() {
                 break;
             }
-            let px = ctx.input_mut(|i| i.count_and_consume_key(Modifiers::SHIFT, key) * 10 + i.count_and_consume_key(Modifiers::NONE, key));
+            let px = ctx.input_mut(|i| {
+                i.count_and_consume_key(Modifiers::SHIFT, key) * 10
+                    + i.count_and_consume_key(Modifiers::NONE, key)
+            });
             if px > 0 {
                 self.nudge(dx * px as f32, dy * px as f32, "nudge");
             }
@@ -1825,10 +2143,20 @@ impl Editor {
         if self.dialog_up(ctx) {
             return;
         }
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect()
+        });
         // Images and sounds come in on the stage, as File > Import to Stage does; a document opens.
-        let (images, dropped): (Vec<PathBuf>, Vec<PathBuf>) = dropped.into_iter().partition(|p| crate::bitmaps::is_image(p));
-        let (sounds, dropped): (Vec<PathBuf>, Vec<PathBuf>) = dropped.into_iter().partition(|p| crate::sound::is_sound(p));
+        let (images, dropped): (Vec<PathBuf>, Vec<PathBuf>) = dropped
+            .into_iter()
+            .partition(|p| crate::bitmaps::is_image(p));
+        let (sounds, dropped): (Vec<PathBuf>, Vec<PathBuf>) =
+            dropped.into_iter().partition(|p| crate::sound::is_sound(p));
         if self.home.allows(Action::ImportToStage) {
             if !images.is_empty() {
                 crate::bitmaps::import(self, &images, true);
@@ -1852,9 +2180,11 @@ impl Editor {
             return None;
         }
         let key = hash((self.rev, self.scene, frame, vp.bits()));
-        let (doc, scene, reported, output) = (&self.doc, self.scene, &mut self.reported, &mut self.output);
+        let (doc, scene, reported, output) =
+            (&self.doc, self.scene, &mut self.reported, &mut self.output);
         cached(ctx, &mut self.textures, "scene".to_string(), key, || {
-            let (pixmap, skipped) = render_timeline(doc, &doc.scenes[scene], frame, &vp.matrix, vp.size, 1.0).ok()?;
+            let (pixmap, skipped) =
+                render_timeline(doc, &doc.scenes[scene], frame, &vp.matrix, vp.size, 1.0).ok()?;
             for s in skipped {
                 if reported.insert(s.clone()) {
                     output.push(format!("Warning: can't show {s} yet"));
@@ -1866,13 +2196,19 @@ impl Editor {
 
     /// The symbol being edited at the current frame, where its instance sits;
     /// None when editing the scene.
-    pub fn symbol_texture(&mut self, ctx: &egui::Context, vp: &ViewPort) -> Option<egui::TextureId> {
+    pub fn symbol_texture(
+        &mut self,
+        ctx: &egui::Context,
+        vp: &ViewPort,
+    ) -> Option<egui::TextureId> {
         let target = self.editing.last()?;
         let key = hash((self.rev, self.editing.len(), self.frame, vp.bits()));
         let (doc, matrix, frame) = (&self.doc, vp.matrix * target.transform, self.frame);
         let tl = &doc.library.get(&target.symbol)?.timeline;
         cached(ctx, &mut self.textures, "symbol".to_string(), key, || {
-            render_timeline(doc, tl, frame, &matrix, vp.size, 1.0).ok().map(|(pixmap, _)| pixmap)
+            render_timeline(doc, tl, frame, &matrix, vp.size, 1.0)
+                .ok()
+                .map(|(pixmap, _)| pixmap)
         })
     }
 
@@ -1896,30 +2232,49 @@ impl Editor {
     /// stage, recolored toward `tint` when given. Onion skinning draws layer by
     /// layer, so a layer's ghosts sit under its own current content but over the
     /// layers below it, as in Animate.
-    pub fn layer_texture(&mut self, ctx: &egui::Context, layer: usize, frame: u32, tint: Option<Color32>, vp: &ViewPort) -> Option<egui::TextureId> {
+    pub fn layer_texture(
+        &mut self,
+        ctx: &egui::Context,
+        layer: usize,
+        frame: u32,
+        tint: Option<Color32>,
+        vp: &ViewPort,
+    ) -> Option<egui::TextureId> {
         // Keep only the frames the onion skin can show, and the current one.
         let (lo, hi) = timeline::onion_range(self);
         let now = self.frame;
-        self.onion_cache.retain(|(_, f, _), _| (lo..=hi).contains(f) || *f == now);
+        self.onion_cache
+            .retain(|(_, f, _), _| (lo..=hi).contains(f) || *f == now);
         // Entering or leaving a symbol changes `rev`; another scene doesn't.
         let key = hash((self.rev, self.scene, vp.bits()));
         let (doc, tl) = (&self.doc, timeline_of(&self.doc, self.scene, &self.editing));
-        let matrix = vp.matrix * self.editing.last().map_or(Matrix::IDENTITY, |t| t.transform);
+        let matrix = vp.matrix
+            * self
+                .editing
+                .last()
+                .map_or(Matrix::IDENTITY, |t| t.transform);
         tl.layers.get(layer)?;
-        cached(ctx, &mut self.onion_cache, (layer, frame, tint.map(|c| c.to_array())), key, || {
-            // Drawn from the whole timeline, so its mask, guide and parent still count.
-            let (mut pixmap, _) = render_layer(doc, tl, frame, layer, &matrix, vp.size, 1.0).ok()?;
-            if let Some(tint) = tint {
-                // Mostly the tint, with a little of the original color left showing.
-                for px in pixmap.data_mut().chunks_exact_mut(4) {
-                    let a = px[3] as f32 / 255.0;
-                    for (c, t) in px[..3].iter_mut().zip(tint.to_array()) {
-                        *c = (*c as f32 * 0.3 + t as f32 * a * 0.7) as u8;
+        cached(
+            ctx,
+            &mut self.onion_cache,
+            (layer, frame, tint.map(|c| c.to_array())),
+            key,
+            || {
+                // Drawn from the whole timeline, so its mask, guide and parent still count.
+                let (mut pixmap, _) =
+                    render_layer(doc, tl, frame, layer, &matrix, vp.size, 1.0).ok()?;
+                if let Some(tint) = tint {
+                    // Mostly the tint, with a little of the original color left showing.
+                    for px in pixmap.data_mut().as_chunks_mut::<4>().0 {
+                        let a = px[3] as f32 / 255.0;
+                        for (c, t) in px[..3].iter_mut().zip(tint.to_array()) {
+                            *c = (*c as f32 * 0.3 + t as f32 * a * 0.7) as u8;
+                        }
                     }
                 }
-            }
-            Some(pixmap)
-        })
+                Some(pixmap)
+            },
+        )
     }
 
     /// The document tab row (docs/animate-ui.md §4.3): a tab per open document, "*" marking
@@ -1934,10 +2289,22 @@ impl Editor {
             .documents()
             .into_iter()
             .map(|(title, dirty)| {
-                let label = if dirty { format!("{title}*") } else { title.to_string() };
-                let mut job = egui::text::LayoutJob::simple_singleline(label, FontId::proportional(12.0), Color32::PLACEHOLDER);
+                let label = if dirty {
+                    format!("{title}*")
+                } else {
+                    title.to_string()
+                };
+                let mut job = egui::text::LayoutJob::simple_singleline(
+                    label,
+                    FontId::proportional(12.0),
+                    Color32::PLACEHOLDER,
+                );
                 // Tabs are 80 to 220 wide: the label's 10 px padding, an 8 px gap, the 16 px close box and 6 px.
-                (job.wrap.max_width, job.wrap.max_rows, job.wrap.break_anywhere) = (220.0 - 40.0, 1, true);
+                (
+                    job.wrap.max_width,
+                    job.wrap.max_rows,
+                    job.wrap.break_anywhere,
+                ) = (220.0 - 40.0, 1, true);
                 let galley = painter.layout_job(job);
                 let width = (galley.size().x + 10.0 + 8.0 + 16.0 + 6.0).clamp(80.0, 220.0);
                 (galley, width)
@@ -1945,14 +2312,21 @@ impl Editor {
             .collect();
         let widths: Vec<f32> = tabs.iter().map(|t| t.1).collect();
         let fits = widths.iter().map(|w| w + 1.0).sum::<f32>() <= rect.width();
-        let room = if fits { rect.width() } else { rect.width() - OVERFLOW_W };
+        let room = if fits {
+            rect.width()
+        } else {
+            rect.width() - OVERFLOW_W
+        };
         let (first, end) = self.tab_window(&widths, room);
         let row = Rect::from_min_size(rect.min, vec2(room, rect.height()));
         let tab_painter = painter.with_clip_rect(row);
         let mut slots = Vec::new();
         let mut x = rect.left();
         for &w in &widths[first..end] {
-            slots.push(Rect::from_min_size(pos2(x, rect.top()), vec2(w, rect.height())));
+            slots.push(Rect::from_min_size(
+                pos2(x, rect.top()),
+                vec2(w, rect.height()),
+            ));
             x += w + 1.0;
         }
         self.doc_tab_rects = (first..end).zip(slots.iter().copied()).collect();
@@ -1964,11 +2338,19 @@ impl Editor {
             let tab = slot(i);
             let front = i == self.active;
             let resp = ui.interact(tab, ui.id().with(("doc-tab", i)), Sense::click_and_drag());
-            let close_box = Rect::from_center_size(pos2(tab.right() - 6.0 - 8.0, tab.center().y), vec2(16.0, 16.0));
-            let close_resp = ui.interact(close_box, ui.id().with(("close-doc", i)), Sense::click()).on_hover_text("Close");
+            let close_box = Rect::from_center_size(
+                pos2(tab.right() - 6.0 - 8.0, tab.center().y),
+                vec2(16.0, 16.0),
+            );
+            let close_resp = ui
+                .interact(close_box, ui.id().with(("close-doc", i)), Sense::click())
+                .on_hover_text("Close");
             if resp.drag_started() {
                 let grab = pointer.map_or(0.0, |p| p.x - tab.left());
-                self.tab_drag = Some(TabDrag { grab, stepped: ui.input(|i| i.time) });
+                self.tab_drag = Some(TabDrag {
+                    grab,
+                    stepped: ui.input(|i| i.time),
+                });
                 show = Some(i);
             } else if close_resp.clicked() {
                 close = Some(i);
@@ -1980,33 +2362,66 @@ impl Editor {
                 continue;
             }
             let hot = !dragging && (resp.hovered() || close_resp.hovered());
-            paint_doc_tab(&tab_painter, tab, galley.clone(), front, hot, close_resp.hovered() && !dragging);
+            paint_doc_tab(
+                &tab_painter,
+                tab,
+                galley.clone(),
+                front,
+                hot,
+                close_resp.hovered() && !dragging,
+            );
         }
         if !fits {
-            let button = Rect::from_min_size(pos2(row.right(), rect.top()), vec2(OVERFLOW_W, rect.height()));
+            let button = Rect::from_min_size(
+                pos2(row.right(), rect.top()),
+                vec2(OVERFLOW_W, rect.height()),
+            );
             let resp = ui.interact(button, ui.id().with("doc-tabs-more"), Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "More documents"));
+            resp.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "More documents")
+            });
             let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
             if open || resp.hovered() {
-                painter.rect_filled(button.shrink2(vec2(2.0, 4.0)), 2.0, if open { theme::BUTTON_ACTIVE } else { theme::BUTTON_HOVER });
+                painter.rect_filled(
+                    button.shrink2(vec2(2.0, 4.0)),
+                    2.0,
+                    if open {
+                        theme::BUTTON_ACTIVE
+                    } else {
+                        theme::BUTTON_HOVER
+                    },
+                );
             }
-            crate::icons::paint(&painter, Rect::from_center_size(button.center(), vec2(18.0, 18.0)), Icon::ChevronsRight, theme::TEXT);
-            let titles: Vec<(usize, String)> = self.documents().into_iter().enumerate().filter(|(i, _)| !(first..end).contains(i)).map(|(i, (t, d))| (i, if d { format!("{t}*") } else { t.to_string() })).collect();
-            egui::Popup::menu(&resp).style(theme::menu_style).show(|ui| {
-                for (i, title) in &titles {
-                    if theme::menu_item(ui, true, title, "").clicked() {
-                        show = Some(*i);
+            crate::icons::paint(
+                &painter,
+                Rect::from_center_size(button.center(), vec2(18.0, 18.0)),
+                Icon::ChevronsRight,
+                theme::TEXT,
+            );
+            let titles: Vec<(usize, String)> = self
+                .documents()
+                .into_iter()
+                .enumerate()
+                .filter(|(i, _)| !(first..end).contains(i))
+                .map(|(i, (t, d))| (i, if d { format!("{t}*") } else { t.to_string() }))
+                .collect();
+            egui::Popup::menu(&resp)
+                .style(theme::menu_style)
+                .show(|ui| {
+                    for (i, title) in &titles {
+                        if theme::menu_item(ui, true, title, "").clicked() {
+                            show = Some(*i);
+                        }
                     }
-                }
-            });
+                });
         }
-        if let (Some(drag), Some(p)) = (&self.tab_drag, pointer) {
-            if (first..end).contains(&self.active) {
-                let (galley, w) = &tabs[self.active];
-                let left = (p.x - drag.grab).clamp(row.left(), (row.right() - w).max(row.left()));
-                let tab = Rect::from_min_size(pos2(left, rect.top()), vec2(*w, rect.height()));
-                paint_doc_tab(&tab_painter, tab, galley.clone(), true, false, false);
-            }
+        if let (Some(drag), Some(p)) = (&self.tab_drag, pointer)
+            && (first..end).contains(&self.active)
+        {
+            let (galley, w) = &tabs[self.active];
+            let left = (p.x - drag.grab).clamp(row.left(), (row.right() - w).max(row.left()));
+            let tab = Rect::from_min_size(pos2(left, rect.top()), vec2(*w, rect.height()));
+            paint_doc_tab(&tab_painter, tab, galley.clone(), true, false, false);
         }
         if let Some(i) = close {
             // A tab behind closes as the one in front does: in front, asking about unsaved changes.
@@ -2050,7 +2465,9 @@ impl Editor {
     /// While a tab is dragged: past the middle of the tab beside it, the two change places;
     /// held past the end of the row, it steps into the hidden tab's place there now and then.
     fn drag_tab(&mut self, ui: &Ui, slots: &[Rect], first: usize, end: usize, row: Rect) {
-        let Some(drag) = &mut self.tab_drag else { return };
+        let Some(drag) = &mut self.tab_drag else {
+            return;
+        };
         let (down, now) = ui.input(|i| (i.pointer.primary_down(), i.time));
         let Some(p) = ui.ctx().pointer_latest_pos().filter(|_| down) else {
             self.tab_drag = None;
@@ -2119,7 +2536,11 @@ impl Editor {
                 })
                 .inner
             });
-            let answer = if modal.should_close() { Some(Answer::Cancel) } else { modal.inner };
+            let answer = if modal.should_close() {
+                Some(Answer::Cancel)
+            } else {
+                modal.inner
+            };
             if let Some(answer) = answer {
                 self.resolve(answer, ctx);
             }
@@ -2131,7 +2552,10 @@ impl Editor {
                 ui.add_space(6.0);
                 ui.label(message);
                 ui.add_space(10.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| theme::cta_button(ui, "   OK   ").clicked()).inner
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    theme::cta_button(ui, "   OK   ").clicked()
+                })
+                .inner
             });
             if modal.inner || modal.should_close() {
                 self.error = None;
@@ -2148,11 +2572,18 @@ impl Editor {
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new("AnimX").heading().strong());
                         ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-                        ui.label(egui::RichText::new("An open-source animation editor.").font(theme::italic(12.0)).color(theme::TEXT_DIM));
+                        ui.label(
+                            egui::RichText::new("An open-source animation editor.")
+                                .font(theme::italic(12.0))
+                                .color(theme::TEXT_DIM),
+                        );
                     });
                 });
                 ui.add_space(8.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| theme::cta_button(ui, "   OK   ").clicked()).inner
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    theme::cta_button(ui, "   OK   ").clicked()
+                })
+                .inner
             });
             if modal.inner || modal.should_close() {
                 self.about = false;
@@ -2175,20 +2606,47 @@ struct TabDrag {
 
 /// A document tab: filled when `front`, its label lighter when `front` or `hot` (hovered),
 /// and its close box then, `close_hot` when the pointer is on it.
-fn paint_doc_tab(painter: &egui::Painter, tab: Rect, galley: std::sync::Arc<egui::Galley>, front: bool, hot: bool, close_hot: bool) {
+fn paint_doc_tab(
+    painter: &egui::Painter,
+    tab: Rect,
+    galley: std::sync::Arc<egui::Galley>,
+    front: bool,
+    hot: bool,
+    close_hot: bool,
+) {
     if front {
         painter.rect_filled(tab, CornerRadius::ZERO, theme::PANEL_BG);
     }
     painter.vline(tab.right(), tab.y_range(), Stroke::new(1.0, theme::APP_BG));
-    let color = if front { Color32::WHITE } else if hot { theme::TEXT } else { theme::TEXT_DIM };
-    painter.galley(pos2(tab.left() + 10.0, tab.center().y - galley.size().y / 2.0), galley, color);
+    let color = if front {
+        Color32::WHITE
+    } else if hot {
+        theme::TEXT
+    } else {
+        theme::TEXT_DIM
+    };
+    painter.galley(
+        pos2(tab.left() + 10.0, tab.center().y - galley.size().y / 2.0),
+        galley,
+        color,
+    );
     if front || hot {
-        let close_box = Rect::from_center_size(pos2(tab.right() - 6.0 - 8.0, tab.center().y), vec2(16.0, 16.0));
+        let close_box = Rect::from_center_size(
+            pos2(tab.right() - 6.0 - 8.0, tab.center().y),
+            vec2(16.0, 16.0),
+        );
         if close_hot {
             painter.rect_filled(close_box, 2.0, theme::BUTTON_ACTIVE);
         }
         let c = close_box.shrink(4.0);
-        let stroke = Stroke::new(1.5, if close_hot { Color32::WHITE } else { theme::TEXT });
+        let stroke = Stroke::new(
+            1.5,
+            if close_hot {
+                Color32::WHITE
+            } else {
+                theme::TEXT
+            },
+        );
         painter.line_segment([c.left_top(), c.right_bottom()], stroke);
         painter.line_segment([c.right_top(), c.left_bottom()], stroke);
     }
@@ -2198,8 +2656,24 @@ fn paint_doc_tab(painter: &egui::Painter, tab: Rect, galley: std::sync::Arc<egui
 /// that leave the selection be. The rest are the field's (Ctrl+A, Z...) or wait.
 pub fn runs_while_typing(a: Action) -> bool {
     use Action::*;
-    matches!(a, New | Open | OpenRecent(_) | Close | CloseAll | Save | SaveAs | Exit | Publish | TestMovie | DocumentSettings | Show(_) | About)
-        || matches!(a, ZoomIn | ZoomOut | Zoom(_) | FitInWindow | ShowAll | OnionSkin)
+    matches!(
+        a,
+        New | Open
+            | OpenRecent(_)
+            | Close
+            | CloseAll
+            | Save
+            | SaveAs
+            | Exit
+            | Publish
+            | TestMovie
+            | DocumentSettings
+            | Show(_)
+            | About
+    ) || matches!(
+        a,
+        ZoomIn | ZoomOut | Zoom(_) | FitInWindow | ShowAll | OnionSkin
+    )
 }
 
 /// An egui color as the document's straight RGBA.
@@ -2212,12 +2686,21 @@ fn recent_file() -> Option<PathBuf> {
     if cfg!(test) {
         return None;
     }
-    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("AnimX").join("recent.txt"))
+    Some(
+        PathBuf::from(std::env::var_os("APPDATA")?)
+            .join("AnimX")
+            .join("recent.txt"),
+    )
 }
 
 fn load_recent() -> Vec<PathBuf> {
-    let text = recent_file().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
-    text.lines().filter(|l| !l.is_empty()).map(PathBuf::from).collect()
+    let text = recent_file()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .unwrap_or_default();
+    text.lines()
+        .filter(|l| !l.is_empty())
+        .map(PathBuf::from)
+        .collect()
 }
 
 impl eframe::App for Editor {
@@ -2237,10 +2720,16 @@ impl eframe::App for Editor {
             self.end_gesture();
         }
         let title = match self.home.doc_open {
-            true => format!("{}{} - AnimX", self.title, if self.dirty { "*" } else { "" }),
+            true => format!(
+                "{}{} - AnimX",
+                self.title,
+                if self.dirty { "*" } else { "" }
+            ),
             false => "AnimX".to_string(),
         };
-        if ctx.data_mut(|d| d.get_temp::<String>(egui::Id::new("window-title"))) != Some(title.clone()) {
+        if ctx.data_mut(|d| d.get_temp::<String>(egui::Id::new("window-title")))
+            != Some(title.clone())
+        {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             ctx.data_mut(|d| d.insert_temp(egui::Id::new("window-title"), title));
         }
@@ -2259,39 +2748,63 @@ impl eframe::App for Editor {
         if self.show_tools && !self.home.shown {
             let width = tools::width(self, ui.available_height() - 1.0);
             // A 1 px line of the window's frame shows along the column's outer edge.
-            let panel = egui::Panel::left("tools").exact_size(1.0 + width + gap as f32).resizable(false).show_separator_line(false);
-            panel.frame(theme::dock_frame(1, gap, 1)).show(ui, |ui| tools::panel(ui, self));
+            let panel = egui::Panel::left("tools")
+                .exact_size(1.0 + width + gap as f32)
+                .resizable(false)
+                .show_separator_line(false);
+            panel
+                .frame(theme::dock_frame(1, gap, 1))
+                .show(ui, |ui| tools::panel(ui, self));
         }
         if self.show_right && !self.home.shown {
-            let panel = egui::Panel::right("properties").default_size(300.0).size_range(250.0..=640.0).show_separator_line(false);
+            let panel = egui::Panel::right("properties")
+                .default_size(300.0)
+                .size_range(250.0..=640.0)
+                .show_separator_line(false);
             panel.frame(theme::dock_frame(gap, 0, 1)).show(ui, |ui| {
                 theme::dock_strip(ui, Icon::ChevronsRight);
                 panels::right(ui, self);
             });
             // Collapsed panels, as icons, just left of Properties.
-            let strip = egui::Panel::right("panel-icons").exact_size(36.0 + gap as f32).resizable(false).show_separator_line(false);
+            let strip = egui::Panel::right("panel-icons")
+                .exact_size(36.0 + gap as f32)
+                .resizable(false)
+                .show_separator_line(false);
             strip.frame(theme::dock_frame(gap, 0, 1)).show(ui, |ui| {
                 theme::dock_strip(ui, Icon::ChevronsLeft);
                 panels::icon_strip(ui, self);
             });
         }
         // The document column: tabs, edit bar and stage, with the Timeline under them.
-        egui::CentralPanel::default().frame(Frame::NONE.outer_margin(egui::Margin { top: 1, ..Default::default() })).show(ui, |ui| {
-            // Home takes the place of the whole workspace below the app bar.
-            if self.home.shown {
-                return crate::home::screen(ui, self);
-            }
-            egui::Panel::top("doc-tabs")
-                .exact_size(theme::DOC_TABS_H)
-                .frame(Frame::NONE.fill(theme::BAR))
-                .show_separator_line(false)
-                .show(ui, |ui| self.doc_tabs(ui));
-            if self.show_bottom {
-                let panel = egui::Panel::bottom("timeline").default_size(280.0).size_range(120.0..=720.0).resizable(!self.tl.locked).show_separator_line(false);
-                panel.frame(theme::dock_frame(0, 0, gap)).show(ui, |ui| timeline::panel(ui, self));
-            }
-            egui::CentralPanel::default().frame(Frame::NONE.fill(theme::PASTEBOARD)).show(ui, |ui| stage::panel(ui, self));
-        });
+        egui::CentralPanel::default()
+            .frame(Frame::NONE.outer_margin(egui::Margin {
+                top: 1,
+                ..Default::default()
+            }))
+            .show(ui, |ui| {
+                // Home takes the place of the whole workspace below the app bar.
+                if self.home.shown {
+                    return crate::home::screen(ui, self);
+                }
+                egui::Panel::top("doc-tabs")
+                    .exact_size(theme::DOC_TABS_H)
+                    .frame(Frame::NONE.fill(theme::BAR))
+                    .show_separator_line(false)
+                    .show(ui, |ui| self.doc_tabs(ui));
+                if self.show_bottom {
+                    let panel = egui::Panel::bottom("timeline")
+                        .default_size(280.0)
+                        .size_range(120.0..=720.0)
+                        .resizable(!self.tl.locked)
+                        .show_separator_line(false);
+                    panel
+                        .frame(theme::dock_frame(0, 0, gap))
+                        .show(ui, |ui| timeline::panel(ui, self));
+                }
+                egui::CentralPanel::default()
+                    .frame(Frame::NONE.fill(theme::PASTEBOARD))
+                    .show(ui, |ui| stage::panel(ui, self));
+            });
         self.dialogs(&ctx);
         timeline::dialogs(&ctx, self);
         crate::tweens::dialogs(&ctx, self);
@@ -2327,14 +2840,19 @@ pub(crate) mod testkit {
 
     /// The editor on the tween fixture; `renderer` adds a GPU renderer for `screenshot`.
     pub fn harness(renderer: bool) -> Harness<'static, Editor> {
-        let builder = Harness::builder().with_size(vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0);
+        let builder = Harness::builder()
+            .with_size(vec2(1600.0, 900.0))
+            .with_step_dt(1.0 / 60.0);
         let builder = if renderer { builder.wgpu() } else { builder };
         builder.build_eframe(|cc| Editor::new(&cc.egui_ctx, Some(fixture())))
     }
 
     /// The editor on a new, empty 550×400 document, run until idle.
     pub fn blank() -> Harness<'static, Editor> {
-        let mut h = Harness::builder().with_size(vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0).build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
+        let mut h = Harness::builder()
+            .with_size(vec2(1600.0, 900.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         // Launching shows Home; the tests draw on Animate's classic stage size.
         h.state_mut().new_document(550.0, 400.0, 24.0);
         h.run();
@@ -2364,7 +2882,9 @@ pub(crate) mod testkit {
     /// Presses at the first point, moves through the rest, releases at the last.
     pub fn mouse_path(h: &mut Harness<'_, Editor>, points: &[(f32, f32)]) {
         let screen: Vec<_> = points.iter().map(|&p| on_stage(h, p)).collect();
-        let (Some(&first), Some(&last)) = (screen.first(), screen.last()) else { return };
+        let (Some(&first), Some(&last)) = (screen.first(), screen.last()) else {
+            return;
+        };
         h.hover_at(first);
         h.step();
         h.drag_at(first);
@@ -2395,11 +2915,19 @@ pub(crate) mod testkit {
         let ed = h.state();
         let rows = ed.layer_rows;
         let x = rows.right() + (frame as f32 - ed.first_visible_frame + 0.5) * ed.cell_w;
-        egui::pos2(x, rows.top() + (layer as f32 - ed.first_visible_layer + 0.5) * ed.tl.row_h)
+        egui::pos2(
+            x,
+            rows.top() + (layer as f32 - ed.first_visible_layer + 0.5) * ed.tl.row_h,
+        )
     }
 
     /// Presses at `a`, moves to `b` in steps and releases there, with `mods` held.
-    pub fn screen_drag(h: &mut Harness<'_, Editor>, a: egui::Pos2, b: egui::Pos2, mods: egui::Modifiers) {
+    pub fn screen_drag(
+        h: &mut Harness<'_, Editor>,
+        a: egui::Pos2,
+        b: egui::Pos2,
+        mods: egui::Modifiers,
+    ) {
         h.event(egui::Event::ModifiersChanged(mods));
         h.hover_at(a);
         h.step();
@@ -2426,13 +2954,22 @@ pub(crate) mod testkit {
     }
 
     /// Clicks a timeline cell, (layer, frame), with `mods` held.
-    pub fn click_cell(h: &mut Harness<'_, Editor>, (layer, frame): (usize, u32), mods: egui::Modifiers) {
+    pub fn click_cell(
+        h: &mut Harness<'_, Editor>,
+        (layer, frame): (usize, u32),
+        mods: egui::Modifiers,
+    ) {
         let p = cell(h, layer, frame);
         screen_click(h, p, mods);
     }
 
     /// Drags from one timeline cell to another with `mods` held.
-    pub fn drag_cells(h: &mut Harness<'_, Editor>, from: (usize, u32), to: (usize, u32), mods: egui::Modifiers) {
+    pub fn drag_cells(
+        h: &mut Harness<'_, Editor>,
+        from: (usize, u32),
+        to: (usize, u32),
+        mods: egui::Modifiers,
+    ) {
         let (a, b) = (cell(h, from.0, from.1), cell(h, to.0, to.1));
         screen_drag(h, a, b, mods);
     }
@@ -2449,7 +2986,9 @@ pub(crate) mod testkit {
                 std::fs::read(&self.0).map_err(|e| e.to_string())
             }
         }
-        h.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(path)));
+        h.input_mut()
+            .dropped_files
+            .push(std::sync::Arc::new(Dropped(path)));
         h.step();
     }
 
@@ -2472,14 +3011,20 @@ pub(crate) mod testkit {
     /// renderer; the pointer, if over the window, is drawn too.
     pub fn rendered(h: &mut Harness<'_, Editor>) -> ColorImage {
         let image = h.render().expect("render");
-        ColorImage::from_rgba_unmultiplied([image.width() as usize, image.height() as usize], image.as_raw())
+        ColorImage::from_rgba_unmultiplied(
+            [image.width() as usize, image.height() as usize],
+            image.as_raw(),
+        )
     }
 
     /// The texts painted last frame, each with the part of it that shows.
     pub fn painted_texts(h: &Harness<'_, Editor>) -> Vec<(String, Rect)> {
         fn walk(shape: &egui::Shape, clip: Rect, out: &mut Vec<(String, Rect)>) {
             match shape {
-                egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.visual_bounding_rect().intersect(clip))),
+                egui::Shape::Text(t) => out.push((
+                    t.galley.text().to_string(),
+                    t.visual_bounding_rect().intersect(clip),
+                )),
                 egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, clip, out)),
                 _ => {}
             }
@@ -2511,7 +3056,11 @@ mod tests {
         h.step();
         assert!(h.state().playing.is_some());
         h.state_mut().set_frame(99);
-        assert_eq!((h.state().frame, h.state().playing), (99, None), "scrubbing stops playback, and may pass the last frame");
+        assert_eq!(
+            (h.state().frame, h.state().playing),
+            (99, None),
+            "scrubbing stops playback, and may pass the last frame"
+        );
         h.run();
     }
 
@@ -2539,7 +3088,6 @@ mod tests {
         assert_eq!(ed.timeline().layers.len(), 4);
     }
 
-
     #[test]
     fn draw_select_move_undo_delete() {
         let mut h = blank();
@@ -2550,7 +3098,10 @@ mod tests {
         assert_eq!(ed.all_elements().len(), 1, "one rectangle drawn");
         let b = shape_bounds(ed);
         // The 1 px stroke sticks out half a pixel; pointer positions round to the screen grid.
-        assert!((b.min.0 - 99.5).abs() < 1.0 && (b.max.1 - 150.5).abs() < 1.0, "{b:?}");
+        assert!(
+            (b.min.0 - 99.5).abs() < 1.0 && (b.max.1 - 150.5).abs() < 1.0,
+            "{b:?}"
+        );
 
         h.state_mut().tool = Tool::Selection;
         mouse_click(&mut h, (150.0, 125.0));
@@ -2558,11 +3109,17 @@ mod tests {
 
         mouse_drag(&mut h, (150.0, 125.0), (170.0, 145.0));
         let b = shape_bounds(h.state());
-        assert!((b.min.0 - 119.5).abs() < 1.0 && (b.min.1 - 119.5).abs() < 1.0, "moved by (20, 20): {b:?}");
+        assert!(
+            (b.min.0 - 119.5).abs() < 1.0 && (b.min.1 - 119.5).abs() < 1.0,
+            "moved by (20, 20): {b:?}"
+        );
 
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
         h.step();
-        assert!((shape_bounds(h.state()).min.0 - 99.5).abs() < 1.0, "undo puts it back");
+        assert!(
+            (shape_bounds(h.state()).min.0 - 99.5).abs() < 1.0,
+            "undo puts it back"
+        );
 
         // F6 on frame 1's keyframe makes frame 2 a keyframe holding a copy.
         h.key_press(egui::Key::F6);
@@ -2574,7 +3131,10 @@ mod tests {
         mouse_click(&mut h, (150.0, 125.0));
         h.key_press(egui::Key::Delete);
         h.step();
-        assert!(h.state().all_elements().is_empty(), "Delete removes the selection");
+        assert!(
+            h.state().all_elements().is_empty(),
+            "Delete removes the selection"
+        );
     }
 
     #[test]
@@ -2595,7 +3155,10 @@ mod tests {
         assert!(ed.doc.library.contains_key("Symbol 1"));
         let r = ed.selection[0];
         let el = &ed.timeline().layers[r.layer].frames[r.keyframe].elements[r.element];
-        assert!(matches!(el, Element::Instance(i) if i.symbol == "Symbol 1"), "the stage now holds an instance");
+        assert!(
+            matches!(el, Element::Instance(i) if i.symbol == "Symbol 1"),
+            "the stage now holds an instance"
+        );
     }
 
     #[test]
@@ -2609,7 +3172,10 @@ mod tests {
         h.key_press(egui::Key::Enter);
         h.step();
         let ed = h.state();
-        assert_eq!((ed.timeline().layers[0].name.as_str(), ed.renaming.is_none()), ("Background", true));
+        assert_eq!(
+            (ed.timeline().layers[0].name.as_str(), ed.renaming.is_none()),
+            ("Background", true)
+        );
         assert!(ed.can_undo());
     }
 
@@ -2618,7 +3184,14 @@ mod tests {
         use crate::timeline::ROW_H;
         let mut h = harness(false);
         h.run();
-        let names = |h: &Harness<'_, Editor>| h.state().timeline().layers.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
+        let names = |h: &Harness<'_, Editor>| {
+            h.state()
+                .timeline()
+                .layers
+                .iter()
+                .map(|l| l.name.clone())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(names(&h), ["Blink", "Ball", "Background"]);
         let rows = h.state().layer_rows;
         let at = |y: f32| egui::pos2(rows.left() + 60.0, rows.top() + y);
@@ -2639,7 +3212,11 @@ mod tests {
 
     /// Each layer's keyframes as (index, duration).
     fn keys(ed: &Editor) -> Vec<Vec<(u32, u32)>> {
-        ed.timeline().layers.iter().map(|l| l.frames.iter().map(|k| (k.index, k.duration)).collect()).collect()
+        ed.timeline()
+            .layers
+            .iter()
+            .map(|l| l.frames.iter().map(|k| (k.index, k.duration)).collect())
+            .collect()
     }
 
     #[test]
@@ -2648,18 +3225,25 @@ mod tests {
         let mut h = harness(false);
         h.run();
         let before = keys(h.state());
-        assert_eq!(before, [vec![(0, 11)], vec![(0, 10), (10, 1)], vec![(0, 11)]]);
+        assert_eq!(
+            before,
+            [vec![(0, 11)], vec![(0, 10), (10, 1)], vec![(0, 11)]]
+        );
 
         // Dragging across cells selects a block of layers and frames; the playhead follows the press.
         drag_cells(&mut h, (0, 2), (1, 4), Modifiers::NONE);
         let ed = h.state();
-        let block: BTreeSet<(usize, u32)> = (0..2).flat_map(|l| (2..5).map(move |f| (l, f))).collect();
+        let block: BTreeSet<(usize, u32)> =
+            (0..2).flat_map(|l| (2..5).map(move |f| (l, f))).collect();
         assert_eq!((&ed.tl.sel, ed.layer, ed.frame), (&block, 0, 2));
 
         // F5 inserts as many frames as are selected, on each selected layer.
         h.key_press(Key::F5);
         h.step();
-        assert_eq!(keys(h.state()), [vec![(0, 14)], vec![(0, 13), (13, 1)], vec![(0, 11)]]);
+        assert_eq!(
+            keys(h.state()),
+            [vec![(0, 14)], vec![(0, 13), (13, 1)], vec![(0, 11)]]
+        );
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         h.step();
         assert_eq!(keys(h.state()), before);
@@ -2685,7 +3269,10 @@ mod tests {
         h.key_press_modifiers(Modifiers::ALT, Key::Backspace);
         h.step();
         let ball = &h.state().timeline().layers[1].frames;
-        assert!(ball.len() == 1 && ball[0].elements.is_empty() && ball[0].duration == 11, "{ball:?}");
+        assert!(
+            ball.len() == 1 && ball[0].elements.is_empty() && ball[0].duration == 11,
+            "{ball:?}"
+        );
 
         // Copy two frames of Blink and paste them over Background's frames 5 and 6.
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
@@ -2698,17 +3285,45 @@ mod tests {
         h.state_mut().run(Action::PasteOverwriteFrames, &ctx);
         let ed = h.state();
         assert_eq!(keys(ed)[2], [(0, 5), (5, 2), (7, 4)]);
-        assert_eq!(ed.timeline().layers[2].frames[1].elements, ed.timeline().layers[0].frames[0].elements);
+        assert_eq!(
+            ed.timeline().layers[2].frames[1].elements,
+            ed.timeline().layers[0].frames[0].elements
+        );
     }
 
     #[test]
     fn timeline_commands_on_odd_timelines() {
         use Action::*;
         let all = [
-            InsertFrame, RemoveFrames, InsertKeyframe, InsertBlankKeyframe, ClearKeyframe, CreateClassicTween, RemoveTween,
-            ConvertToKeyframes, ConvertToBlankKeyframes, CopyFrames, CutFrames, PasteFrames, PasteOverwriteFrames, ClearFrames,
-            SelectAllFrames, ReverseFrames, PrevKeyframe, NextKeyframe, CopyLayers, DuplicateLayers, CutLayers, PasteLayers,
-            ShowAllLayers, LockOthers, HideOthers, ToggleGuide, LayerProperties, DeleteLayer, NewFolder,
+            InsertFrame,
+            RemoveFrames,
+            InsertKeyframe,
+            InsertBlankKeyframe,
+            ClearKeyframe,
+            CreateClassicTween,
+            RemoveTween,
+            ConvertToKeyframes,
+            ConvertToBlankKeyframes,
+            CopyFrames,
+            CutFrames,
+            PasteFrames,
+            PasteOverwriteFrames,
+            ClearFrames,
+            SelectAllFrames,
+            ReverseFrames,
+            PrevKeyframe,
+            NextKeyframe,
+            CopyLayers,
+            DuplicateLayers,
+            CutLayers,
+            PasteLayers,
+            ShowAllLayers,
+            LockOthers,
+            HideOthers,
+            ToggleGuide,
+            LayerProperties,
+            DeleteLayer,
+            NewFolder,
         ];
         // The playhead past the end; no layers at all; only a folder.
         let setups: [fn(&mut Editor); 3] = [
@@ -2748,9 +3363,17 @@ mod tests {
         // Plain Ctrl+C is the stage's Copy, not Copy Frames.
         clipboard(&mut h, Modifiers::COMMAND, egui::Event::Copy);
         assert!(!timeline::available(h.state(), Action::PasteFrames));
-        clipboard(&mut h, Modifiers::COMMAND | Modifiers::ALT, egui::Event::Copy);
+        clipboard(
+            &mut h,
+            Modifiers::COMMAND | Modifiers::ALT,
+            egui::Event::Copy,
+        );
         click_cell(&mut h, (2, 3), Modifiers::NONE);
-        clipboard(&mut h, Modifiers::COMMAND | Modifiers::ALT, egui::Event::Paste("AnimX frames".into()));
+        clipboard(
+            &mut h,
+            Modifiers::COMMAND | Modifiers::ALT,
+            egui::Event::Paste("AnimX frames".into()),
+        );
         assert_eq!(keys(h.state())[2], [(0, 3), (3, 1), (4, 8)]);
     }
 
@@ -2764,15 +3387,24 @@ mod tests {
         drag_cells(&mut h, (1, 10), (1, 14), Modifiers::NONE);
         let ed = h.state();
         assert_eq!(keys(ed)[1], [(0, 14), (14, 1)]);
-        assert!(matches!(ed.timeline().layers[1].frames[0].tween, animx_core::doc::Tween::Classic { .. }));
-        assert_eq!((ed.tl.sel.iter().copied().collect::<Vec<_>>(), ed.layer), (vec![(1, 14)], 1));
+        assert!(matches!(
+            ed.timeline().layers[1].frames[0].tween,
+            animx_core::doc::Tween::Classic { .. }
+        ));
+        assert_eq!(
+            (ed.tl.sel.iter().copied().collect::<Vec<_>>(), ed.layer),
+            (vec![(1, 14)], 1)
+        );
 
         // Alt+drag copies Blink's keyframe to frame 5.
         click_cell(&mut h, (0, 0), Modifiers::NONE);
         drag_cells(&mut h, (0, 0), (0, 5), Modifiers::ALT);
         let ed = h.state();
         assert_eq!(keys(ed)[0], [(0, 5), (5, 6)]);
-        assert_eq!(ed.timeline().layers[0].frames[0].elements, ed.timeline().layers[0].frames[1].elements);
+        assert_eq!(
+            ed.timeline().layers[0].frames[0].elements,
+            ed.timeline().layers[0].frames[1].elements
+        );
         assert!(ed.can_undo());
     }
 
@@ -2800,7 +3432,10 @@ mod tests {
         screen_drag(&mut h, strip(5.0), strip(8.5), Modifiers::NONE);
         assert_eq!(h.state().tl.loop_range, Some((2, 8)));
         screen_click(&mut h, strip(11.5), Modifiers::NONE);
-        assert_eq!((h.state().tl.loop_range, h.state().frame), (Some((2, 8)), 10));
+        assert_eq!(
+            (h.state().tl.loop_range, h.state().frame),
+            (Some((2, 8)), 10)
+        );
         screen_drag(&mut h, strip(5.5), strip(7.5), Modifiers::NONE);
         assert_eq!(h.state().tl.loop_range, Some((5, 7)));
 
@@ -2811,17 +3446,35 @@ mod tests {
         assert!(h.state().timeline().layers.iter().all(|l| !l.visible()));
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         h.step();
-        assert!(h.state().timeline().layers.iter().all(|l| l.visible()), "one undo step for the whole drag");
+        assert!(
+            h.state().timeline().layers.iter().all(|l| l.visible()),
+            "one undo step for the whole drag"
+        );
         screen_click(&mut h, eye(1.5), Modifiers::ALT);
-        let shown: Vec<bool> = h.state().timeline().layers.iter().map(|l| l.visible()).collect();
+        let shown: Vec<bool> = h
+            .state()
+            .timeline()
+            .layers
+            .iter()
+            .map(|l| l.visible())
+            .collect();
         assert_eq!(shown, [false, true, false]);
         screen_click(&mut h, eye(1.5), Modifiers::ALT);
-        assert!(h.state().timeline().layers.iter().all(|l| l.visible()), "Alt+click again restores");
+        assert!(
+            h.state().timeline().layers.iter().all(|l| l.visible()),
+            "Alt+click again restores"
+        );
 
         // New Folder, then Delete removes the selected layers.
         h.state_mut().run(Action::NewFolder, &ctx);
         let ed = h.state();
-        assert_eq!((ed.timeline().layers[0].kind, ed.timeline().layers[0].name.as_str()), (LayerKind::Folder, "Folder_1"));
+        assert_eq!(
+            (
+                ed.timeline().layers[0].kind,
+                ed.timeline().layers[0].name.as_str()
+            ),
+            (LayerKind::Folder, "Folder_1")
+        );
         h.state_mut().run(Action::DeleteLayer, &ctx);
         assert_eq!(h.state().timeline().layers.len(), 3);
     }
@@ -2896,12 +3549,31 @@ mod tests {
         mouse_drag(&mut h, (120.0, 110.0), (140.0, 130.0));
         let sym = &h.state().doc.library["Symbol 1"].timeline;
         assert_eq!(sym.layers[0].frames[0].elements.len(), 2);
-        let b = hit::bounds(&h.state().doc, sym, 0, &[hit::ElementRef { layer: 0, keyframe: 0, element: 1 }]).unwrap();
-        assert!((b.min.0 - 20.0).abs() < 1.5 && (b.min.1 - 10.0).abs() < 1.5, "symbol coordinates: {b:?}");
+        let b = hit::bounds(
+            &h.state().doc,
+            sym,
+            0,
+            &[hit::ElementRef {
+                layer: 0,
+                keyframe: 0,
+                element: 1,
+            }],
+        )
+        .unwrap();
+        assert!(
+            (b.min.0 - 20.0).abs() < 1.5 && (b.min.1 - 10.0).abs() < 1.5,
+            "symbol coordinates: {b:?}"
+        );
 
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
         h.step();
-        assert_eq!(h.state().doc.library["Symbol 1"].timeline.layers[0].frames[0].elements.len(), 1, "undo inside the symbol");
+        assert_eq!(
+            h.state().doc.library["Symbol 1"].timeline.layers[0].frames[0]
+                .elements
+                .len(),
+            1,
+            "undo inside the symbol"
+        );
         h.state_mut().exit_symbol();
         assert!(h.state().editing.is_empty());
         assert_eq!(h.state().timeline().name, "Scene 1");
@@ -2919,20 +3591,34 @@ mod tests {
         h.state_mut().run(Action::Close, &ctx);
         assert_eq!(h.state().confirm, Some(Action::Close));
         h.state_mut().resolve(Answer::Cancel, &ctx);
-        assert_eq!((h.state().all_elements().len(), h.state().confirm), (1, None));
+        assert_eq!(
+            (h.state().all_elements().len(), h.state().confirm),
+            (1, None)
+        );
 
         let dir = std::env::temp_dir().join(format!("animx-save-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("drawing.fla");
         assert!(h.state_mut().save_to(path.clone()), "{:?}", h.state().error);
-        assert_eq!((h.state().title.as_str(), h.state().dirty), ("drawing.fla", false));
+        assert_eq!(
+            (h.state().title.as_str(), h.state().dirty),
+            ("drawing.fla", false)
+        );
 
         // Saved, so Close goes straight through to Home; then reopen the file.
         h.state_mut().run(Action::Close, &ctx);
-        assert!(h.state().confirm.is_none() && h.state().home.shown && h.state().all_elements().is_empty());
+        assert!(
+            h.state().confirm.is_none()
+                && h.state().home.shown
+                && h.state().all_elements().is_empty()
+        );
         h.state_mut().open(path.clone());
         h.step();
-        assert_eq!(h.state().all_elements().len(), 1, "the rectangle came back from the .fla");
+        assert_eq!(
+            h.state().all_elements().len(),
+            1,
+            "the rectangle came back from the .fla"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -2948,14 +3634,25 @@ mod tests {
         h.state_mut().set_frame(5);
         h.state_mut().zoom_to(2.0);
         let ed = h.state();
-        assert_eq!((ed.title.as_str(), ed.active_document(), ed.can_undo()), ("tween", 1, false));
+        assert_eq!(
+            (ed.title.as_str(), ed.active_document(), ed.can_undo()),
+            ("tween", 1, false)
+        );
         assert_eq!(ed.documents(), [("Untitled-1", true), ("tween", false)]);
 
         // Ctrl+Tab goes back to the drawing, its rectangle and its undo with it.
         h.key_press_modifiers(Modifiers::COMMAND, Key::Tab);
         h.run();
         let ed = h.state();
-        assert_eq!((ed.title.as_str(), ed.all_elements().len(), ed.frame, ed.zoom), ("Untitled-1", 1, 0, 1.0));
+        assert_eq!(
+            (
+                ed.title.as_str(),
+                ed.all_elements().len(),
+                ed.frame,
+                ed.zoom
+            ),
+            ("Untitled-1", 1, 0, 1.0)
+        );
         h.state_mut().run(Action::Undo, &ctx);
         assert!(h.state().all_elements().is_empty());
 
@@ -2963,13 +3660,23 @@ mod tests {
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::Tab);
         h.run();
         let ed = h.state();
-        assert_eq!((ed.title.as_str(), ed.frame, ed.zoom, ed.can_undo()), ("tween", 5, 2.0, false));
+        assert_eq!(
+            (ed.title.as_str(), ed.frame, ed.zoom, ed.can_undo()),
+            ("tween", 5, 2.0, false)
+        );
 
         // Closing it brings the drawing back to the front; closing that one, Home.
         h.state_mut().run(Action::Close, &ctx);
-        assert_eq!((h.state().title.as_str(), h.state().documents().len()), ("Untitled-1", 1));
+        assert_eq!(
+            (h.state().title.as_str(), h.state().documents().len()),
+            ("Untitled-1", 1)
+        );
         h.state_mut().run(Action::Close, &ctx);
-        assert_eq!(h.state().confirm, Some(Action::Close), "the undone rectangle is still a change");
+        assert_eq!(
+            h.state().confirm,
+            Some(Action::Close),
+            "the undone rectangle is still a change"
+        );
         h.state_mut().resolve(Answer::DontSave, &ctx);
         assert!(h.state().home.shown && h.state().documents().is_empty());
     }
@@ -2986,13 +3693,26 @@ mod tests {
         h.state_mut().new_document(550.0, 400.0, 24.0);
         h.run();
         h.state_mut().run(Action::ShowDocument(1), &ctx);
-        assert_eq!(h.state().documents(), [("Untitled-1", true), ("Untitled-2", true), ("Untitled-3", false)]);
+        assert_eq!(
+            h.state().documents(),
+            [
+                ("Untitled-1", true),
+                ("Untitled-2", true),
+                ("Untitled-3", false)
+            ]
+        );
 
         // Close All asks about the one in front, then the next with changes; the clean one just goes.
         h.state_mut().run(Action::CloseAll, &ctx);
-        assert_eq!((h.state().title.as_str(), h.state().confirm), ("Untitled-2", Some(Action::CloseAll)));
+        assert_eq!(
+            (h.state().title.as_str(), h.state().confirm),
+            ("Untitled-2", Some(Action::CloseAll))
+        );
         h.state_mut().resolve(Answer::DontSave, &ctx);
-        assert_eq!((h.state().title.as_str(), h.state().confirm), ("Untitled-1", Some(Action::CloseAll)));
+        assert_eq!(
+            (h.state().title.as_str(), h.state().confirm),
+            ("Untitled-1", Some(Action::CloseAll))
+        );
         // Cancel keeps that one open.
         h.state_mut().resolve(Answer::Cancel, &ctx);
         assert_eq!(h.state().documents(), [("Untitled-1", true)]);
@@ -3015,11 +3735,18 @@ mod tests {
     }
 
     fn titles(ed: &Editor) -> Vec<String> {
-        ed.documents().into_iter().map(|(t, _)| t.to_string()).collect()
+        ed.documents()
+            .into_iter()
+            .map(|(t, _)| t.to_string())
+            .collect()
     }
 
     fn tab_rect(ed: &Editor, i: usize) -> Rect {
-        ed.doc_tab_rects.iter().find(|(d, _)| *d == i).map(|(_, r)| *r).expect("the tab shows")
+        ed.doc_tab_rects
+            .iter()
+            .find(|(d, _)| *d == i)
+            .map(|(_, r)| *r)
+            .expect("the tab shows")
     }
 
     #[test]
@@ -3027,9 +3754,31 @@ mod tests {
         let mut h = documents_open(4);
         let ed = h.state_mut();
         ed.move_document(3, 0);
-        assert_eq!((titles(ed), ed.active_document()), (vec!["Untitled-4".into(), "Untitled-1".into(), "Untitled-2".into(), "Untitled-3".into()], 0));
+        assert_eq!(
+            (titles(ed), ed.active_document()),
+            (
+                vec![
+                    "Untitled-4".into(),
+                    "Untitled-1".into(),
+                    "Untitled-2".into(),
+                    "Untitled-3".into()
+                ],
+                0
+            )
+        );
         ed.move_document(1, 3);
-        assert_eq!((titles(ed), ed.title.as_str()), (vec!["Untitled-4".into(), "Untitled-2".into(), "Untitled-3".into(), "Untitled-1".into()], "Untitled-4"));
+        assert_eq!(
+            (titles(ed), ed.title.as_str()),
+            (
+                vec![
+                    "Untitled-4".into(),
+                    "Untitled-2".into(),
+                    "Untitled-3".into(),
+                    "Untitled-1".into()
+                ],
+                "Untitled-4"
+            )
+        );
         let ctx = h.ctx.clone();
         h.state_mut().run(Action::ShowDocument(3), &ctx);
         assert_eq!(h.state().title, "Untitled-1");
@@ -3053,12 +3802,22 @@ mod tests {
         h.run();
         let ed = h.state();
         assert_eq!(titles(ed), ["Untitled-2", "Untitled-3", "Untitled-1"]);
-        assert_eq!((ed.title.as_str(), ed.active_document(), ed.tab_drag.is_none()), ("Untitled-1", 2, true));
+        assert_eq!(
+            (
+                ed.title.as_str(),
+                ed.active_document(),
+                ed.tab_drag.is_none()
+            ),
+            ("Untitled-1", 2, true)
+        );
         // A click (no drag) only brings a tab to the front.
         let b = tab_rect(h.state(), 0);
         screen_click(&mut h, b.center(), Modifiers::NONE);
         h.run();
-        assert_eq!((titles(h.state())[0].as_str(), h.state().title.as_str()), ("Untitled-2", "Untitled-2"));
+        assert_eq!(
+            (titles(h.state())[0].as_str(), h.state().title.as_str()),
+            ("Untitled-2", "Untitled-2")
+        );
     }
 
     #[test]
@@ -3066,7 +3825,10 @@ mod tests {
         let mut h = documents_open(24);
         let ed = h.state();
         let shown: Vec<usize> = ed.doc_tab_rects.iter().map(|(i, _)| *i).collect();
-        assert!(shown.len() < 24 && shown.contains(&23), "the one in front shows: {shown:?}");
+        assert!(
+            shown.len() < 24 && shown.contains(&23),
+            "the one in front shows: {shown:?}"
+        );
         assert!(!shown.contains(&0));
         // ">>" lists the hidden ones; picking one brings it to the front, and its tab shows.
         h.get_by_label("More documents").click();
@@ -3074,7 +3836,10 @@ mod tests {
         h.get_by_label("Untitled-1").click();
         h.run();
         let ed = h.state();
-        assert_eq!((ed.title.as_str(), ed.doc_tab_rects.first().map(|(i, _)| *i)), ("Untitled-1", Some(0)));
+        assert_eq!(
+            (ed.title.as_str(), ed.doc_tab_rects.first().map(|(i, _)| *i)),
+            ("Untitled-1", Some(0))
+        );
         // All in view once enough are closed, and the button goes.
         let ctx = h.ctx.clone();
         for _ in 0..20 {
@@ -3113,7 +3878,14 @@ mod tests {
         h.state_mut().dirty = true;
         h.state_mut().run(Action::ShowDocument(1), &ctx);
         h.run();
-        assert_eq!(h.state().documents(), [("tween", true), ("Untitled-1", false), ("Untitled-2", false)]);
+        assert_eq!(
+            h.state().documents(),
+            [
+                ("tween", true),
+                ("Untitled-1", false),
+                ("Untitled-2", false)
+            ]
+        );
         screenshot(&mut h, "document_tabs");
     }
 
@@ -3149,9 +3921,16 @@ mod tests {
         mouse_drag(&mut h, (50.0, 50.0), (100.0, 100.0));
         mouse_drag(&mut h, (300.0, 50.0), (350.0, 100.0));
         h.state_mut().tool = Tool::Lasso;
-        mouse_path(&mut h, &[(30.0, 30.0), (130.0, 30.0), (130.0, 130.0), (30.0, 130.0)]);
+        mouse_path(
+            &mut h,
+            &[(30.0, 30.0), (130.0, 30.0), (130.0, 130.0), (30.0, 130.0)],
+        );
         let ed = h.state();
-        assert_eq!(ed.selection.len(), 1, "only the left rectangle is inside the loop");
+        assert_eq!(
+            ed.selection.len(),
+            1,
+            "only the left rectangle is inside the loop"
+        );
         let b = hit::bounds(&ed.doc, ed.timeline(), ed.frame, &ed.selection).unwrap();
         assert!(b.max.0 < 150.0, "{b:?}");
     }
@@ -3194,7 +3973,12 @@ mod tests {
         h.hover_at(at);
         h.step();
         for pressed in [true, false] {
-            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
             h.step();
         }
         h.run();
@@ -3239,7 +4023,11 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let mut h = harness(true);
         h.run();
-        h.state_mut().selection = vec![ElementRef { layer: 1, keyframe: 0, element: 0 }];
+        h.state_mut().selection = vec![ElementRef {
+            layer: 1,
+            keyframe: 0,
+            element: 0,
+        }];
         h.get_by_label("Modify").click();
         h.run();
         // A submenu's label ends in its arrow.
@@ -3257,7 +4045,11 @@ mod tests {
         h.run();
         let ctx = h.ctx.clone();
         let ed = h.state_mut();
-        ed.selection = vec![ElementRef { layer: 1, keyframe: 0, element: 0 }];
+        ed.selection = vec![ElementRef {
+            layer: 1,
+            keyframe: 0,
+            element: 0,
+        }];
         ed.run(Action::Show(PanelId::Align), &ctx);
         h.run();
         // The workspace button sits left of the three 46 px window buttons and a 12 px gap.
@@ -3280,10 +4072,14 @@ mod tests {
         assert!(h.state().selection.len() > 1);
         h.state_mut().flyout = Some(crate::panels::Flyout::Transform);
         h.run();
-        let bounds = |ed: &Editor| hit::bounds(&ed.doc, ed.timeline(), ed.frame, &ed.selection).unwrap();
+        let bounds =
+            |ed: &Editor| hit::bounds(&ed.doc, ed.timeline(), ed.frame, &ed.selection).unwrap();
         let width = |ed: &Editor| bounds(ed).max.0 - bounds(ed).min.0;
         let field = |h: &Harness<'_, Editor>, suffix: &str| {
-            let node = h.get_all_by_role(egui::accesskit::Role::SpinButton).find(|n| n.value().is_some_and(|v| v.ends_with(suffix))).unwrap();
+            let node = h
+                .get_all_by_role(egui::accesskit::Role::SpinButton)
+                .find(|n| n.value().is_some_and(|v| v.ends_with(suffix)))
+                .unwrap();
             (node.rect().center(), node.value().unwrap())
         };
         let before = width(h.state());
@@ -3320,25 +4116,64 @@ mod tests {
         const FIRST: &str = "Go to Previous Keyframe (Alt+,)";
         const LAST: &str = "Step forward one frame (.)";
         let buttons = [
-            "New Layer", "Add/Remove Camera", "Show Parenting View", "Layer Depth", FIRST, "Insert Keyframe (hold for more)",
-            "Go to Next Keyframe (Alt+.)", "Onion Skin (hold for more)", "Edit Multiple Frames", "Create Classic Tween", "Center Frame",
-            "Loop", "Step back one frame (,)", "Play (Enter)", LAST, "Reset Timeline Zoom To The Default Level",
+            "New Layer",
+            "Add/Remove Camera",
+            "Show Parenting View",
+            "Layer Depth",
+            FIRST,
+            "Insert Keyframe (hold for more)",
+            "Go to Next Keyframe (Alt+.)",
+            "Onion Skin (hold for more)",
+            "Edit Multiple Frames",
+            "Create Classic Tween",
+            "Center Frame",
+            "Loop",
+            "Step back one frame (,)",
+            "Play (Enter)",
+            LAST,
+            "Reset Timeline Zoom To The Default Level",
         ];
         let mut h = harness(false);
-        for size in [vec2(1600.0, 900.0), vec2(1366.0, 768.0), vec2(1280.0, 800.0), vec2(960.0, 600.0)] {
+        for size in [
+            vec2(1600.0, 900.0),
+            vec2(1366.0, 768.0),
+            vec2(1280.0, 800.0),
+            vec2(960.0, 600.0),
+        ] {
             h.set_size(size);
             h.run();
             let (rows, width) = (h.state().layer_rows, h.state().view_size.x);
-            let (panel, frames) = (rows.left()..=rows.left() + width, rows.right()..=rows.left() + width);
-            let shown: Vec<(&str, Rect)> = buttons.iter().filter_map(|&b| h.query_by_label(b).map(|n| (b, n.rect()))).collect();
+            let (panel, frames) = (
+                rows.left()..=rows.left() + width,
+                rows.right()..=rows.left() + width,
+            );
+            let shown: Vec<(&str, Rect)> = buttons
+                .iter()
+                .filter_map(|&b| h.query_by_label(b).map(|n| (b, n.rect())))
+                .collect();
             // The readouts: what's painted in the toolbar row, over the frames.
             let bar = rows.top() - 33.0 - 34.0..=rows.top() - 33.0;
-            let texts: Vec<Rect> = painted_texts(&h).into_iter().map(|(_, r)| r).filter(|r| r.is_positive() && bar.contains(&r.center().y) && frames.contains(&r.left())).collect();
-            assert!(shown.iter().any(|(b, _)| *b == "Play (Enter)"), "{size:?}: Play is gone");
+            let texts: Vec<Rect> = painted_texts(&h)
+                .into_iter()
+                .map(|(_, r)| r)
+                .filter(|r| {
+                    r.is_positive() && bar.contains(&r.center().y) && frames.contains(&r.left())
+                })
+                .collect();
+            assert!(
+                shown.iter().any(|(b, _)| *b == "Play (Enter)"),
+                "{size:?}: Play is gone"
+            );
             for (i, &(a, ra)) in shown.iter().enumerate() {
-                assert!(panel.contains(&ra.left()) && panel.contains(&ra.right()), "{size:?}: {a} is off the panel");
+                assert!(
+                    panel.contains(&ra.left()) && panel.contains(&ra.right()),
+                    "{size:?}: {a} is off the panel"
+                );
                 for &(b, rb) in &shown[i + 1..] {
-                    assert!(!ra.shrink(0.5).intersects(rb.shrink(0.5)), "{size:?}: {a} is on {b}");
+                    assert!(
+                        !ra.shrink(0.5).intersects(rb.shrink(0.5)),
+                        "{size:?}: {a} is on {b}"
+                    );
                 }
                 for t in &texts {
                     assert!(!ra.intersects(*t), "{size:?}: {a} is on a readout");
@@ -3347,7 +4182,10 @@ mod tests {
             if size.x == 1600.0 {
                 assert_eq!(shown.len(), buttons.len(), "all fit at full width");
                 let middle = (shown[4].1.left() + shown[14].1.right()) / 2.0;
-                assert!((middle - (frames.start() + frames.end()) / 2.0).abs() <= 1.0, "the cluster is centered over the frames");
+                assert!(
+                    (middle - (frames.start() + frames.end()) / 2.0).abs() <= 1.0,
+                    "the cluster is centered over the frames"
+                );
                 assert_eq!((shown[4].0, shown[14].0), (FIRST, LAST));
             }
         }
@@ -3364,10 +4202,18 @@ mod tests {
         let brightest = |label: &str| {
             let r = h.get_by_label(label).rect();
             let xs = r.left() as usize..r.right() as usize;
-            (r.top() as usize..r.bottom() as usize).flat_map(|y| xs.clone().map(move |x| (x, y))).map(|p| image[p].r()).max().unwrap()
+            (r.top() as usize..r.bottom() as usize)
+                .flat_map(|y| xs.clone().map(move |x| (x, y)))
+                .map(|p| image[p].r())
+                .max()
+                .unwrap()
         };
         for label in ["Library", "Assets", "Output"] {
-            assert!((0x70..=0x86).contains(&brightest(label)), "{label}: {:#X}", brightest(label));
+            assert!(
+                (0x70..=0x86).contains(&brightest(label)),
+                "{label}: {:#X}",
+                brightest(label)
+            );
         }
         for label in ["Properties", "Timeline"] {
             assert!(brightest(label) >= 0xF0, "{label}: {:#X}", brightest(label));
@@ -3394,14 +4240,34 @@ mod tests {
         let px = |x: f32, y: f32| image[(x as usize, y as usize)];
         // Frame 21 is empty on every layer.
         let (x, edge) = (x_of(21.0), rows.top() + row);
-        assert!([x - 1.0, x].iter().any(|&x| px(x, rows.top() + row / 2.0) == line), "between frames");
+        assert!(
+            [x - 1.0, x]
+                .iter()
+                .any(|&x| px(x, rows.top() + row / 2.0) == line),
+            "between frames"
+        );
         for x in [x_of(20.5), rows.left() + 150.0] {
-            assert!([edge - 1.0, edge].iter().any(|&y| px(x, y) == line), "between rows at x {x}");
+            assert!(
+                [edge - 1.0, edge].iter().any(|&y| px(x, y) == line),
+                "between rows at x {x}"
+            );
         }
-        assert_eq!(px(rows.left() + 150.0, rows.top() - 1.0), line, "under the layer header");
-        assert_ne!(px(rows.left() + 150.0, rows.top()), theme::FRAME_CELL, "the first row starts under it");
+        assert_eq!(
+            px(rows.left() + 150.0, rows.top() - 1.0),
+            line,
+            "under the layer header"
+        );
+        assert_ne!(
+            px(rows.left() + 150.0, rows.top()),
+            theme::FRAME_CELL,
+            "the first row starts under it"
+        );
         for y in [edge - 1.0, edge] {
-            assert_ne!(px(x_of(4.5), y), theme::FRAME_SELECTED, "a selected span's edge at y {y}");
+            assert_ne!(
+                px(x_of(4.5), y),
+                theme::FRAME_SELECTED,
+                "a selected span's edge at y {y}"
+            );
         }
     }
 
@@ -3416,12 +4282,21 @@ mod tests {
         let image = rendered(&mut h);
         let brightest = |r: Rect| {
             let xs = r.left() as usize..r.right() as usize;
-            (r.top() as usize..r.bottom() as usize).flat_map(|y| xs.clone().map(move |x| (x, y))).map(|p| image[p].r()).max().unwrap()
+            (r.top() as usize..r.bottom() as usize)
+                .flat_map(|y| xs.clone().map(move |x| (x, y)))
+                .map(|p| image[p].r())
+                .max()
+                .unwrap()
         };
         for label in ["Edit Scene", "Edit Symbols"] {
             let button = h.get_by_label(label).rect();
-            let caret = Rect::from_min_max(egui::pos2(button.left() + 19.0, button.top()), button.max);
-            assert!(brightest(caret) >= 0x88, "{label}'s caret: {:#X}", brightest(caret));
+            let caret =
+                Rect::from_min_max(egui::pos2(button.left() + 19.0, button.top()), button.max);
+            assert!(
+                brightest(caret) >= 0x88,
+                "{label}'s caret: {:#X}",
+                brightest(caret)
+            );
         }
         for label in ["Zoom in", "Zoom out"] {
             let glyph = brightest(h.get_by_label(label).rect());
@@ -3445,7 +4320,10 @@ mod tests {
         let image = rendered(&mut h);
         // Between the last workspace and "New Workspace".
         let x = label.center().x as usize;
-        let brightest = (label.top() as usize - 12..label.top() as usize).map(|y| image[(x, y)].r()).max().unwrap();
+        let brightest = (label.top() as usize - 12..label.top() as usize)
+            .map(|y| image[(x, y)].r())
+            .max()
+            .unwrap();
         assert!(brightest >= 0x3A, "{brightest:#X}");
     }
 
@@ -3457,17 +4335,29 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let mut h = harness(true);
         h.run();
-        for (label, secondary) in [("Edit Scene", false), ("Insert Keyframe (hold for more)", true), ("Workspaces", false)] {
+        for (label, secondary) in [
+            ("Edit Scene", false),
+            ("Insert Keyframe (hold for more)", true),
+            ("Workspaces", false),
+        ] {
             let rect = {
                 let button = h.get_by_label(label);
-                if secondary { button.click_secondary() } else { button.click() }
+                if secondary {
+                    button.click_secondary()
+                } else {
+                    button.click()
+                }
                 button.rect()
             };
             h.run();
             h.remove_cursor();
             h.run();
             let image = rendered(&mut h);
-            assert_eq!(image[(rect.left() as usize + 2, rect.center().y as usize)], theme::BUTTON_ACTIVE, "{label}");
+            assert_eq!(
+                image[(rect.left() as usize + 2, rect.center().y as usize)],
+                theme::BUTTON_ACTIVE,
+                "{label}"
+            );
             // A click on the pasteboard closes it.
             screen_click(&mut h, egui::pos2(300.0, 590.0), egui::Modifiers::NONE);
             h.run();
@@ -3482,20 +4372,31 @@ mod tests {
         let mut h = harness(true);
         h.run();
         let ctx = h.ctx.clone();
-        let dialogs: [(&str, fn(&mut Editor, &egui::Context)); 3] = [
+        type Dialog = (&'static str, fn(&mut Editor, &egui::Context));
+        let dialogs: [Dialog; 3] = [
             ("    OK    ", |ed, ctx| ed.run(Action::LayerProperties, ctx)),
             ("    OK    ", |ed, _| {
-                ed.selection = vec![ElementRef { layer: 1, keyframe: 0, element: 0 }];
+                ed.selection = vec![ElementRef {
+                    layer: 1,
+                    keyframe: 0,
+                    element: 0,
+                }];
                 crate::convert_symbol::open(ed);
             }),
-            ("    Save    ", |ed, _| (ed.dirty, ed.confirm) = (true, Some(Action::Close))),
+            ("    Save    ", |ed, _| {
+                (ed.dirty, ed.confirm) = (true, Some(Action::Close))
+            }),
         ];
         for (label, open) in dialogs {
             open(h.state_mut(), &ctx);
             h.run();
             let rect = h.get_by_label(label).rect();
             let image = rendered(&mut h);
-            assert_eq!(image[(rect.left() as usize + 3, rect.center().y as usize)], theme::CTA, "{label}");
+            assert_eq!(
+                image[(rect.left() as usize + 3, rect.center().y as usize)],
+                theme::CTA,
+                "{label}"
+            );
             h.key_press(Key::Escape);
             h.run();
         }
@@ -3577,7 +4478,13 @@ mod tests {
         h.step();
         let b = selected_bounds(h.state());
         assert_eq!(h.state().all_elements().len(), 2);
-        assert!(near(((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0), (275.0, 200.0)), "{b:?}");
+        assert!(
+            near(
+                ((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0),
+                (275.0, 200.0)
+            ),
+            "{b:?}"
+        );
         // Ctrl+Shift+V: where it was copied from.
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::V);
         h.step();
@@ -3585,16 +4492,26 @@ mod tests {
         assert_eq!(h.state().all_elements().len(), 3);
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         h.step();
-        assert_eq!(h.state().all_elements().len(), 2, "a paste is one undo step");
+        assert_eq!(
+            h.state().all_elements().len(),
+            2,
+            "a paste is one undo step"
+        );
 
         // In the app Ctrl+X, C and V arrive as clipboard events; Shift held pastes in place.
         mouse_click(&mut h, (150.0, 125.0));
         h.event(Event::Cut);
         h.step();
         assert_eq!(h.state().all_elements().len(), 1);
-        h.event_modifiers(Event::Paste("<DOMShape/>".into()), Modifiers::COMMAND | Modifiers::SHIFT);
+        h.event_modifiers(
+            Event::Paste("<DOMShape/>".into()),
+            Modifiers::COMMAND | Modifiers::SHIFT,
+        );
         h.step();
-        assert_eq!((h.state().all_elements().len(), selected_bounds(h.state())), (2, original));
+        assert_eq!(
+            (h.state().all_elements().len(), selected_bounds(h.state())),
+            (2, original)
+        );
 
         // Ctrl+D: a copy 10 px right and down, on top.
         h.key_press_modifiers(Modifiers::COMMAND, Key::D);
@@ -3602,7 +4519,10 @@ mod tests {
         let ed = h.state();
         let copy = selected_bounds(ed);
         assert_eq!((ed.all_elements().len(), ed.selection[0].element), (3, 2));
-        assert!(near(copy.min, (original.min.0 + 10.0, original.min.1 + 10.0)), "{copy:?}");
+        assert!(
+            near(copy.min, (original.min.0 + 10.0, original.min.1 + 10.0)),
+            "{copy:?}"
+        );
     }
 
     #[test]
@@ -3620,7 +4540,10 @@ mod tests {
         assert_eq!(selected_bounds(ed), both);
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::G);
         h.step();
-        assert_eq!((h.state().all_elements().len(), h.state().selection.len()), (2, 2));
+        assert_eq!(
+            (h.state().all_elements().len(), h.state().selection.len()),
+            (2, 2)
+        );
 
         // A symbol instance breaks apart into its shapes, where it showed them.
         mouse_click(&mut h, (150.0, 125.0));
@@ -3630,29 +4553,48 @@ mod tests {
         h.step();
         h.key_press(Key::Enter);
         h.step();
-        assert!(matches!(h.state().element(h.state().selection[0]), Some(Element::Instance(_))));
+        assert!(matches!(
+            h.state().element(h.state().selection[0]),
+            Some(Element::Instance(_))
+        ));
         h.key_press_modifiers(Modifiers::COMMAND, Key::B);
         h.step();
         let ed = h.state();
-        assert!(matches!(ed.element(ed.selection[0]), Some(Element::Shape(_))));
+        assert!(matches!(
+            ed.element(ed.selection[0]),
+            Some(Element::Shape(_))
+        ));
         assert!(near(selected_bounds(ed).min, rect.min) && near(selected_bounds(ed).max, rect.max));
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         h.step();
-        assert!(h.state().all_elements().iter().any(|&r| matches!(h.state().element(r), Some(Element::Instance(_)))));
+        assert!(
+            h.state()
+                .all_elements()
+                .iter()
+                .any(|&r| matches!(h.state().element(r), Some(Element::Instance(_))))
+        );
     }
 
     #[test]
     fn arrange_restacks_and_keeps_the_selection() {
         use egui::{Key, Modifiers};
         // Three overlapping rectangles, a under b under c; pick a by its corner nothing covers.
-        let mut h = rectangles(&[(100.0, 100.0, 200.0, 150.0), (150.0, 120.0, 250.0, 170.0), (170.0, 130.0, 270.0, 180.0)]);
+        let mut h = rectangles(&[
+            (100.0, 100.0, 200.0, 150.0),
+            (150.0, 120.0, 250.0, 170.0),
+            (170.0, 130.0, 270.0, 180.0),
+        ]);
         mouse_click(&mut h, (110.0, 110.0));
         let a = selected_bounds(h.state());
         let place = |h: &Harness<'_, Editor>| h.state().selection[0].element;
         assert_eq!(place(&h), 0);
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::ArrowUp);
         h.step();
-        assert_eq!((place(&h), selected_bounds(h.state())), (2, a), "brought to front, still selected");
+        assert_eq!(
+            (place(&h), selected_bounds(h.state())),
+            (2, a),
+            "brought to front, still selected"
+        );
         h.key_press_modifiers(Modifiers::COMMAND, Key::ArrowDown);
         h.step();
         assert_eq!(place(&h), 1);
@@ -3670,7 +4612,11 @@ mod tests {
         assert_eq!((place(&h), selected_bounds(h.state())), (1, a));
         h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
         h.step();
-        assert_eq!((place(&h), selected_bounds(h.state())), (0, a), "and so does redo");
+        assert_eq!(
+            (place(&h), selected_bounds(h.state())),
+            (0, a),
+            "and so does redo"
+        );
         // Undoing a delete selects what came back.
         h.key_press(Key::Delete);
         h.step();
@@ -3688,23 +4634,42 @@ mod tests {
         h.state_mut().run(Action::SelectAll, &ctx);
         let lefts = |h: &Harness<'_, Editor>| {
             let ed = h.state();
-            ed.selection.iter().map(|&r| hit::bounds(&ed.doc, ed.timeline(), ed.frame, &[r]).unwrap()).collect::<Vec<_>>()
+            ed.selection
+                .iter()
+                .map(|&r| hit::bounds(&ed.doc, ed.timeline(), ed.frame, &[r]).unwrap())
+                .collect::<Vec<_>>()
         };
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::ALT, Key::Num1);
         h.step();
         let boxes = lefts(&h);
-        assert!((boxes[0].min.0 - boxes[1].min.0).abs() < 0.01, "left edges line up: {boxes:?}");
+        assert!(
+            (boxes[0].min.0 - boxes[1].min.0).abs() < 0.01,
+            "left edges line up: {boxes:?}"
+        );
         // Ctrl+Alt+8 turns on Align to Stage; then Top puts both at the stage's top.
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::ALT, Key::Num8);
         h.step();
         assert!(h.state().align_to_stage);
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::ALT, Key::Num4);
         h.step();
-        assert!(lefts(&h).iter().all(|b| b.min.1.abs() < 0.01), "{:?}", lefts(&h));
+        assert!(
+            lefts(&h).iter().all(|b| b.min.1.abs() < 0.01),
+            "{:?}",
+            lefts(&h)
+        );
         // Ctrl+Alt+Shift+7: both as wide as the stage.
-        h.key_press_modifiers(Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT, Key::Num7);
+        h.key_press_modifiers(
+            Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT,
+            Key::Num7,
+        );
         h.step();
-        assert!(lefts(&h).iter().all(|b| (b.max.0 - b.min.0 - 550.0).abs() < 0.01), "{:?}", lefts(&h));
+        assert!(
+            lefts(&h)
+                .iter()
+                .all(|b| (b.max.0 - b.min.0 - 550.0).abs() < 0.01),
+            "{:?}",
+            lefts(&h)
+        );
 
         // The panels open from the Window menu's keys, one at a time, as flyouts of the icon strip.
         use crate::panels::Flyout;
@@ -3737,7 +4702,11 @@ mod tests {
         assert!(ed.scale_rotate.is_none());
         // Twice the size and a quarter turn, about the middle.
         let (w, ht) = (b.max.0 - b.min.0, b.max.1 - b.min.1);
-        assert!((turned.max.0 - turned.min.0 - 2.0 * ht).abs() < 0.01 && (turned.max.1 - turned.min.1 - 2.0 * w).abs() < 0.01, "{turned:?}");
+        assert!(
+            (turned.max.0 - turned.min.0 - 2.0 * ht).abs() < 0.01
+                && (turned.max.1 - turned.min.1 - 2.0 * w).abs() < 0.01,
+            "{turned:?}"
+        );
         // Ctrl+Shift+Z takes it all off again, the middle staying put.
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
         h.step();
@@ -3758,7 +4727,10 @@ mod tests {
         h.step();
         let ed = h.state();
         assert!(ed.doc.library.contains_key("Symbol 1"));
-        assert_eq!((ed.editing.len(), ed.timeline().name.as_str()), (1, "Symbol 1"));
+        assert_eq!(
+            (ed.editing.len(), ed.timeline().name.as_str()),
+            (1, "Symbol 1")
+        );
         // Ctrl+E inside a symbol reads Edit Document and goes back.
         h.key_press_modifiers(Modifiers::COMMAND, Key::E);
         h.step();
@@ -3767,7 +4739,14 @@ mod tests {
         // Insert > Scene adds one after this and goes there; undo takes it away.
         h.state_mut().run(Action::InsertScene, &ctx);
         let ed = h.state();
-        assert_eq!((ed.doc.scenes.len(), ed.scene, ed.doc.scenes[1].name.as_str()), (2, 1, "Scene 2"));
+        assert_eq!(
+            (
+                ed.doc.scenes.len(),
+                ed.scene,
+                ed.doc.scenes[1].name.as_str()
+            ),
+            (2, 1, "Scene 2")
+        );
         h.key_press(Key::Home);
         h.step();
         assert_eq!(h.state().scene, 0);
@@ -3785,7 +4764,14 @@ mod tests {
         let ctx = h.ctx.clone();
         mouse_click(&mut h, (150.0, 125.0));
         h.state_mut().run(Action::InvertSelection, &ctx);
-        assert_eq!(h.state().selection, [ElementRef { layer: 0, keyframe: 0, element: 1 }]);
+        assert_eq!(
+            h.state().selection,
+            [ElementRef {
+                layer: 0,
+                keyframe: 0,
+                element: 1
+            }]
+        );
         // Alt+. and Alt+, step between keyframes, not frames.
         h.key_press(Key::F7);
         h.key_press(Key::F5);
@@ -3812,12 +4798,18 @@ mod tests {
         // Ctrl+Shift+D is Distribute to Layers (greyed), not Ctrl+D; Ctrl+Alt+Shift+O is
         // Outlines, not the onion skin; Ctrl+Alt+C is Copy Frames, not Copy.
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::D);
-        h.key_press_modifiers(Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT, Key::O);
+        h.key_press_modifiers(
+            Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT,
+            Key::O,
+        );
         h.step();
         h.event_modifiers(Event::Copy, Modifiers::COMMAND | Modifiers::ALT);
         h.step();
         let ed = h.state();
-        assert_eq!((ed.all_elements().len(), ed.onion, ed.clipboard.len()), (1, false, 0));
+        assert_eq!(
+            (ed.all_elements().len(), ed.onion, ed.clipboard.len()),
+            (1, false, 0)
+        );
 
         // While the Text tool types, Ctrl+D and Ctrl+G leave the selection be; Ctrl+K still works.
         h.state_mut().tool = Tool::Text;
@@ -3830,8 +4822,15 @@ mod tests {
         h.key_press_modifiers(Modifiers::COMMAND, Key::K);
         h.step();
         let ed = h.state();
-        assert_eq!(ed.all_elements().len(), 2, "the rectangle and the text, nothing duplicated or grouped");
-        assert!(h.ctx.egui_wants_keyboard_input() && ed.flyout == Some(crate::panels::Flyout::Align), "still typing");
+        assert_eq!(
+            ed.all_elements().len(),
+            2,
+            "the rectangle and the text, nothing duplicated or grouped"
+        );
+        assert!(
+            h.ctx.egui_wants_keyboard_input() && ed.flyout == Some(crate::panels::Flyout::Align),
+            "still typing"
+        );
     }
 
     #[test]
@@ -3845,14 +4844,28 @@ mod tests {
         let ed = h.state_mut();
         ed.timeline_mut().layers[1].set_locked(true);
         ed.run(Action::SelectAll, &ctx);
-        assert_eq!(ed.selection, [ElementRef { layer: 0, keyframe: 0, element: 0 }]);
+        assert_eq!(
+            ed.selection,
+            [ElementRef {
+                layer: 0,
+                keyframe: 0,
+                element: 0
+            }]
+        );
         ed.selection.clear();
         ed.run(Action::InvertSelection, &ctx);
         assert_eq!(ed.selection.len(), 1, "inverting skips them too");
         ed.timeline_mut().layers[1].set_locked(false);
         ed.timeline_mut().layers[0].set_visible(false);
         ed.run(Action::SelectAll, &ctx);
-        assert_eq!(ed.selection, [ElementRef { layer: 1, keyframe: 0, element: 0 }]);
+        assert_eq!(
+            ed.selection,
+            [ElementRef {
+                layer: 1,
+                keyframe: 0,
+                element: 0
+            }]
+        );
         // Nor does anything paste onto one.
         ed.run(Action::Copy, &ctx);
         ed.timeline_mut().layers[0].set_visible(true);
@@ -3876,7 +4889,13 @@ mod tests {
         h.step();
         h.key_press(Key::Escape);
         h.step();
-        assert_eq!((h.state().timeline().layers[0].name.as_str(), h.state().renaming.is_none()), ("Layer_1", true));
+        assert_eq!(
+            (
+                h.state().timeline().layers[0].name.as_str(),
+                h.state().renaming.is_none()
+            ),
+            ("Layer_1", true)
+        );
         // A number typed in Properties: Escape puts the old one back.
         h.state_mut().props_tab = PropsTab::Doc;
         h.run();
@@ -3900,14 +4919,17 @@ mod tests {
         let ed = h.state();
         assert_eq!(selected_bounds(ed).min.0, x);
         // None left an undo or redo step, or touched the stage selection.
-        assert_eq!((&ed.selection, ed.undo.len(), ed.can_redo()), (&rect, steps, false));
+        assert_eq!(
+            (&ed.selection, ed.undo.len(), ed.can_redo()),
+            (&rect, steps, false)
+        );
     }
 
     #[test]
     fn escape_leaves_a_value_entered_before_be() {
+        use animx_core::doc::Tween;
         use egui::{Event, Key};
         use egui_kittest::kittest::Queryable;
-        use animx_core::doc::Tween;
         let ease = |h: &Harness<'_, Editor>| match h.state().timeline().layers[1].frames[0].tween {
             Tween::Classic { ease, .. } => ease,
             _ => f32::NAN,
@@ -3963,7 +4985,10 @@ mod tests {
         h.key_press(Key::Enter);
         h.step();
         let ed = h.state();
-        assert!(!ed.home.shown && ed.playing.is_some(), "Enter plays, rather than pressing a focused Home button");
+        assert!(
+            !ed.home.shown && ed.playing.is_some(),
+            "Enter plays, rather than pressing a focused Home button"
+        );
         assert!(!h.ctx.egui_wants_keyboard_input());
     }
 
@@ -3980,7 +5005,11 @@ mod tests {
         h.run();
         h.get_by_label("Select All Ctrl+A").click();
         h.run();
-        assert!(h.state().selection.is_empty() && h.ctx.egui_wants_keyboard_input(), "{:?}", h.state().selection);
+        assert!(
+            h.state().selection.is_empty() && h.ctx.egui_wants_keyboard_input(),
+            "{:?}",
+            h.state().selection
+        );
     }
 
     #[test]
@@ -3988,7 +5017,13 @@ mod tests {
         use egui::{Event, Key, Modifiers};
         // A slow frame gets the key repeats together.
         fn presses(h: &mut Harness<'_, Editor>, key: Key, n: usize) {
-            let press = Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+            let press = Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            };
             h.input_mut().events.extend(std::iter::repeat_n(press, n));
             h.step();
         }
@@ -4017,7 +5052,13 @@ mod tests {
         h.event_modifiers(Event::Paste("<DOMShape/>".into()), Modifiers::SHIFT);
         h.step();
         let b = selected_bounds(h.state());
-        assert!(near(((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0), (275.0, 200.0)), "{b:?}");
+        assert!(
+            near(
+                ((b.min.0 + b.max.0) / 2.0, (b.min.1 + b.max.1) / 2.0),
+                (275.0, 200.0)
+            ),
+            "{b:?}"
+        );
     }
 
     #[test]
@@ -4040,7 +5081,11 @@ mod tests {
         assert!(off_center(&h) < 2.0, "{}", off_center(&h));
         // In place, where its instance sits at (520, 30).
         h.state_mut().exit_symbol();
-        h.state_mut().selection = vec![ElementRef { layer: 0, keyframe: 0, element: 0 }];
+        h.state_mut().selection = vec![ElementRef {
+            layer: 0,
+            keyframe: 0,
+            element: 0,
+        }];
         h.state_mut().run(Action::EditInPlace, &ctx);
         h.state_mut().run(Action::ShowAll, &ctx);
         h.run();
@@ -4112,7 +5157,13 @@ mod tests {
         let ed = h.state_mut();
         // Past the end there's nothing to remove, clear, cut, or copy and paste.
         ed.frame = 15;
-        for action in [Action::RemoveFrames, Action::ClearFrames, Action::CutFrames, Action::CopyFrames, Action::PasteFrames] {
+        for action in [
+            Action::RemoveFrames,
+            Action::ClearFrames,
+            Action::CutFrames,
+            Action::CopyFrames,
+            Action::PasteFrames,
+        ] {
             ed.run(action, &ctx);
         }
         // The other layers locked and hidden already.
@@ -4125,7 +5176,10 @@ mod tests {
         ed.run(Action::HideOthers, &ctx);
         assert!(!ed.dirty && !ed.can_undo());
         ed.run(Action::ShowAllLayers, &ctx);
-        assert!(ed.dirty && ed.can_undo(), "a command that does change something still counts");
+        assert!(
+            ed.dirty && ed.can_undo(),
+            "a command that does change something still counts"
+        );
     }
 
     #[test]
@@ -4145,7 +5199,10 @@ mod tests {
         h.run();
         h.get_by_label("New Symbol").click();
         h.run();
-        assert!(h.state().convert.is_some(), "the Library's New Symbol opens Create New Symbol");
+        assert!(
+            h.state().convert.is_some(),
+            "the Library's New Symbol opens Create New Symbol"
+        );
     }
 
     #[test]
@@ -4153,10 +5210,20 @@ mod tests {
         let mut h = harness(false);
         h.run();
         let ctx = h.ctx.clone();
-        let width = |h: &Harness<'_, Editor>| egui::PanelState::load(&h.ctx, egui::Id::new("properties")).map(|s| s.size().x);
+        let width = |h: &Harness<'_, Editor>| {
+            egui::PanelState::load(&h.ctx, egui::Id::new("properties")).map(|s| s.size().x)
+        };
         let default = width(&h);
-        let left = egui::PanelState::load(&h.ctx, egui::Id::new("properties")).unwrap().outer_rect.left();
-        screen_drag(&mut h, egui::pos2(left, 500.0), egui::pos2(left - 200.0, 500.0), egui::Modifiers::NONE);
+        let left = egui::PanelState::load(&h.ctx, egui::Id::new("properties"))
+            .unwrap()
+            .outer_rect
+            .left();
+        screen_drag(
+            &mut h,
+            egui::pos2(left, 500.0),
+            egui::pos2(left - 200.0, 500.0),
+            egui::Modifiers::NONE,
+        );
         h.run();
         assert_ne!(width(&h), default, "dragged wider");
         h.state_mut().run(Action::ResetWorkspace, &ctx);
@@ -4169,15 +5236,37 @@ mod tests {
         let mut h = harness(false);
         h.run();
         let ctx = h.ctx.clone();
-        let names = |ed: &Editor| ed.doc.scenes.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        let names = |ed: &Editor| {
+            ed.doc
+                .scenes
+                .iter()
+                .map(|s| s.name.clone())
+                .collect::<Vec<_>>()
+        };
         let ed = h.state_mut();
         ed.doc.insert_scene(0);
         ed.run(Action::InsertScene, &ctx);
-        assert_eq!((names(ed), ed.scene), (vec!["Scene 1".to_string(), "Scene 3".into(), "Scene 2".into()], 1));
+        assert_eq!(
+            (names(ed), ed.scene),
+            (
+                vec!["Scene 1".to_string(), "Scene 3".into(), "Scene 2".into()],
+                1
+            )
+        );
         ed.run(Action::Undo, &ctx);
-        assert_eq!((names(ed), ed.scene), (vec!["Scene 1".to_string(), "Scene 2".into()], 0));
+        assert_eq!(
+            (names(ed), ed.scene),
+            (vec!["Scene 1".to_string(), "Scene 2".into()], 0)
+        );
         ed.run(Action::Redo, &ctx);
-        assert_eq!((names(ed), ed.scene), (vec!["Scene 1".to_string(), "Scene 3".into(), "Scene 2".into()], 0), "redo keeps the scene shown");
+        assert_eq!(
+            (names(ed), ed.scene),
+            (
+                vec!["Scene 1".to_string(), "Scene 3".into(), "Scene 2".into()],
+                0
+            ),
+            "redo keeps the scene shown"
+        );
     }
 
     #[test]
@@ -4189,11 +5278,16 @@ mod tests {
         h.key_press(Key::F4);
         h.run();
         let ed = h.state();
-        assert!(!ed.show_tools && !ed.show_right && !ed.show_bottom && !ed.panel_shown(PanelId::Align));
+        assert!(
+            !ed.show_tools && !ed.show_right && !ed.show_bottom && !ed.panel_shown(PanelId::Align)
+        );
         h.key_press(Key::F4);
         h.run();
         let ed = h.state();
-        assert!(ed.show_tools && ed.show_right && ed.show_bottom && ed.panel_shown(PanelId::Align), "F4 again brings them back");
+        assert!(
+            ed.show_tools && ed.show_right && ed.show_bottom && ed.panel_shown(PanelId::Align),
+            "F4 again brings them back"
+        );
     }
 
     #[test]
@@ -4217,33 +5311,62 @@ mod tests {
         // Dropped again, it comes to the front rather than opening twice.
         h.state_mut().run(Action::ShowDocument(0), &ctx);
         drop_file(&mut h, fixture());
-        assert_eq!((h.state().title.as_str(), h.state().documents().len()), ("tween", 2));
+        assert_eq!(
+            (h.state().title.as_str(), h.state().documents().len()),
+            ("tween", 2)
+        );
         // While Close asks, a drop waits too, and doesn't take Close's place.
         h.state_mut().run(Action::ShowDocument(0), &ctx);
         h.state_mut().run(Action::Close, &ctx);
         h.run();
         drop_file(&mut h, fixture());
-        assert_eq!((h.state().title.as_str(), h.state().confirm), ("Untitled-1", Some(Action::Close)));
+        assert_eq!(
+            (h.state().title.as_str(), h.state().confirm),
+            ("Untitled-1", Some(Action::Close))
+        );
         h.state_mut().resolve(Answer::DontSave, &ctx);
         let ed = h.state();
-        assert_eq!((ed.title.as_str(), ed.documents().len(), ed.home.shown), ("tween", 1, false));
+        assert_eq!(
+            (ed.title.as_str(), ed.documents().len(), ed.home.shown),
+            ("tween", 1, false)
+        );
     }
 
     #[test]
     fn moving_and_deleting_layers_keeps_the_stage_selection_on_its_objects() {
-        let selected = |ed: &Editor| ed.selection.iter().map(|&r| ed.timeline().layers[r.layer].name.clone()).collect::<Vec<_>>();
+        let selected = |ed: &Editor| {
+            ed.selection
+                .iter()
+                .map(|&r| ed.timeline().layers[r.layer].name.clone())
+                .collect::<Vec<_>>()
+        };
         // Pressing Blink's name selects its instance; dragged below Ball, it's still Blink's.
         let mut h = harness(false);
         h.run();
         let (rows, row_h) = (h.state().layer_rows, h.state().tl.row_h);
         let name = |row: f32| egui::pos2(rows.left() + 60.0, rows.top() + row_h * row);
         screen_drag(&mut h, name(0.5), name(2.1), Modifiers::NONE);
-        let layers: Vec<_> = h.state().timeline().layers.iter().map(|l| l.name.clone()).collect();
-        assert_eq!((layers, selected(h.state())), (vec!["Ball".to_string(), "Blink".into(), "Background".into()], vec!["Blink".to_string()]));
+        let layers: Vec<_> = h
+            .state()
+            .timeline()
+            .layers
+            .iter()
+            .map(|l| l.name.clone())
+            .collect();
+        assert_eq!(
+            (layers, selected(h.state())),
+            (
+                vec!["Ball".to_string(), "Blink".into(), "Background".into()],
+                vec!["Blink".to_string()]
+            )
+        );
         h.key_press(Key::Delete);
         h.step();
         let ed = h.state();
-        assert!(ed.timeline().layers[1].frames[0].elements.is_empty() && ed.timeline().layers[0].frames[0].elements.len() == 1);
+        assert!(
+            ed.timeline().layers[1].frames[0].elements.is_empty()
+                && ed.timeline().layers[0].frames[0].elements.len() == 1
+        );
 
         // Deleting the ball's layer takes its selected instance along; nothing else is selected.
         let mut h = harness(false);
@@ -4261,7 +5384,20 @@ mod tests {
         mouse_click(&mut h, (100.0, 200.0));
         h.state_mut().run(Action::DuplicateLayers, &ctx);
         let ed = h.state();
-        assert_eq!((ed.timeline().layers[1].name.as_str(), ed.selection.as_slice()), ("Ball copy", &[ElementRef { layer: 2, keyframe: 0, element: 0 }][..]));
+        assert_eq!(
+            (
+                ed.timeline().layers[1].name.as_str(),
+                ed.selection.as_slice()
+            ),
+            (
+                "Ball copy",
+                &[ElementRef {
+                    layer: 2,
+                    keyframe: 0,
+                    element: 0
+                }][..]
+            )
+        );
         // New Layer and New Folder go in above the active layer, the copy; it stays the ball.
         for action in [Action::NewLayer, Action::NewFolder] {
             h.state_mut().run(action, &ctx);
@@ -4314,7 +5450,10 @@ mod tests {
         h.step();
         h.drop_at(strip(11.5));
         h.step();
-        assert_eq!((h.state().frame_count(), h.state().tl.loop_range), (1, Some((10, 14))));
+        assert_eq!(
+            (h.state().frame_count(), h.state().tl.loop_range),
+            (1, Some((10, 14)))
+        );
     }
 
     #[test]
@@ -4333,13 +5472,26 @@ mod tests {
         }
         let r = h.state().selection[0];
         h.state_mut().enter_symbol(r);
-        for action in [Action::PasteInPlace, Action::PasteInCenter, Action::PasteFrames, Action::PasteOverwriteFrames, Action::PasteLayers] {
+        for action in [
+            Action::PasteInPlace,
+            Action::PasteInCenter,
+            Action::PasteFrames,
+            Action::PasteOverwriteFrames,
+            Action::PasteLayers,
+        ] {
             h.state_mut().run(action, &ctx);
         }
         // No frame is drawn here: two of itself inside would take 2^32 renders of it.
         let sym = &h.state().doc.library["Symbol 1"].timeline;
-        let mut elements = sym.layers.iter().flat_map(|l| &l.frames).flat_map(|k| &k.elements);
-        assert!(elements.all(|el| matches!(el, Element::Shape(_))), "{sym:?}");
+        let mut elements = sym
+            .layers
+            .iter()
+            .flat_map(|l| &l.frames)
+            .flat_map(|k| &k.elements);
+        assert!(
+            elements.all(|el| matches!(el, Element::Shape(_))),
+            "{sym:?}"
+        );
     }
 
     #[test]
@@ -4399,8 +5551,15 @@ mod tests {
         (h.state_mut().tool, h.state_mut().fill_color) = (Tool::PaintBucket, Color32::BLUE);
         mouse_click(&mut h, (150.0, 125.0));
         assert!(top(&h) == hidden);
-        let Some(Element::Shape(s)) = h.state().timeline().layers[1].frames[0].elements.first() else { panic!("a shape") };
-        assert!(s.fills.contains(&Paint::Solid(rgba(Color32::BLUE))), "{:?}", s.fills);
+        let Some(Element::Shape(s)) = h.state().timeline().layers[1].frames[0].elements.first()
+        else {
+            panic!("a shape")
+        };
+        assert!(
+            s.fills.contains(&Paint::Solid(rgba(Color32::BLUE))),
+            "{:?}",
+            s.fills
+        );
     }
 
     #[test]
@@ -4423,7 +5582,10 @@ mod tests {
         assert!(h.state().selection.is_empty());
         h.key_press(Key::Delete);
         h.step();
-        assert_eq!(h.state().doc.scenes[1].layers[0].frames[0].elements.len(), 1);
+        assert_eq!(
+            h.state().doc.scenes[1].layers[0].frames[0].elements.len(),
+            1
+        );
 
         // A nudge inside a symbol, undone from the scene: the scene's instance doesn't either.
         let mut h = rectangles(&[(100.0, 100.0, 200.0, 150.0)]);
@@ -4446,13 +5608,22 @@ mod tests {
         // Undoing Insert Scene from a later scene stays on that scene.
         let mut h = blank();
         let ctx = h.ctx.clone();
-        for go in [Action::InsertScene, Action::InsertScene, Action::GoToScene(Go::First), Action::InsertScene, Action::GoToScene(Go::To(2))] {
+        for go in [
+            Action::InsertScene,
+            Action::InsertScene,
+            Action::GoToScene(Go::First),
+            Action::InsertScene,
+            Action::GoToScene(Go::To(2)),
+        ] {
             h.state_mut().run(go, &ctx);
         }
         assert_eq!(h.state().doc.scenes[h.state().scene].name, "Scene 2");
         h.state_mut().run(Action::Undo, &ctx);
         let ed = h.state();
-        assert_eq!((ed.doc.scenes.len(), ed.doc.scenes[ed.scene].name.as_str()), (3, "Scene 2"));
+        assert_eq!(
+            (ed.doc.scenes.len(), ed.doc.scenes[ed.scene].name.as_str()),
+            (3, "Scene 2")
+        );
     }
 
     #[test]
@@ -4466,7 +5637,10 @@ mod tests {
         mouse_click(&mut h, (250.0, 200.0));
         h.state_mut().run(Action::EditInPlace, &ctx);
         let m = h.state().editing[0].transform;
-        assert!((m.tx - 250.0).abs() < 0.01 && (m.ty - 200.0).abs() < 0.01, "{m:?}");
+        assert!(
+            (m.tx - 250.0).abs() < 0.01 && (m.ty - 200.0).abs() < 0.01,
+            "{m:?}"
+        );
     }
 
     #[test]
@@ -4515,13 +5689,19 @@ mod tests {
             h.step();
         }
         h.run();
-        assert_eq!((h.state().frame_count(), timeline::loop_range(h.state())), (40, (0, 39)));
+        assert_eq!(
+            (h.state().frame_count(), timeline::loop_range(h.state())),
+            (40, (0, 39))
+        );
         // Undo takes it back to 10 frames, past a range of its own: playback loops them all
         // rather than sticking on the last.
         h.state_mut().tl.loop_range = Some((30, 35));
         h.state_mut().run(Action::Undo, &ctx);
         h.run();
-        assert_eq!((h.state().frame_count(), timeline::loop_range(h.state())), (10, (0, 9)));
+        assert_eq!(
+            (h.state().frame_count(), timeline::loop_range(h.state())),
+            (10, (0, 9))
+        );
         let ed = h.state_mut();
         ed.playing = Some((ctx.input(|i| i.time) - 14.5 / 24.0, 0));
         ed.tick(&ctx);
@@ -4543,7 +5723,11 @@ mod tests {
         h.state_mut().first_visible_frame = 300.0;
         h.state_mut().exit_symbol();
         h.run();
-        assert!(h.state().first_visible_frame <= 5.0, "the scene's frame 6: {}", h.state().first_visible_frame);
+        assert!(
+            h.state().first_visible_frame <= 5.0,
+            "the scene's frame 6: {}",
+            h.state().first_visible_frame
+        );
     }
 
     #[test]
@@ -4561,7 +5745,12 @@ mod tests {
         h.state_mut().run(Action::ShowAll, &ctx);
         // The box's middle, (325, 225) on stage, comes to the view's.
         let ed = h.state();
-        assert!((ed.pan - vec2(-50.0, -25.0) * ed.zoom).length() < ed.zoom, "{:?} at {}", ed.pan, ed.zoom);
+        assert!(
+            (ed.pan - vec2(-50.0, -25.0) * ed.zoom).length() < ed.zoom,
+            "{:?} at {}",
+            ed.pan,
+            ed.zoom
+        );
     }
 
     #[test]
@@ -4573,7 +5762,10 @@ mod tests {
         h.run();
         h.key_press(Key::Enter);
         h.run();
-        assert!(!h.state().can_undo() && !h.state().dirty, "Layer Properties, OK with nothing changed");
+        assert!(
+            !h.state().can_undo() && !h.state().dirty,
+            "Layer Properties, OK with nothing changed"
+        );
         // Lock Others twice: the second finds them locked.
         h.state_mut().run(Action::LockOthers, &ctx);
         h.state_mut().run(Action::LockOthers, &ctx);
@@ -4583,4 +5775,3 @@ mod tests {
         assert_eq!(h.state().undo.len(), 1);
     }
 }
-

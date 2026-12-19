@@ -6,10 +6,13 @@
 
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
-use eframe::egui::{self, Color32, CursorIcon, Painter, Pos2, Rect, Response, Stroke, Ui, emath::GuiRounding, pos2, vec2};
 use animx_core::doc::{Element, Instance, Matrix, Point};
 use animx_core::hit::{self, ElementRef};
 use animx_core::transform::transform;
+use eframe::egui::{
+    self, Color32, CursorIcon, Painter, Pos2, Rect, Response, Stroke, Ui, emath::GuiRounding, pos2,
+    vec2,
+};
 
 use crate::app::{Action, Editor};
 use crate::cursors::{self, Cursor};
@@ -118,7 +121,14 @@ pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) {
         && let (Some(from), Some(zone)) = (t, zone_at(origin))
     {
         let start = local_point(ed, stage, origin);
-        let mut g = Gesture { zone, start, from, originals: selected(ed), m: Matrix::IDENTITY, rev: ed.rev };
+        let mut g = Gesture {
+            zone,
+            start,
+            from,
+            originals: selected(ed),
+            m: Matrix::IDENTITY,
+            rev: ed.rev,
+        };
         if let Some(p) = resp.interact_pointer_pos() {
             let p = local_point(ed, stage, p);
             update(ed, &mut g, p, shift, alt, reach);
@@ -126,8 +136,19 @@ pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) {
         ed.transform.drag = Some(g);
         return;
     }
-    match (t, resp.clicked().then(|| resp.interact_pointer_pos().and_then(zone_at)).flatten()) {
-        (Some(t), Some(Zone::Pivot)) if resp.double_clicked() => set_pivot(ed, Target { pivot: t.bx.apply((0.5, 0.5)), ..t }),
+    match (
+        t,
+        resp.clicked()
+            .then(|| resp.interact_pointer_pos().and_then(zone_at))
+            .flatten(),
+    ) {
+        (Some(t), Some(Zone::Pivot)) if resp.double_clicked() => set_pivot(
+            ed,
+            Target {
+                pivot: t.bx.apply((0.5, 0.5)),
+                ..t
+            },
+        ),
         // Clicks on the handles, sides and pivot do nothing; inside the box they select.
         (_, Some(zone)) if zone != Zone::Move => {}
         _ => crate::stage::tool_input(ui, ed, resp, stage),
@@ -136,7 +157,15 @@ pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) {
 
 /// Feedback drawn over the stage (screen space).
 pub fn overlay(p: &Painter, ed: &Editor, stage: Rect) {
-    let Some(t) = ed.transform.drag.as_ref().map(Gesture::now).or_else(|| target(ed)) else { return };
+    let Some(t) = ed
+        .transform
+        .drag
+        .as_ref()
+        .map(Gesture::now)
+        .or_else(|| target(ed))
+    else {
+        return;
+    };
     let ppp = p.ctx().pixels_per_point();
     let screen = screen(ed, stage);
     let bx = screen * t.bx;
@@ -145,7 +174,10 @@ pub fn overlay(p: &Painter, ed: &Editor, stage: Rect) {
         pos2(x, y).round_to_pixel_center(ppp)
     };
     let ink = Stroke::new(1.0, Color32::BLACK);
-    p.add(egui::Shape::closed_line(CORNERS.iter().map(|&c| at(c)).collect(), ink));
+    p.add(egui::Shape::closed_line(
+        CORNERS.iter().map(|&c| at(c)).collect(),
+        ink,
+    ));
     // Black squares in a white rim, as Animate draws them, so they show on dark art too.
     for &h in CORNERS.iter().chain(&SIDES) {
         let square = Rect::from_center_size(at(h), vec2(HANDLE, HANDLE));
@@ -183,7 +215,13 @@ pub fn about_pivot(ed: &mut Editor, m: Matrix, gesture: Option<&'static str>) {
         None => ed.checkpoint(),
     }
     transform_selection(ed, &m);
-    keep(ed, Target { bx: m * t.bx, pivot: t.pivot });
+    keep(
+        ed,
+        Target {
+            bx: m * t.bx,
+            pivot: t.pivot,
+        },
+    );
 }
 
 /// Properties > Object W and H: scales the selection, whose bounds are `b`,
@@ -212,16 +250,26 @@ fn target(ed: &Editor) -> Option<Target> {
     let bounds = hit::bounds(&ed.doc, ed.timeline(), ed.frame, &ed.selection)?;
     // ponytail: a shape redrawn just as it was, in the same place, takes the old box and point;
     // tell elements apart by identity if that ever matters.
-    let kept = ed.transform.kept.as_ref().filter(|k| same_size(k.bounds, bounds) && only_moved(ed, &k.elements));
+    let kept = ed
+        .transform
+        .kept
+        .as_ref()
+        .filter(|k| same_size(k.bounds, bounds) && only_moved(ed, &k.elements));
     let mut t = match kept {
         // Moved since, by the arrow keys or the Selection tool: follow it.
         Some(k) => {
             let m = Matrix::translate(bounds.min.0 - k.bounds.min.0, bounds.min.1 - k.bounds.min.1);
-            Target { bx: m * k.target.bx, pivot: m.apply(k.target.pivot) }
+            Target {
+                bx: m * k.target.bx,
+                pivot: m.apply(k.target.pivot),
+            }
         }
         None => {
             let bx = own_box(ed).unwrap_or_else(|| rect(bounds));
-            Target { bx, pivot: bx.apply((0.5, 0.5)) }
+            Target {
+                bx,
+                pivot: bx.apply((0.5, 0.5)),
+            }
         }
     };
     if let Some(inst) = lone_instance(ed) {
@@ -240,24 +288,38 @@ fn same_size(a: hit::Rect, b: hit::Rect) -> bool {
 /// Selection tool or Properties X and Y). An undo, a new document or a new drawing isn't.
 fn only_moved(ed: &Editor, then: &[(ElementRef, Element)]) -> bool {
     then.len() == ed.selection.len()
-        && then.iter().zip(&ed.selection).all(|((r, el), now)| r == now && element(ed, *r).is_some_and(|now| moved(el, now)))
+        && then
+            .iter()
+            .zip(&ed.selection)
+            .all(|((r, el), now)| r == now && element(ed, *r).is_some_and(|now| moved(el, now)))
 }
 
 /// Whether `now` is `then`, put wherever it is now.
 fn moved(then: &Element, now: &Element) -> bool {
     let turn = |m: &Matrix| [m.a, m.b, m.c, m.d];
     match (then, now) {
-        (Element::Shape(a), Element::Shape(b)) => turn(&a.matrix) == turn(&b.matrix) && a.edges == b.edges,
-        (Element::Instance(a), Element::Instance(b)) => turn(&a.matrix) == turn(&b.matrix) && a.symbol == b.symbol,
-        (Element::Bitmap(a), Element::Bitmap(b)) => turn(&a.matrix) == turn(&b.matrix) && a.name == b.name,
-        (Element::Group(a), Element::Group(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| moved(a, b)),
+        (Element::Shape(a), Element::Shape(b)) => {
+            turn(&a.matrix) == turn(&b.matrix) && a.edges == b.edges
+        }
+        (Element::Instance(a), Element::Instance(b)) => {
+            turn(&a.matrix) == turn(&b.matrix) && a.symbol == b.symbol
+        }
+        (Element::Bitmap(a), Element::Bitmap(b)) => {
+            turn(&a.matrix) == turn(&b.matrix) && a.name == b.name
+        }
+        (Element::Group(a), Element::Group(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| moved(a, b))
+        }
         _ => then == now,
     }
 }
 
 /// The selected elements, with where they are.
 fn selected(ed: &Editor) -> Vec<(ElementRef, Element)> {
-    ed.selection.iter().filter_map(|&r| Some((r, element(ed, r)?.clone()))).collect()
+    ed.selection
+        .iter()
+        .filter_map(|&r| Some((r, element(ed, r)?.clone())))
+        .collect()
 }
 
 /// A lone shape or instance's box lies along its own axes, so it turns and
@@ -276,11 +338,24 @@ fn own_box(ed: &Editor) -> Option<Matrix> {
 
 /// The box `r` as the image of the unit square.
 fn rect(r: hit::Rect) -> Matrix {
-    Matrix { a: r.max.0 - r.min.0, b: 0.0, c: 0.0, d: r.max.1 - r.min.1, tx: r.min.0, ty: r.min.1 }
+    Matrix {
+        a: r.max.0 - r.min.0,
+        b: 0.0,
+        c: 0.0,
+        d: r.max.1 - r.min.1,
+        tx: r.min.0,
+        ty: r.min.1,
+    }
 }
 
 fn element(ed: &Editor, r: ElementRef) -> Option<&Element> {
-    ed.timeline().layers.get(r.layer)?.frames.get(r.keyframe)?.elements.get(r.element)
+    ed.timeline()
+        .layers
+        .get(r.layer)?
+        .frames
+        .get(r.keyframe)?
+        .elements
+        .get(r.element)
 }
 
 /// The only selected element.
@@ -292,7 +367,9 @@ fn lone(ed: &Editor) -> Option<(ElementRef, &Element)> {
 /// An instance keeps its own transformation point, as in Animate; a motion tween's
 /// target is where it shows.
 fn lone_instance(ed: &Editor) -> Option<Instance> {
-    let (r, Element::Instance(_)) = lone(ed)? else { return None };
+    let (r, Element::Instance(_)) = lone(ed)? else {
+        return None;
+    };
     match crate::tweens::shown_target(ed, r) {
         Some(Element::Instance(mut shown)) => {
             shown.matrix = rig(ed, r) * shown.matrix;
@@ -321,7 +398,14 @@ pub(crate) fn screen(ed: &Editor, stage: Rect) -> Matrix {
     const STEP: f32 = 1024.0;
     let at = |p| screen_point(ed, stage, p);
     let (o, x, y) = (at((0.0, 0.0)), at((STEP, 0.0)), at((0.0, STEP)));
-    Matrix { a: (x.x - o.x) / STEP, b: (x.y - o.y) / STEP, c: (y.x - o.x) / STEP, d: (y.y - o.y) / STEP, tx: o.x, ty: o.y }
+    Matrix {
+        a: (x.x - o.x) / STEP,
+        b: (x.y - o.y) / STEP,
+        c: (y.x - o.x) / STEP,
+        d: (y.y - o.y) / STEP,
+        tx: o.x,
+        ty: o.y,
+    }
 }
 
 /// What the pointer at `p` is over, with the box `bx` and transformation point `pivot` on screen.
@@ -338,7 +422,13 @@ fn zone(bx: &Matrix, (px, py): Point, p: Pos2) -> Option<Zone> {
         return Some(Zone::Scale(h));
     }
     // Each side runs between the corners either side of its middle.
-    let ends = |(u, v): Point| if u == 0.5 { [(0.0, v), (1.0, v)] } else { [(u, 0.0), (u, 1.0)] };
+    let ends = |(u, v): Point| {
+        if u == 0.5 {
+            [(0.0, v), (1.0, v)]
+        } else {
+            [(u, 0.0), (u, 1.0)]
+        }
+    };
     if let Some(&h) = SIDES.iter().find(|&&h| {
         let [a, b] = ends(h);
         to_segment(p, at(a), at(b)) <= SIDE
@@ -349,21 +439,35 @@ fn zone(bx: &Matrix, (px, py): Point, p: Pos2) -> Option<Zone> {
     if inside.is_some_and(|(u, v)| (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v)) {
         return Some(Zone::Move);
     }
-    CORNERS.iter().find(|&&c| at(c).distance(p) <= TURN).map(|&c| Zone::Rotate(c))
+    CORNERS
+        .iter()
+        .find(|&&c| at(c).distance(p) <= TURN)
+        .map(|&c| Zone::Rotate(c))
 }
 
 /// From `p` to the segment `a`-`b`.
 fn to_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     let ab = b - a;
-    let t = if ab.length_sq() > 0.0 { ((p - a).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if ab.length_sq() > 0.0 {
+        ((p - a).dot(ab) / ab.length_sq()).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     p.distance(a + t * ab)
 }
 
 impl Gesture {
     /// The box and transformation point as the drag has them now.
     fn now(&self) -> Target {
-        let bx = if self.zone == Zone::Pivot { self.from.bx } else { self.m * self.from.bx };
-        Target { bx, pivot: self.m.apply(self.from.pivot) }
+        let bx = if self.zone == Zone::Pivot {
+            self.from.bx
+        } else {
+            self.m * self.from.bx
+        };
+        Target {
+            bx,
+            pivot: self.m.apply(self.from.pivot),
+        }
     }
 
     /// The transform a drag to `p` makes. The transformation point snaps to
@@ -376,14 +480,24 @@ impl Gesture {
             Zone::Pivot => {
                 let to = moved.apply(t.pivot);
                 let near = |q: &Point| (q.0 - to.0).abs() <= reach && (q.1 - to.1).abs() <= reach;
-                match CORNERS.iter().chain(&SIDES).chain(&[(0.5, 0.5)]).map(|&q| t.bx.apply(q)).find(near) {
+                match CORNERS
+                    .iter()
+                    .chain(&SIDES)
+                    .chain(&[(0.5, 0.5)])
+                    .map(|&q| t.bx.apply(q))
+                    .find(near)
+                {
                     Some(q) => Matrix::translate(q.0 - t.pivot.0, q.1 - t.pivot.1),
                     None => moved,
                 }
             }
             Zone::Rotate(corner) => {
                 // About the transformation point, or with Alt the opposite corner.
-                let c = if alt { t.bx.apply((1.0 - corner.0, 1.0 - corner.1)) } else { t.pivot };
+                let c = if alt {
+                    t.bx.apply((1.0 - corner.0, 1.0 - corner.1))
+                } else {
+                    t.pivot
+                };
                 let angle = |q: Point| (q.1 - c.1).atan2(q.0 - c.0);
                 let mut turn = angle(p) - angle(start);
                 if shift {
@@ -393,12 +507,22 @@ impl Gesture {
             }
             Zone::Scale(h) | Zone::Skew(h) => {
                 // Worked out in the box's unit square, where the handle at `h` follows the pointer.
-                let Some(inv) = t.bx.inverse() else { return Matrix::IDENTITY };
+                let Some(inv) = t.bx.inverse() else {
+                    return Matrix::IDENTITY;
+                };
                 let (q0, q1) = (inv.apply(start), inv.apply(p));
                 let d = (q1.0 - q0.0, q1.1 - q0.1);
                 // What stays put: the opposite handle, or with Alt the transformation point.
-                let fixed = if alt { inv.apply(t.pivot) } else { (1.0 - h.0, 1.0 - h.1) };
-                let unit = if matches!(self.zone, Zone::Scale(_)) { scale(h, fixed, d, shift) } else { skew(h, fixed, d) };
+                let fixed = if alt {
+                    inv.apply(t.pivot)
+                } else {
+                    (1.0 - h.0, 1.0 - h.1)
+                };
+                let unit = if matches!(self.zone, Zone::Scale(_)) {
+                    scale(h, fixed, d, shift)
+                } else {
+                    skew(h, fixed, d)
+                };
                 t.bx * unit.about(fixed) * inv
             }
         }
@@ -408,23 +532,41 @@ impl Gesture {
 /// Moving the handle at `h` by `d` scales about `fixed`. Shift keeps proportions.
 fn scale(h: Point, fixed: Point, d: Point, shift: bool) -> Matrix {
     // On each axis the handle moves along: its new distance from `fixed` over its old one.
-    let factor = |h: f32, fixed: f32, d: f32| (h != 0.5 && (h - fixed).abs() > 1e-6).then(|| (h + d - fixed) / (h - fixed));
+    let factor = |h: f32, fixed: f32, d: f32| {
+        (h != 0.5 && (h - fixed).abs() > 1e-6).then(|| (h + d - fixed) / (h - fixed))
+    };
     let (fx, fy) = (factor(h.0, fixed.0, d.0), factor(h.1, fixed.1, d.1));
     let (mut sx, mut sy) = (fx.unwrap_or(1.0), fy.unwrap_or(1.0));
     if shift {
         // Both axes take the bigger change, each keeping its own flip.
-        let s = fx.into_iter().chain(fy).map(f32::abs).max_by(|a, b| (a - 1.0).abs().total_cmp(&(b - 1.0).abs()));
+        let s = fx
+            .into_iter()
+            .chain(fy)
+            .map(f32::abs)
+            .max_by(|a, b| (a - 1.0).abs().total_cmp(&(b - 1.0).abs()));
         let s = s.unwrap_or(1.0);
         (sx, sy) = (s.copysign(sx), s.copysign(sy));
     }
     // Never quite flat, so the matrix stays invertible.
-    let floor = |s: f32| if s.abs() < 1e-3 { 1e-3f32.copysign(s) } else { s };
+    let floor = |s: f32| {
+        if s.abs() < 1e-3 {
+            1e-3f32.copysign(s)
+        } else {
+            s
+        }
+    };
     Matrix::scale(floor(sx), floor(sy))
 }
 
 /// Sliding the side whose middle is `h` along itself by `d` shears about `fixed`.
 fn skew(h: Point, fixed: Point, d: Point) -> Matrix {
-    let shear = |along: f32, out: f32, fixed: f32| if (out - fixed).abs() > 1e-6 { along / (out - fixed) } else { 0.0 };
+    let shear = |along: f32, out: f32, fixed: f32| {
+        if (out - fixed).abs() > 1e-6 {
+            along / (out - fixed)
+        } else {
+            0.0
+        }
+    };
     if h.0 == 0.5 {
         // The top or bottom side slides sideways.
         Matrix::skew(shear(d.0, h.1, fixed.1), 0.0)
@@ -451,7 +593,9 @@ fn update(ed: &mut Editor, g: &mut Gesture, p: Point, shift: bool, alt: bool, re
         if animx_core::motion::tweening(ed.timeline(), *r, frame) {
             if let Some(step) = step {
                 let step = held(ed, *r, &step);
-                animx_core::motion::edit_shown(ed.timeline_mut(), *r, frame, |el| transform(el, &step));
+                animx_core::motion::edit_shown(ed.timeline_mut(), *r, frame, |el| {
+                    transform(el, &step)
+                });
             }
         } else {
             let m = held(ed, *r, &m);
@@ -478,7 +622,11 @@ fn finish(ed: &mut Editor, g: Gesture) {
 /// Remembers `target` for the selection as it is now.
 fn keep(ed: &mut Editor, target: Target) {
     let bounds = hit::bounds(&ed.doc, ed.timeline(), ed.frame, &ed.selection);
-    ed.transform.kept = bounds.map(|bounds| Kept { elements: selected(ed), bounds, target });
+    ed.transform.kept = bounds.map(|bounds| Kept {
+        elements: selected(ed),
+        bounds,
+        target,
+    });
 }
 
 /// Moves the transformation point to `t.pivot`. An instance stores it, in its
@@ -513,17 +661,26 @@ fn cursor(ctx: &egui::Context, zone: Zone, bx: &Matrix) {
     match zone {
         Zone::Pivot => ctx.set_cursor_icon(CursorIcon::Default),
         Zone::Move => ctx.set_cursor_icon(CursorIcon::Move),
-        Zone::Scale(h) => ctx.set_cursor_icon(match ((heading(h) / FRAC_PI_4).round() as i32).rem_euclid(4) {
-            0 => CursorIcon::ResizeHorizontal,
-            1 => CursorIcon::ResizeNwSe,
-            2 => CursorIcon::ResizeVertical,
-            _ => CursorIcon::ResizeNeSw,
-        }),
+        Zone::Scale(h) => ctx.set_cursor_icon(
+            match ((heading(h) / FRAC_PI_4).round() as i32).rem_euclid(4) {
+                0 => CursorIcon::ResizeHorizontal,
+                1 => CursorIcon::ResizeNwSe,
+                2 => CursorIcon::ResizeVertical,
+                _ => CursorIcon::ResizeNeSw,
+            },
+        ),
         Zone::Rotate(_) => cursors::show(ctx, Cursor::Rotate),
         // A side slides along itself, across the way it faces.
         Zone::Skew(h) => {
             let faces_up_or_down = ((heading(h) / FRAC_PI_2).round() as i32).rem_euclid(2) == 1;
-            cursors::show(ctx, if faces_up_or_down { Cursor::SkewX } else { Cursor::SkewY })
+            cursors::show(
+                ctx,
+                if faces_up_or_down {
+                    Cursor::SkewX
+                } else {
+                    Cursor::SkewY
+                },
+            )
         }
     }
 }
@@ -557,7 +714,11 @@ mod tests {
         mouse_drag(&mut h, (100.0, 100.0), (200.0, 150.0));
         h.state_mut().tool = Tool::FreeTransform;
         mouse_click(&mut h, (150.0, 125.0));
-        assert_eq!(h.state().selection.len(), 1, "with nothing selected, a click selects");
+        assert_eq!(
+            h.state().selection.len(),
+            1,
+            "with nothing selected, a click selects"
+        );
         h
     }
 
@@ -568,7 +729,10 @@ mod tests {
         // The bottom-right handle, dragged by (100, 50), scales from the top-left corner.
         mouse_drag(&mut h, b.max, (b.max.0 + 100.0, b.max.1 + 50.0));
         let s = shape_bounds(h.state());
-        assert!(near(s.min, b.min) && near(s.max, (b.max.0 + 100.0, b.max.1 + 50.0)), "{s:?}");
+        assert!(
+            near(s.min, b.min) && near(s.max, (b.max.0 + 100.0, b.max.1 + 50.0)),
+            "{s:?}"
+        );
 
         // From just outside the top-right corner, a quarter turn clockwise about the middle.
         let c = middle(s);
@@ -578,9 +742,18 @@ mod tests {
         mouse_drag(&mut h, from, to);
         let r = shape_bounds(h.state());
         let half = ((s.max.1 - s.min.1) / 2.0, (s.max.0 - s.min.0) / 2.0);
-        assert!(near(r.min, (c.0 - half.0, c.1 - half.1)) && near(r.max, (c.0 + half.0, c.1 + half.1)), "{r:?}");
-        let Some(Element::Shape(shape)) = element(h.state(), h.state().selection[0]) else { panic!("not a shape") };
-        assert!(shape.matrix.b > 0.99 && shape.matrix.c < -0.99, "turned by its matrix: {:?}", shape.matrix);
+        assert!(
+            near(r.min, (c.0 - half.0, c.1 - half.1)) && near(r.max, (c.0 + half.0, c.1 + half.1)),
+            "{r:?}"
+        );
+        let Some(Element::Shape(shape)) = element(h.state(), h.state().selection[0]) else {
+            panic!("not a shape")
+        };
+        assert!(
+            shape.matrix.b > 0.99 && shape.matrix.c < -0.99,
+            "turned by its matrix: {:?}",
+            shape.matrix
+        );
 
         // Each drag is one undo step.
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
@@ -603,11 +776,17 @@ mod tests {
         assert_eq!(target(h.state()).map(|t| t.pivot), Some(b.min));
         h.state_mut().run(Action::Rotate90Cw, &ctx);
         let r = shape_bounds(h.state());
-        assert!(close(r.min, (b.min.0 - ht, b.min.1)) && close(r.max, (b.min.0, b.min.1 + w)), "{r:?}");
+        assert!(
+            close(r.min, (b.min.0 - ht, b.min.1)) && close(r.max, (b.min.0, b.min.1 + w)),
+            "{r:?}"
+        );
         // The point stays on that corner, and the flip mirrors about it.
         h.state_mut().run(Action::FlipVertical, &ctx);
         let f = shape_bounds(h.state());
-        assert!(close(f.min, (b.min.0 - ht, b.min.1 - w)) && close(f.max, b.min), "{f:?}");
+        assert!(
+            close(f.min, (b.min.0 - ht, b.min.1 - w)) && close(f.max, b.min),
+            "{f:?}"
+        );
         h.state_mut().run(Action::Undo, &ctx);
         h.state_mut().run(Action::Undo, &ctx);
         assert!(close(shape_bounds(h.state()).max, b.max));
@@ -616,7 +795,10 @@ mod tests {
         let ed = h.state_mut();
         resize(ed, b, 2.0 * w, ht);
         let s = shape_bounds(ed);
-        assert!(close(s.min, b.min) && close(s.max, (b.min.0 + 2.0 * w, b.max.1)), "{s:?}");
+        assert!(
+            close(s.min, b.min) && close(s.max, (b.min.0 + 2.0 * w, b.max.1)),
+            "{s:?}"
+        );
     }
 
     #[test]
@@ -631,7 +813,11 @@ mod tests {
         // Double the instance by its bottom-right handle, then edit the symbol in place:
         // it shows twice as big as it is.
         let b = shape_bounds(h.state());
-        mouse_drag(&mut h, b.max, (2.0 * b.max.0 - b.min.0, 2.0 * b.max.1 - b.min.1));
+        mouse_drag(
+            &mut h,
+            b.max,
+            (2.0 * b.max.0 - b.min.0, 2.0 * b.max.1 - b.min.1),
+        );
         h.state_mut().run(Action::EditInPlace, &ctx);
         assert_eq!(h.state().editing.len(), 1);
 
@@ -643,7 +829,10 @@ mod tests {
         let corner = h.state().to_scene(local.max);
         mouse_drag(&mut h, corner, (corner.0 + 40.0, corner.1 + 20.0));
         let s = shape_bounds(h.state());
-        assert!(near(s.min, local.min) && near(s.max, (local.max.0 + 20.0, local.max.1 + 10.0)), "{local:?} became {s:?}");
+        assert!(
+            near(s.min, local.min) && near(s.max, (local.max.0 + 20.0, local.max.1 + 10.0)),
+            "{local:?} became {s:?}"
+        );
     }
 
     /// The selection's bounds.
@@ -696,14 +885,18 @@ mod tests {
         let b = picked(h.state());
         assert!(b.min.0 > 250.0, "the second rectangle is selected: {b:?}");
         let t = target(h.state()).expect("a box");
-        assert!(t.bx == rect(b) && close(t.pivot, middle(b)), "{t:?} around {b:?}");
+        assert!(
+            t.bx == rect(b) && close(t.pivot, middle(b)),
+            "{t:?} around {b:?}"
+        );
     }
 
     #[test]
     fn the_document_changing_mid_drag_ends_it() {
         let mut h = two_rectangles();
         let a = picked(h.state());
-        let elements = |h: &Harness<'_, Editor>| h.state().timeline().layers[0].frames[0].elements.clone();
+        let elements =
+            |h: &Harness<'_, Editor>| h.state().timeline().layers[0].frames[0].elements.clone();
         let before = elements(&h);
 
         // Ctrl+Z halfway through a drag takes it back, and the rest of the drag leaves it so.
@@ -727,17 +920,39 @@ mod tests {
         let mut h = rectangle();
         let ed = h.state_mut();
         let sel = ed.selection.clone();
-        animx_core::symbols::convert_to_symbol(&mut ed.doc, 0, 0, &sel, "Box", SymbolKind::Graphic, (100.0, 100.0)).unwrap();
+        animx_core::symbols::convert_to_symbol(
+            &mut ed.doc,
+            0,
+            0,
+            &sel,
+            "Box",
+            SymbolKind::Graphic,
+            (100.0, 100.0),
+        )
+        .unwrap();
         // A parent layer above, its object a quarter turn round and off to the side.
         let tl = ed.timeline_mut();
         let mut parent = tl.layers[0].clone();
         (parent.name, parent.extra) = ("Parent".into(), Extra::default());
-        let Some(Element::Instance(mut turned)) = parent.frames[0].elements.pop() else { panic!("no instance") };
-        turned.matrix = Matrix { a: 0.0, b: 1.0, c: -1.0, d: 0.0, tx: 400.0, ty: 50.0 };
+        let Some(Element::Instance(mut turned)) = parent.frames[0].elements.pop() else {
+            panic!("no instance")
+        };
+        turned.matrix = Matrix {
+            a: 0.0,
+            b: 1.0,
+            c: -1.0,
+            d: 0.0,
+            tx: 400.0,
+            ty: 50.0,
+        };
         parent.frames[0].elements = vec![Element::Instance(turned)];
         tl.layers.insert(0, parent);
         assert!(tl.set_rig_parent(1, Some(0)));
-        let child = ElementRef { layer: 1, keyframe: 0, element: 0 };
+        let child = ElementRef {
+            layer: 1,
+            keyframe: 0,
+            element: 0,
+        };
         (ed.selection, ed.layer, ed.transform.kept) = (vec![child], 1, None);
         h.run();
         let b = picked(h.state());
@@ -745,7 +960,10 @@ mod tests {
         // The point is in the middle of the box, where the Selection tool shows it too.
         let t = target(h.state()).expect("a box");
         let shown = crate::stage::shown_instance(h.state(), child).unwrap();
-        assert!(near(t.pivot, middle(b)) && near(shown.matrix.apply(shown.pivot), middle(b)), "{t:?} around {b:?}");
+        assert!(
+            near(t.pivot, middle(b)) && near(shown.matrix.apply(shown.pivot), middle(b)),
+            "{t:?} around {b:?}"
+        );
 
         // Dragged from there, it lands under the pointer, and a quarter turn goes about it.
         let to = (b.min.0 + 20.0, b.min.1 + 10.0);
@@ -755,8 +973,14 @@ mod tests {
         let ctx = h.ctx.clone();
         h.state_mut().run(Action::Rotate90Cw, &ctx);
         let r = picked(h.state());
-        let want = ((c.0 - (b.max.1 - c.1), c.1 + (b.min.0 - c.0)), (c.0 - (b.min.1 - c.1), c.1 + (b.max.0 - c.0)));
-        assert!(near(r.min, want.0) && near(r.max, want.1), "{r:?}, want {want:?}");
+        let want = (
+            (c.0 - (b.max.1 - c.1), c.1 + (b.min.0 - c.0)),
+            (c.0 - (b.min.1 - c.1), c.1 + (b.max.0 - c.0)),
+        );
+        assert!(
+            near(r.min, want.0) && near(r.max, want.1),
+            "{r:?}, want {want:?}"
+        );
     }
 
     #[test]
@@ -779,17 +1003,29 @@ mod tests {
 
     #[test]
     fn a_turned_selection_keeps_its_box_while_only_moved() {
-        let same = |a: Option<Target>, b: Matrix| a.is_some_and(|a| [(0.0, 0.0), (1.0, 1.0)].iter().all(|&q| close(a.bx.apply(q), b.apply(q))));
+        let same = |a: Option<Target>, b: Matrix| {
+            a.is_some_and(|a| {
+                [(0.0, 0.0), (1.0, 1.0)]
+                    .iter()
+                    .all(|&q| close(a.bx.apply(q), b.apply(q)))
+            })
+        };
         let mut h = two_rectangles();
         let ctx = h.ctx.clone();
         h.state_mut().run(Action::SelectAll, &ctx);
         h.state_mut().run(Action::Rotate90Cw, &ctx);
         let turned = target(h.state()).expect("a box").bx;
-        assert!(turned.b > 0.0, "the box turned with the selection: {turned:?}");
+        assert!(
+            turned.b > 0.0,
+            "the box turned with the selection: {turned:?}"
+        );
         // The arrow keys move it, box and all.
         h.key_press(Key::ArrowRight);
         h.step();
-        assert!(same(target(h.state()), Matrix::translate(1.0, 0.0) * turned));
+        assert!(same(
+            target(h.state()),
+            Matrix::translate(1.0, 0.0) * turned
+        ));
         // Undoing the move keeps the box; undoing the turn too leaves the plain one.
         h.state_mut().run(Action::Undo, &ctx);
         assert!(same(target(h.state()), turned));
@@ -802,54 +1038,146 @@ mod tests {
         use animx_core::doc::Paint;
         let mut h = blank();
         let ed = h.state_mut();
-        let sliver = animx_core::draw::rectangle([(100.0, 100.0), (100.02, 150.0)], 0.0, None, Some(Paint::Solid([0.0, 0.0, 0.0, 1.0])));
-        ed.timeline_mut().layers[0].frames[0].elements.push(Element::Shape(sliver));
-        ed.selection = vec![ElementRef { layer: 0, keyframe: 0, element: 0 }];
+        let sliver = animx_core::draw::rectangle(
+            [(100.0, 100.0), (100.02, 150.0)],
+            0.0,
+            None,
+            Some(Paint::Solid([0.0, 0.0, 0.0, 1.0])),
+        );
+        ed.timeline_mut().layers[0].frames[0]
+            .elements
+            .push(Element::Shape(sliver));
+        ed.selection = vec![ElementRef {
+            layer: 0,
+            keyframe: 0,
+            element: 0,
+        }];
         ed.props_tab = crate::app::PropsTab::Object;
         h.run();
-        assert!(!h.state().can_undo(), "W and H only change what is typed or dragged into them");
+        assert!(
+            !h.state().can_undo(),
+            "W and H only change what is typed or dragged into them"
+        );
     }
 
     #[test]
     fn handles_with_shift_and_alt() {
         // A 100 × 50 box at the origin, its transformation point in the middle.
-        let from = Target { bx: Matrix::scale(100.0, 50.0), pivot: (50.0, 25.0) };
+        let from = Target {
+            bx: Matrix::scale(100.0, 50.0),
+            pivot: (50.0, 25.0),
+        };
         let drag = |zone, start: Point, p: Point, shift, alt| {
-            Gesture { zone, start, from, originals: Vec::new(), m: Matrix::IDENTITY, rev: 0 }.matrix(p, shift, alt, 1.0)
+            Gesture {
+                zone,
+                start,
+                from,
+                originals: Vec::new(),
+                m: Matrix::IDENTITY,
+                rev: 0,
+            }
+            .matrix(p, shift, alt, 1.0)
         };
         let corner = Zone::Scale((1.0, 1.0));
         let m = drag(corner, (100.0, 50.0), (200.0, 60.0), false, false);
-        assert!(close(m.apply((100.0, 50.0)), (200.0, 60.0)) && close(m.apply((0.0, 0.0)), (0.0, 0.0)));
+        assert!(
+            close(m.apply((100.0, 50.0)), (200.0, 60.0)) && close(m.apply((0.0, 0.0)), (0.0, 0.0))
+        );
         let m = drag(corner, (100.0, 50.0), (200.0, 60.0), true, false);
-        assert!(close(m.apply((100.0, 50.0)), (200.0, 100.0)), "Shift: both axes double");
+        assert!(
+            close(m.apply((100.0, 50.0)), (200.0, 100.0)),
+            "Shift: both axes double"
+        );
         let m = drag(corner, (100.0, 50.0), (150.0, 75.0), false, true);
-        assert!(close(m.apply((0.0, 0.0)), (-50.0, -25.0)), "Alt: about the middle");
-        let m = drag(Zone::Scale((1.0, 0.5)), (100.0, 25.0), (150.0, 40.0), false, false);
-        assert!(close(m.apply((100.0, 50.0)), (150.0, 50.0)), "a side handle scales one way");
-        let m = drag(Zone::Scale((1.0, 0.5)), (100.0, 25.0), (150.0, 40.0), true, false);
-        assert!(close(m.apply((100.0, 0.0)), (150.0, -12.5)), "with Shift, the other way about the middle");
+        assert!(
+            close(m.apply((0.0, 0.0)), (-50.0, -25.0)),
+            "Alt: about the middle"
+        );
+        let m = drag(
+            Zone::Scale((1.0, 0.5)),
+            (100.0, 25.0),
+            (150.0, 40.0),
+            false,
+            false,
+        );
+        assert!(
+            close(m.apply((100.0, 50.0)), (150.0, 50.0)),
+            "a side handle scales one way"
+        );
+        let m = drag(
+            Zone::Scale((1.0, 0.5)),
+            (100.0, 25.0),
+            (150.0, 40.0),
+            true,
+            false,
+        );
+        assert!(
+            close(m.apply((100.0, 0.0)), (150.0, -12.5)),
+            "with Shift, the other way about the middle"
+        );
 
-        let m = drag(Zone::Skew((0.5, 0.0)), (50.0, 0.0), (70.0, 5.0), false, false);
-        assert!(close(m.apply((0.0, 0.0)), (20.0, 0.0)) && close(m.apply((0.0, 50.0)), (0.0, 50.0)), "the top slides");
-        let m = drag(Zone::Skew((1.0, 0.5)), (100.0, 25.0), (100.0, 35.0), false, true);
-        assert!(close(m.apply((100.0, 0.0)), (100.0, 10.0)) && close(m.apply((0.0, 0.0)), (0.0, -10.0)), "Alt: about the middle");
+        let m = drag(
+            Zone::Skew((0.5, 0.0)),
+            (50.0, 0.0),
+            (70.0, 5.0),
+            false,
+            false,
+        );
+        assert!(
+            close(m.apply((0.0, 0.0)), (20.0, 0.0)) && close(m.apply((0.0, 50.0)), (0.0, 50.0)),
+            "the top slides"
+        );
+        let m = drag(
+            Zone::Skew((1.0, 0.5)),
+            (100.0, 25.0),
+            (100.0, 35.0),
+            false,
+            true,
+        );
+        assert!(
+            close(m.apply((100.0, 0.0)), (100.0, 10.0)) && close(m.apply((0.0, 0.0)), (0.0, -10.0)),
+            "Alt: about the middle"
+        );
 
         // A quarter turn clockwise about the middle; Shift snaps 80° to 90°; Alt turns about the opposite corner.
         let turned = |(x, y): Point, (cx, cy): Point, deg: f32| {
             let (sin, cos) = deg.to_radians().sin_cos();
-            (cx + cos * (x - cx) - sin * (y - cy), cy + sin * (x - cx) + cos * (y - cy))
+            (
+                cx + cos * (x - cx) - sin * (y - cy),
+                cy + sin * (x - cx) + cos * (y - cy),
+            )
         };
         let rotate = Zone::Rotate((1.0, 0.0));
         let start = (110.0, -10.0);
-        let m = drag(rotate, start, turned(start, (50.0, 25.0), 90.0), false, false);
-        assert!(close(m.apply((100.0, 0.0)), (75.0, 75.0)) && close(m.apply((50.0, 25.0)), (50.0, 25.0)));
-        let m = drag(rotate, start, turned(start, (50.0, 25.0), 80.0), true, false);
+        let m = drag(
+            rotate,
+            start,
+            turned(start, (50.0, 25.0), 90.0),
+            false,
+            false,
+        );
+        assert!(
+            close(m.apply((100.0, 0.0)), (75.0, 75.0))
+                && close(m.apply((50.0, 25.0)), (50.0, 25.0))
+        );
+        let m = drag(
+            rotate,
+            start,
+            turned(start, (50.0, 25.0), 80.0),
+            true,
+            false,
+        );
         assert!(close(m.apply((100.0, 0.0)), (75.0, 75.0)));
         let m = drag(rotate, start, turned(start, (0.0, 50.0), 90.0), false, true);
-        assert!(close(m.apply((100.0, 0.0)), (50.0, 150.0)) && close(m.apply((0.0, 50.0)), (0.0, 50.0)));
+        assert!(
+            close(m.apply((100.0, 0.0)), (50.0, 150.0)) && close(m.apply((0.0, 50.0)), (0.0, 50.0))
+        );
 
         let m = drag(Zone::Pivot, (50.0, 25.0), (99.5, 0.5), false, false);
-        assert!(close(m.apply((50.0, 25.0)), (100.0, 0.0)), "snaps to the corner handle");
+        assert!(
+            close(m.apply((50.0, 25.0)), (100.0, 0.0)),
+            "snaps to the corner handle"
+        );
         let m = drag(Zone::Pivot, (50.0, 25.0), (70.0, 30.0), false, false);
         assert!(close(m.apply((50.0, 25.0)), (70.0, 30.0)));
     }
@@ -872,7 +1200,10 @@ mod tests {
     #[test]
     #[ignore = "needs a GPU adapter; run with --ignored"]
     fn free_transform_screenshot() {
-        let builder = Harness::builder().with_size(vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0).wgpu();
+        let builder = Harness::builder()
+            .with_size(vec2(1600.0, 900.0))
+            .with_step_dt(1.0 / 60.0)
+            .wgpu();
         let mut h = builder.build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.state_mut().new_document(550.0, 400.0, 24.0);
         h.run();
@@ -882,7 +1213,11 @@ mod tests {
         mouse_click(&mut h, (240.0, 180.0));
         let b = shape_bounds(h.state());
         let out = 8.0 / h.state().zoom;
-        mouse_drag(&mut h, (b.max.0 + out, b.min.1 - out), (b.max.0 + out, b.min.1 + 40.0));
+        mouse_drag(
+            &mut h,
+            (b.max.0 + out, b.min.1 - out),
+            (b.max.0 + out, b.min.1 + 40.0),
+        );
         h.run();
         screenshot(&mut h, "free_transform");
     }

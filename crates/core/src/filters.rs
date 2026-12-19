@@ -559,7 +559,13 @@ impl Image {
 
     pub(crate) fn to_pixmap(&self) -> Option<Pixmap> {
         let mut pm = Pixmap::new(self.w as u32, self.h as u32)?;
-        for (out, &p) in pm.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(&self.px) {
+        for (out, &p) in pm
+            .data_mut()
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(&self.px)
+        {
             out.copy_from_slice(&bytes(p));
         }
         Some(pm)

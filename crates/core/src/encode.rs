@@ -393,7 +393,11 @@ pub(crate) mod tests {
                 (x * 255 / w) as u8,
                 (y * 255 / h) as u8,
                 90,
-                if holes && (x + y).is_multiple_of(2) { 0 } else { 255 },
+                if holes && (x + y).is_multiple_of(2) {
+                    0
+                } else {
+                    255
+                },
             ]
         };
         (0..w * h).flat_map(|i| px(i % w, i / w)).collect()

@@ -4,13 +4,14 @@
 
 use std::path::{Path, PathBuf};
 
-use eframe::egui::{
-    self, Align, Align2, Color32, ColorImage, FontId, Frame, Key, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind,
-    TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
-};
 use animx_core::export::{self, Format};
 use animx_core::publish::{self, Image, Settings, Target};
 use animx_core::swf_export;
+use eframe::egui::{
+    self, Align, Align2, Color32, ColorImage, FontId, Frame, Key, Layout, Margin, Rect, RichText,
+    Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2,
+    vec2,
+};
 
 use crate::app::{Action, Editor};
 use crate::icons::{self, Icon};
@@ -34,7 +35,11 @@ impl State {
     /// The settings of the document at `path`, or a new document's (also when its file can't be read).
     pub fn read(path: Option<&Path>) -> State {
         let read = path.map(Settings::read).transpose();
-        State { unread: read.is_err(), settings: read.ok().flatten().unwrap_or_default(), ..Default::default() }
+        State {
+            unread: read.is_err(),
+            settings: read.ok().flatten().unwrap_or_default(),
+            ..Default::default()
+        }
     }
 
     /// What saving to `path` writes besides the document: PublishSettings.xml. A file that couldn't
@@ -43,7 +48,10 @@ impl State {
         if self.unread && self.settings == Settings::default() {
             return Vec::new();
         }
-        vec![(publish::FILE.to_string(), self.settings.to_xml(&publish::stem(path)).into_bytes())]
+        vec![(
+            publish::FILE.to_string(),
+            self.settings.to_xml(&publish::stem(path)).into_bytes(),
+        )]
     }
 }
 
@@ -93,10 +101,17 @@ pub fn command(ed: &mut Editor, action: Action) {
         Action::PublishSettings => {
             let canvas = ed.doc.is_canvas();
             let shown = if canvas { Shown::Canvas } else { Shown::Swf };
-            ed.publish.dialog = Some(Dialog { settings: ed.publish.settings.clone(), shown, canvas, renaming: None });
+            ed.publish.dialog = Some(Dialog {
+                settings: ed.publish.settings.clone(),
+                shown,
+                canvas,
+                renaming: None,
+            });
         }
         Action::Publish => publish(ed),
-        Action::ExportImage | Action::ExportGif => ed.publish.export = Some(Export::new(action == Action::ExportGif)),
+        Action::ExportImage | Action::ExportGif => {
+            ed.publish.export = Some(Export::new(action == Action::ExportGif))
+        }
         Action::ExportMovie => export_movie(ed),
         Action::ExportVideo => export_video(ed),
         _ => {}
@@ -111,7 +126,10 @@ pub fn dialogs(ctx: &egui::Context, ed: &mut Editor) {
 
 /// The document's name, as published and exported files take it.
 fn stem(ed: &Editor) -> String {
-    ed.path.as_deref().map_or_else(|| ed.title.trim_end_matches(".fla").to_string(), publish::stem)
+    ed.path.as_deref().map_or_else(
+        || ed.title.trim_end_matches(".fla").to_string(),
+        publish::stem,
+    )
 }
 
 /// File > Publish: the current profile's files, beside the saved document.
@@ -137,16 +155,32 @@ fn publish(ed: &mut Editor) {
 pub fn doc_section(ui: &mut Ui, ed: &mut Editor) {
     let settings = &ed.publish.settings;
     let names: Vec<String> = settings.profiles.iter().map(|p| p.name.clone()).collect();
-    let profiles: Vec<(usize, &str, bool)> = names.iter().enumerate().map(|(i, n)| (i, n.as_str(), true)).collect();
+    let profiles: Vec<(usize, &str, bool)> = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (i, n.as_str(), true))
+        .collect();
     let current = settings.current.min(names.len() - 1);
     let players = publish::players();
-    let targets: Vec<(u8, String)> = players.iter().map(|(player, swf)| (*swf, target_name(player, *swf))).collect();
-    let targets: Vec<(u8, &str, bool)> = targets.iter().map(|(v, n)| (*v, n.as_str(), true)).collect();
+    let targets: Vec<(u8, String)> = players
+        .iter()
+        .map(|(player, swf)| (*swf, target_name(player, *swf)))
+        .collect();
+    let targets: Vec<(u8, &str, bool)> = targets
+        .iter()
+        .map(|(v, n)| (*v, n.as_str(), true))
+        .collect();
     let version = settings.current().version;
     let (mut profile, mut target) = (None, None);
     widgets::row(ui, |ui| {
         widgets::label(ui, "Profile", widgets::WORD_W);
-        profile = widgets::pick(ui, "Profile", current, &profiles, ui.available_width() - 4.0);
+        profile = widgets::pick(
+            ui,
+            "Profile",
+            current,
+            &profiles,
+            ui.available_width() - 4.0,
+        );
     });
     widgets::row(ui, |ui| {
         widgets::label(ui, "Target", widgets::WORD_W);
@@ -176,37 +210,53 @@ fn settings_dialog(ctx: &egui::Context, ed: &mut Editor) {
     let stem = stem(ed);
     let dir = ed.path.as_deref().map(publish::folder);
     let stage = (ed.doc.width, ed.doc.height);
-    let Some(d) = &mut ed.publish.dialog else { return };
+    let Some(d) = &mut ed.publish.dialog else {
+        return;
+    };
     // An open dropdown, a message over the dialog, or a profile's name being typed takes Enter and Escape.
     let popup_open = egui::Popup::is_any_open(ctx) || ed.error.is_some() || d.renaming.is_some();
     let (mut ok, mut cancel, mut publish_now) = (false, false, false);
     home::dialog("publish-settings", ctx, theme::PANEL_BG).show(ctx, |ui| {
         cancel = home::title_bar(ui, "Publish Settings", WIDTH);
-        Frame::NONE.inner_margin(Margin { left: 16, right: 16, top: 12, bottom: 14 }).show(ui, |ui| {
-            ui.set_width(WIDTH - 32.0);
-            profile_row(ui, d);
-            ui.add_space(10.0);
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                formats(ui, d);
-                let pane = Frame::NONE.fill(theme::INSET).stroke(Stroke::new(1.0, theme::BORDER)).inner_margin(Margin::symmetric(14, 10));
-                pane.show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.set_min_height(PANE_H);
-                    ui.vertical(|ui| options(ui, d, &stem, dir.as_deref(), stage));
+        Frame::NONE
+            .inner_margin(Margin {
+                left: 16,
+                right: 16,
+                top: 12,
+                bottom: 14,
+            })
+            .show(ui, |ui| {
+                ui.set_width(WIDTH - 32.0);
+                profile_row(ui, d);
+                ui.add_space(10.0);
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    formats(ui, d);
+                    let pane = Frame::NONE
+                        .fill(theme::INSET)
+                        .stroke(Stroke::new(1.0, theme::BORDER))
+                        .inner_margin(Margin::symmetric(14, 10));
+                    pane.show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.set_min_height(PANE_H);
+                        ui.vertical(|ui| options(ui, d, &stem, dir.as_deref(), stage));
+                    });
+                });
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    ui.add_enabled(false, egui::Button::new("Help").min_size(vec2(72.0, 28.0)));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel |= ui
+                            .add(egui::Button::new("Cancel").min_size(vec2(72.0, 28.0)))
+                            .clicked();
+                        let (_, rect) = ui.allocate_space(vec2(72.0, 28.0));
+                        ok = home::push(ui, rect, "OK", true, 4.0).clicked();
+                        publish_now = ui
+                            .add(egui::Button::new("Publish").min_size(vec2(72.0, 28.0)))
+                            .clicked();
+                    });
                 });
             });
-            ui.add_space(14.0);
-            ui.horizontal(|ui| {
-                ui.add_enabled(false, egui::Button::new("Help").min_size(vec2(72.0, 28.0)));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel |= ui.add(egui::Button::new("Cancel").min_size(vec2(72.0, 28.0))).clicked();
-                    let (_, rect) = ui.allocate_space(vec2(72.0, 28.0));
-                    ok = home::push(ui, rect, "OK", true, 4.0).clicked();
-                    publish_now = ui.add(egui::Button::new("Publish").min_size(vec2(72.0, 28.0))).clicked();
-                });
-            });
-        });
     });
     if !popup_open {
         ok |= ctx.input(|i| i.key_pressed(Key::Enter));
@@ -239,7 +289,12 @@ fn profile_row(ui: &mut Ui, d: &mut Dialog) {
                 field.request_focus();
                 if field.lost_focus() || ui.input(|i| i.key_pressed(Key::Enter)) {
                     let name = name.trim().to_string();
-                    let taken = d.settings.profiles.iter().enumerate().any(|(i, p)| i != d.settings.current && p.name == name);
+                    let taken = d
+                        .settings
+                        .profiles
+                        .iter()
+                        .enumerate()
+                        .any(|(i, p)| i != d.settings.current && p.name == name);
                     if !name.is_empty() && !taken && !ui.input(|i| i.key_pressed(Key::Escape)) {
                         d.settings.current_mut().name = name;
                     }
@@ -247,66 +302,112 @@ fn profile_row(ui: &mut Ui, d: &mut Dialog) {
                 }
             }
             None => {
-                let names: Vec<String> = d.settings.profiles.iter().map(|p| p.name.clone()).collect();
-                let items: Vec<(usize, &str, bool)> = names.iter().enumerate().map(|(i, n)| (i, n.as_str(), true)).collect();
-                if let Some(i) = widgets::pick(ui, "Publish profile", d.settings.current, &items, 160.0) {
+                let names: Vec<String> =
+                    d.settings.profiles.iter().map(|p| p.name.clone()).collect();
+                let items: Vec<(usize, &str, bool)> = names
+                    .iter()
+                    .enumerate()
+                    .map(|(i, n)| (i, n.as_str(), true))
+                    .collect();
+                if let Some(i) =
+                    widgets::pick(ui, "Publish profile", d.settings.current, &items, 160.0)
+                {
                     d.settings.current = i;
                 }
             }
         }
-        let gear = theme::icon_button(ui, 24.0, false, true, "Profile options", |p, r, c| icons::paint(p, r.shrink(4.0), Icon::Gear, c));
-        egui::Popup::menu(&gear).style(theme::menu_style).show(|ui| {
-            ui.set_min_width(180.0);
-            let name = |profiles: &Vec<publish::Profile>, base: &str| {
-                (1..).map(|n| if n == 1 { base.to_string() } else { format!("{base} {n}") }).find(|n| !profiles.iter().any(|p| &p.name == n)).unwrap_or_default()
-            };
-            if theme::menu_item(ui, true, "Create Profile", "").clicked() {
-                let new = publish::Profile::new(&name(&d.settings.profiles, "Profile"));
-                d.settings.profiles.push(new);
-                d.settings.current = d.settings.profiles.len() - 1;
-            } else if theme::menu_item(ui, true, "Duplicate Profile", "").clicked() {
-                let mut copy = d.settings.current().clone();
-                copy.name = name(&d.settings.profiles, &format!("{} copy", copy.name));
-                d.settings.profiles.push(copy);
-                d.settings.current = d.settings.profiles.len() - 1;
-            } else if theme::menu_item(ui, true, "Rename Profile", "").clicked() {
-                d.renaming = Some(d.settings.current().name.clone());
-            } else if theme::menu_item(ui, d.settings.profiles.len() > 1, "Delete Profile", "").clicked() {
-                d.settings.profiles.remove(d.settings.current.min(d.settings.profiles.len() - 1));
-                d.settings.current = 0;
-            }
-            ui.separator();
-            // ponytail: profiles travel inside the document only.
-            theme::menu_item(ui, false, "Import Profile...", "");
-            theme::menu_item(ui, false, "Export Profile...", "");
+        let gear = theme::icon_button(ui, 24.0, false, true, "Profile options", |p, r, c| {
+            icons::paint(p, r.shrink(4.0), Icon::Gear, c)
         });
+        egui::Popup::menu(&gear)
+            .style(theme::menu_style)
+            .show(|ui| {
+                ui.set_min_width(180.0);
+                let name = |profiles: &Vec<publish::Profile>, base: &str| {
+                    (1..)
+                        .map(|n| {
+                            if n == 1 {
+                                base.to_string()
+                            } else {
+                                format!("{base} {n}")
+                            }
+                        })
+                        .find(|n| !profiles.iter().any(|p| &p.name == n))
+                        .unwrap_or_default()
+                };
+                if theme::menu_item(ui, true, "Create Profile", "").clicked() {
+                    let new = publish::Profile::new(&name(&d.settings.profiles, "Profile"));
+                    d.settings.profiles.push(new);
+                    d.settings.current = d.settings.profiles.len() - 1;
+                } else if theme::menu_item(ui, true, "Duplicate Profile", "").clicked() {
+                    let mut copy = d.settings.current().clone();
+                    copy.name = name(&d.settings.profiles, &format!("{} copy", copy.name));
+                    d.settings.profiles.push(copy);
+                    d.settings.current = d.settings.profiles.len() - 1;
+                } else if theme::menu_item(ui, true, "Rename Profile", "").clicked() {
+                    d.renaming = Some(d.settings.current().name.clone());
+                } else if theme::menu_item(ui, d.settings.profiles.len() > 1, "Delete Profile", "")
+                    .clicked()
+                {
+                    d.settings
+                        .profiles
+                        .remove(d.settings.current.min(d.settings.profiles.len() - 1));
+                    d.settings.current = 0;
+                }
+                ui.separator();
+                // ponytail: profiles travel inside the document only.
+                theme::menu_item(ui, false, "Import Profile...", "");
+                theme::menu_item(ui, false, "Export Profile...", "");
+            });
         ui.add_space(24.0);
         ui.label(RichText::new("Target:").color(theme::TEXT_DIM));
         if d.canvas {
-            ui.add_enabled_ui(false, |ui| widgets::pick(ui, "Publish target", 0, &[(0, "HTML5 Canvas", true)], 170.0));
+            ui.add_enabled_ui(false, |ui| {
+                widgets::pick(ui, "Publish target", 0, &[(0, "HTML5 Canvas", true)], 170.0)
+            });
         } else {
             let players = publish::players();
-            let names: Vec<(u8, String)> = players.iter().map(|(player, swf)| (*swf, target_name(player, *swf))).collect();
-            let items: Vec<(u8, &str, bool)> = names.iter().map(|(v, n)| (*v, n.as_str(), true)).collect();
-            if let Some(v) = widgets::pick(ui, "Publish target", d.settings.current().version, &items, 170.0) {
+            let names: Vec<(u8, String)> = players
+                .iter()
+                .map(|(player, swf)| (*swf, target_name(player, *swf)))
+                .collect();
+            let items: Vec<(u8, &str, bool)> =
+                names.iter().map(|(v, n)| (*v, n.as_str(), true)).collect();
+            if let Some(v) = widgets::pick(
+                ui,
+                "Publish target",
+                d.settings.current().version,
+                &items,
+                170.0,
+            ) {
                 d.settings.current_mut().version = v;
             }
         }
         ui.add_space(24.0);
         ui.label(RichText::new("Script:").color(theme::TEXT_DIM));
-        let script = if d.canvas { "JavaScript" } else { "ActionScript 3.0" };
-        ui.add_enabled_ui(false, |ui| widgets::pick(ui, "Script", 0, &[(0, script, true)], 130.0));
+        let script = if d.canvas {
+            "JavaScript"
+        } else {
+            "ActionScript 3.0"
+        };
+        ui.add_enabled_ui(false, |ui| {
+            widgets::pick(ui, "Script", 0, &[(0, script, true)], 130.0)
+        });
     });
 }
 
 /// The formats, each with its checkbox: a click on the box turns it on or off, on the name shows
 /// its options.
 fn formats(ui: &mut Ui, d: &mut Dialog) {
-    Frame::NONE.fill(theme::INSET).stroke(Stroke::new(1.0, theme::BORDER)).inner_margin(Margin::symmetric(0, 8)).show(ui, |ui| {
-        ui.set_width(200.0);
-        ui.set_min_height(PANE_H);
-        ui.vertical(|ui| formats_list(ui, d));
-    });
+    Frame::NONE
+        .fill(theme::INSET)
+        .stroke(Stroke::new(1.0, theme::BORDER))
+        .inner_margin(Margin::symmetric(0, 8))
+        .show(ui, |ui| {
+            ui.set_width(200.0);
+            ui.set_min_height(PANE_H);
+            ui.vertical(|ui| formats_list(ui, d));
+        });
 }
 
 fn formats_list(ui: &mut Ui, d: &mut Dialog) {
@@ -317,7 +418,11 @@ fn formats_list(ui: &mut Ui, d: &mut Dialog) {
             ui.add_space(if i == 0 { 0.0 } else { 10.0 });
             ui.horizontal(|ui| {
                 ui.add_space(12.0);
-                ui.label(RichText::new(heading).font(theme::semibold(11.0)).color(theme::TEXT_DIM));
+                ui.label(
+                    RichText::new(heading)
+                        .font(theme::semibold(11.0))
+                        .color(theme::TEXT_DIM),
+                );
             });
             ui.add_space(4.0);
         }
@@ -336,7 +441,14 @@ fn formats_list(ui: &mut Ui, d: &mut Dialog) {
             Some(Shown::Png) => Some(&mut p.png.target.on),
             None => None,
         };
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), if on.is_some() { Sense::click() } else { Sense::hover() });
+        let (rect, resp) = ui.allocate_exact_size(
+            vec2(ui.available_width(), 24.0),
+            if on.is_some() {
+                Sense::click()
+            } else {
+                Sense::hover()
+            },
+        );
         let selected = shown.is_some() && shown == Some(d.shown);
         let checked = on.as_deref().copied().unwrap_or(false);
         let enabled = on.is_some();
@@ -346,22 +458,49 @@ fn formats_list(ui: &mut Ui, d: &mut Dialog) {
         } else if enabled && resp.hovered() {
             painter.rect_filled(rect, 0.0, theme::BUTTON_HOVER);
         }
-        let check = Rect::from_min_size(pos2(rect.left() + 12.0, rect.center().y - 7.0), vec2(14.0, 14.0));
+        let check = Rect::from_min_size(
+            pos2(rect.left() + 12.0, rect.center().y - 7.0),
+            vec2(14.0, 14.0),
+        );
         let fade = |c: Color32| if enabled { c } else { c.gamma_multiply(0.4) };
         if checked {
             painter.rect_filled(check, 2.0, fade(theme::CHECKBOX_ON));
-            let tick = vec![check.min + vec2(3.0, 7.0), check.min + vec2(6.0, 10.0), check.min + vec2(11.0, 4.0)];
+            let tick = vec![
+                check.min + vec2(3.0, 7.0),
+                check.min + vec2(6.0, 10.0),
+                check.min + vec2(11.0, 4.0),
+            ];
             painter.add(egui::Shape::line(tick, Stroke::new(1.6, theme::INSET)));
         } else {
-            painter.rect_stroke(check, 2.0, Stroke::new(1.5, fade(theme::CHECKBOX_BORDER)), StrokeKind::Inside);
+            painter.rect_stroke(
+                check,
+                2.0,
+                Stroke::new(1.5, fade(theme::CHECKBOX_BORDER)),
+                StrokeKind::Inside,
+            );
         }
-        let color = if !enabled { theme::TEXT_DISABLED } else if selected { Color32::WHITE } else { theme::TEXT };
-        painter.text(pos2(check.right() + 8.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(12.0), color);
+        let color = if !enabled {
+            theme::TEXT_DISABLED
+        } else if selected {
+            Color32::WHITE
+        } else {
+            theme::TEXT
+        };
+        painter.text(
+            pos2(check.right() + 8.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(12.0),
+            color,
+        );
         resp.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, checked, label));
         if let (Some(on), Some(shown)) = (on, shown)
             && resp.clicked()
         {
-            if resp.interact_pointer_pos().is_some_and(|p| p.x < check.right() + 4.0) {
+            if resp
+                .interact_pointer_pos()
+                .is_some_and(|p| p.x < check.right() + 4.0)
+            {
                 *on = !*on;
             }
             d.shown = shown;
@@ -379,35 +518,63 @@ fn options(ui: &mut Ui, d: &mut Dialog, stem: &str, dir: Option<&Path>, stage: (
             widgets::row(ui, |ui| {
                 widgets::label(ui, "JPEG Quality:", 92.0);
                 let mut q = p.jpeg_quality as f32;
-                if ui.add(Number::new("JPEG Quality", &mut q, 0.0..=100.0).width(40.0)).changed() {
+                if ui
+                    .add(Number::new("JPEG Quality", &mut q, 0.0..=100.0).width(40.0))
+                    .changed()
+                {
                     p.jpeg_quality = q.round() as u8;
                 }
                 ui.add_space(12.0);
-                ui.add_enabled_ui(false, |ui| widgets::checkbox(ui, &mut false, "Enable JPEG deblocking"));
+                ui.add_enabled_ui(false, |ui| {
+                    widgets::checkbox(ui, &mut false, "Enable JPEG deblocking")
+                });
             });
             // ponytail: sounds publish as sound_swf.rs codes them (MP3 as imported, the rest ADPCM),
             // whatever is asked here, so these show greyed.
             ui.add_enabled_ui(false, |ui| {
-                for (label, value) in [("Audio stream:", "MP3, 16 kbps, Mono"), ("Audio event:", "MP3, 16 kbps, Mono")] {
+                for (label, value) in [
+                    ("Audio stream:", "MP3, 16 kbps, Mono"),
+                    ("Audio event:", "MP3, 16 kbps, Mono"),
+                ] {
                     widgets::row(ui, |ui| {
                         widgets::label(ui, label, 92.0);
                         widgets::label(ui, value, 160.0);
                     });
                 }
-                widgets::row(ui, |ui| widgets::checkbox(ui, &mut false, "Override sound settings"));
+                widgets::row(ui, |ui| {
+                    widgets::checkbox(ui, &mut false, "Override sound settings")
+                });
             });
             ui.add_space(6.0);
-            ui.label(RichText::new("Advanced").font(theme::semibold(12.0)).color(theme::SECTION_TITLE));
+            ui.label(
+                RichText::new("Advanced")
+                    .font(theme::semibold(12.0))
+                    .color(theme::SECTION_TITLE),
+            );
             widgets::row(ui, |ui| {
                 widgets::checkbox(ui, &mut p.compress, "Compress movie");
                 ui.add_enabled_ui(p.compress, |ui| {
                     // ponytail: LZMA needs an encoder animx doesn't have; Deflate it is.
-                    widgets::pick(ui, "Compression", 0, &[(0, "Deflate", true), (1, "LZMA", false)], 90.0);
+                    widgets::pick(
+                        ui,
+                        "Compression",
+                        0,
+                        &[(0, "Deflate", true), (1, "LZMA", false)],
+                        90.0,
+                    );
                 });
             });
-            widgets::row(ui, |ui| widgets::checkbox(ui, &mut p.include_hidden, "Include hidden layers"));
+            widgets::row(ui, |ui| {
+                widgets::checkbox(ui, &mut p.include_hidden, "Include hidden layers")
+            });
             ui.add_enabled_ui(false, |ui| {
-                for label in ["Include XMP metadata", "Generate size report", "Omit trace statements", "Permit debugging", "Protect from import"] {
+                for label in [
+                    "Include XMP metadata",
+                    "Generate size report",
+                    "Omit trace statements",
+                    "Permit debugging",
+                    "Protect from import",
+                ] {
                     widgets::row(ui, |ui| widgets::checkbox(ui, &mut false, label));
                 }
                 widgets::row(ui, |ui| {
@@ -439,7 +606,11 @@ fn options(ui: &mut Ui, d: &mut Dialog, stem: &str, dir: Option<&Path>, stage: (
             output(ui, &mut p.html, stem, "html", "Web page", dir);
             ui.add_space(4.0);
             let about = "The page, and its movie as a script of the same name beside it, which runtime.js (animx's player) plays on a canvas. Bitmaps go in images/.";
-            ui.label(RichText::new(about).font(theme::italic(12.0)).color(theme::TEXT_DIM));
+            ui.label(
+                RichText::new(about)
+                    .font(theme::italic(12.0))
+                    .color(theme::TEXT_DIM),
+            );
         }
         Shown::Gif => {
             output(ui, &mut p.gif.target, stem, "gif", "GIF Image", dir);
@@ -452,14 +623,25 @@ fn options(ui: &mut Ui, d: &mut Dialog, stem: &str, dir: Option<&Path>, stage: (
             ui.add_enabled_ui(p.gif.animated, |ui| {
                 widgets::row(ui, |ui| {
                     widgets::label(ui, "", 92.0);
-                    if ui.radio(p.gif.repeat.is_none(), "Loop continuously").clicked() {
+                    if ui
+                        .radio(p.gif.repeat.is_none(), "Loop continuously")
+                        .clicked()
+                    {
                         p.gif.repeat = None;
                     }
-                    if ui.radio(p.gif.repeat.is_some(), "Repeat").clicked() && p.gif.repeat.is_none() {
+                    if ui.radio(p.gif.repeat.is_some(), "Repeat").clicked()
+                        && p.gif.repeat.is_none()
+                    {
                         p.gif.repeat = Some(1);
                     }
                     let mut n = p.gif.repeat.unwrap_or(1) as f32;
-                    if ui.add_enabled(p.gif.repeat.is_some(), Number::new("Repeat times", &mut n, 0.0..=65535.0).width(40.0)).changed() {
+                    if ui
+                        .add_enabled(
+                            p.gif.repeat.is_some(),
+                            Number::new("Repeat times", &mut n, 0.0..=65535.0).width(40.0),
+                        )
+                        .changed()
+                    {
                         p.gif.repeat = Some(n.round() as u16);
                     }
                     widgets::label(ui, "times", 40.0);
@@ -472,11 +654,16 @@ fn options(ui: &mut Ui, d: &mut Dialog, stem: &str, dir: Option<&Path>, stage: (
             widgets::row(ui, |ui| {
                 widgets::label(ui, "Quality:", 92.0);
                 let mut q = p.jpeg.quality as f32;
-                if ui.add(Number::new("Quality", &mut q, 1.0..=100.0).width(40.0)).changed() {
+                if ui
+                    .add(Number::new("Quality", &mut q, 1.0..=100.0).width(40.0))
+                    .changed()
+                {
                     p.jpeg.quality = q.round() as u8;
                 }
             });
-            ui.add_enabled_ui(false, |ui| widgets::row(ui, |ui| widgets::checkbox(ui, &mut false, "Progressive")));
+            ui.add_enabled_ui(false, |ui| {
+                widgets::row(ui, |ui| widgets::checkbox(ui, &mut false, "Progressive"))
+            });
         }
         Shown::Png => {
             output(ui, &mut p.png.target, stem, "png", "PNG Image", dir);
@@ -498,17 +685,33 @@ fn output(ui: &mut Ui, target: &mut Target, stem: &str, ext: &str, kind: &str, d
         widgets::label(ui, "Output name:", 92.0);
         let default = format!("{stem}.{ext}");
         let mut text = publish::output(target, stem, ext);
-        if widgets::text_input(ui, &mut text, "Output name", ui.available_width() - 40.0).changed() {
-            target.file = if text.trim() == default { String::new() } else { text.trim().to_string() };
+        if widgets::text_input(ui, &mut text, "Output name", ui.available_width() - 40.0).changed()
+        {
+            target.file = if text.trim() == default {
+                String::new()
+            } else {
+                text.trim().to_string()
+            };
         }
-        let browse = theme::icon_button(ui, 24.0, false, true, "Select publish destination", |p, r, c| icons::paint(p, r.shrink(4.0), Icon::Folder, c));
+        let browse = theme::icon_button(
+            ui,
+            24.0,
+            false,
+            true,
+            "Select publish destination",
+            |p, r, c| icons::paint(p, r.shrink(4.0), Icon::Folder, c),
+        );
         if browse.clicked() {
-            let mut picker = rfd::FileDialog::new().add_filter(kind, &[ext]).set_file_name(publish::output(target, stem, ext));
+            let mut picker = rfd::FileDialog::new()
+                .add_filter(kind, &[ext])
+                .set_file_name(publish::output(target, stem, ext));
             if let Some(dir) = dir {
                 picker = picker.set_directory(dir);
             }
             if let Some(path) = picker.save_file() {
-                let relative = dir.and_then(|d| path.strip_prefix(d).ok()).map(|p| p.to_string_lossy().replace('\\', "/"));
+                let relative = dir
+                    .and_then(|d| path.strip_prefix(d).ok())
+                    .map(|p| p.to_string_lossy().replace('\\', "/"));
                 target.file = relative.unwrap_or_else(|| path.to_string_lossy().into_owned());
             }
         }
@@ -518,15 +721,25 @@ fn output(ui: &mut Ui, target: &mut Target, stem: &str, ext: &str, kind: &str, d
 /// An image's size: its own width and height (in proportion), or the stage's.
 fn size(ui: &mut Ui, image: &mut Image, (stage_w, stage_h): (f32, f32)) {
     let mut matched = image.size.is_none();
-    let (mut w, mut h) = image.size.map_or((stage_w, stage_h), |(w, h)| (w as f32, h as f32));
+    let (mut w, mut h) = image
+        .size
+        .map_or((stage_w, stage_h), |(w, h)| (w as f32, h as f32));
     let (w0, h0) = (w, h);
     widgets::row(ui, |ui| {
         widgets::label(ui, "Size:", 92.0);
         ui.add_enabled_ui(!matched, |ui| {
             widgets::label(ui, "W", 14.0);
-            ui.add(Number::new("Image width", &mut w, 1.0..=8192.0).suffix(" px").width(64.0));
+            ui.add(
+                Number::new("Image width", &mut w, 1.0..=8192.0)
+                    .suffix(" px")
+                    .width(64.0),
+            );
             widgets::label(ui, "H", 14.0);
-            ui.add(Number::new("Image height", &mut h, 1.0..=8192.0).suffix(" px").width(64.0));
+            ui.add(
+                Number::new("Image height", &mut h, 1.0..=8192.0)
+                    .suffix(" px")
+                    .width(64.0),
+            );
         });
         ui.add_space(8.0);
         widgets::checkbox(ui, &mut matched, "Match movie");
@@ -554,21 +767,33 @@ struct Export {
 
 impl Export {
     fn new(gif: bool) -> Export {
-        Export { gif, format: Format::Png, transparent: false, percent: 100.0, repeat: None, preview: None }
+        Export {
+            gif,
+            format: Format::Png,
+            transparent: false,
+            percent: 100.0,
+            repeat: None,
+            preview: None,
+        }
     }
 }
 
 /// The frame on stage, numbered across the scenes as exports number them; the scene's own frame
 /// while a symbol is edited.
 fn shown_frame(ed: &Editor) -> u32 {
-    let before: u32 = ed.doc.scenes[..ed.scene].iter().map(|s| s.frame_count()).sum();
+    let before: u32 = ed.doc.scenes[..ed.scene]
+        .iter()
+        .map(|s| s.frame_count())
+        .sum();
     let frame = ed.editing.first().map_or(ed.frame, |t| t.frame);
     before + frame.min(ed.doc.scenes[ed.scene].frame_count().saturating_sub(1))
 }
 
 fn export_dialog(ctx: &egui::Context, ed: &mut Editor) {
     let frame = shown_frame(ed);
-    let Some(x) = &mut ed.publish.export else { return };
+    let Some(x) = &mut ed.publish.export else {
+        return;
+    };
     let stage = (ed.doc.width, ed.doc.height);
     // The preview: the frame, fitted into its box, redrawn as the transparency changes (a JPEG has none).
     let clear = x.transparent && (x.gif || x.format == Format::Png);
@@ -580,112 +805,190 @@ fn export_dialog(ctx: &egui::Context, ed: &mut Editor) {
             doc.to_mut().background[3] = 0.0;
         }
         if let Ok((pixmap, _)) = animx_core::render::render(&doc, frame, fit) {
-            let image = ColorImage::from_rgba_premultiplied([pixmap.width() as usize, pixmap.height() as usize], pixmap.data());
-            x.preview = Some((ctx.load_texture("export-preview", image, TextureOptions::LINEAR), key));
+            let image = ColorImage::from_rgba_premultiplied(
+                [pixmap.width() as usize, pixmap.height() as usize],
+                pixmap.data(),
+            );
+            x.preview = Some((
+                ctx.load_texture("export-preview", image, TextureOptions::LINEAR),
+                key,
+            ));
         }
     }
-    let title = if x.gif { "Export Animated GIF" } else { "Export Image" };
+    let title = if x.gif {
+        "Export Animated GIF"
+    } else {
+        "Export Image"
+    };
     let popup_open = egui::Popup::is_any_open(ctx) || ed.error.is_some();
     let (mut save, mut cancel) = (false, false);
     home::dialog("export-image", ctx, theme::PANEL_BG).show(ctx, |ui| {
         cancel = home::title_bar(ui, title, 700.0);
-        Frame::NONE.inner_margin(Margin { left: 16, right: 16, top: 12, bottom: 14 }).show(ui, |ui| {
-            ui.set_width(668.0);
-            ui.horizontal_top(|ui| {
-                // The preview on a checkerboard, as transparency shows there.
-                let (area, _) = ui.allocate_exact_size(vec2(420.0, 320.0), Sense::hover());
-                let p = ui.painter_at(area);
-                p.rect_filled(area, 0.0, theme::INSET);
-                for row in 0..(area.height() / 10.0) as i32 {
-                    for col in 0..(area.width() / 10.0) as i32 {
-                        if (row + col) % 2 == 0 {
-                            p.rect_filled(Rect::from_min_size(area.min + vec2(col as f32 * 10.0, row as f32 * 10.0), vec2(10.0, 10.0)), 0.0, Color32::from_gray(0x3A));
-                        }
-                    }
-                }
-                if let Some((tex, _)) = &x.preview {
-                    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                    p.image(tex.id(), Rect::from_center_size(area.center(), tex.size_vec2()), uv, Color32::WHITE);
-                }
-                ui.add_space(12.0);
-                ui.vertical(|ui| {
-                    ui.set_width(236.0);
-                    ui.label(RichText::new("Preset").font(theme::semibold(12.0)).color(theme::SECTION_TITLE));
-                    widgets::row(ui, |ui| {
-                        widgets::label(ui, "Format", 70.0);
-                        if x.gif {
-                            ui.add_enabled_ui(false, |ui| widgets::pick(ui, "Format", 0, &[(0, "GIF", true)], 120.0));
-                        } else {
-                            let jpeg = matches!(x.format, Format::Jpeg(_));
-                            if let Some(j) = widgets::pick(ui, "Format", jpeg, &[(false, "PNG", true), (true, "JPEG", true)], 120.0) {
-                                x.format = if j { Format::Jpeg(80) } else { Format::Png };
+        Frame::NONE
+            .inner_margin(Margin {
+                left: 16,
+                right: 16,
+                top: 12,
+                bottom: 14,
+            })
+            .show(ui, |ui| {
+                ui.set_width(668.0);
+                ui.horizontal_top(|ui| {
+                    // The preview on a checkerboard, as transparency shows there.
+                    let (area, _) = ui.allocate_exact_size(vec2(420.0, 320.0), Sense::hover());
+                    let p = ui.painter_at(area);
+                    p.rect_filled(area, 0.0, theme::INSET);
+                    for row in 0..(area.height() / 10.0) as i32 {
+                        for col in 0..(area.width() / 10.0) as i32 {
+                            if (row + col) % 2 == 0 {
+                                p.rect_filled(
+                                    Rect::from_min_size(
+                                        area.min + vec2(col as f32 * 10.0, row as f32 * 10.0),
+                                        vec2(10.0, 10.0),
+                                    ),
+                                    0.0,
+                                    Color32::from_gray(0x3A),
+                                );
                             }
                         }
-                    });
-                    if let Format::Jpeg(q) = &mut x.format {
-                        widgets::row(ui, |ui| {
-                            widgets::label(ui, "Quality", 70.0);
-                            let mut v = *q as f32;
-                            if ui.add(Number::new("Quality", &mut v, 1.0..=100.0).width(40.0)).changed() {
-                                *q = v.round() as u8;
-                            }
-                        });
-                    } else {
-                        widgets::row(ui, |ui| widgets::checkbox(ui, &mut x.transparent, "Transparency"));
                     }
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Image Size").font(theme::semibold(12.0)).color(theme::SECTION_TITLE));
-                    let (mut w, mut h) = (stage.0 * x.percent / 100.0, stage.1 * x.percent / 100.0);
-                    let (w0, h0) = (w, h);
-                    widgets::row(ui, |ui| {
-                        widgets::label(ui, "W", 14.0);
-                        ui.add(Number::new("Width", &mut w, 1.0..=8192.0).suffix(" px").width(64.0));
-                        widgets::label(ui, "H", 14.0);
-                        ui.add(Number::new("Height", &mut h, 1.0..=8192.0).suffix(" px").width(64.0));
-                    });
-                    widgets::row(ui, |ui| {
-                        widgets::label(ui, "Percent", 70.0);
-                        ui.add(Number::new("Percent", &mut x.percent, 1.0..=1000.0).suffix(" %").width(64.0));
-                    });
-                    if w != w0 {
-                        x.percent = w / stage.0 * 100.0;
-                    } else if h != h0 {
-                        x.percent = h / stage.1 * 100.0;
+                    if let Some((tex, _)) = &x.preview {
+                        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                        p.image(
+                            tex.id(),
+                            Rect::from_center_size(area.center(), tex.size_vec2()),
+                            uv,
+                            Color32::WHITE,
+                        );
                     }
-                    if x.gif {
-                        ui.add_space(8.0);
-                        ui.label(RichText::new("Animation").font(theme::semibold(12.0)).color(theme::SECTION_TITLE));
+                    ui.add_space(12.0);
+                    ui.vertical(|ui| {
+                        ui.set_width(236.0);
+                        ui.label(
+                            RichText::new("Preset")
+                                .font(theme::semibold(12.0))
+                                .color(theme::SECTION_TITLE),
+                        );
                         widgets::row(ui, |ui| {
-                            widgets::label(ui, "Looping", 70.0);
-                            let looping = match x.repeat {
-                                None => 0,
-                                Some(0) => 1,
-                                Some(_) => 2,
-                            };
-                            let picks = [(0, "Forever", true), (1, "Once", true), (2, "Other...", true)];
-                            match widgets::pick(ui, "Looping Options", looping, &picks, 100.0) {
-                                Some(0) => x.repeat = None,
-                                Some(1) => x.repeat = Some(0),
-                                Some(_) => x.repeat = Some(2),
-                                None => {}
-                            }
-                            if let Some(n) = x.repeat.filter(|&n| n > 0) {
-                                let mut v = n as f32;
-                                if ui.add(Number::new("Loops", &mut v, 1.0..=65535.0).width(40.0)).changed() {
-                                    x.repeat = Some(v.round() as u16);
+                            widgets::label(ui, "Format", 70.0);
+                            if x.gif {
+                                ui.add_enabled_ui(false, |ui| {
+                                    widgets::pick(ui, "Format", 0, &[(0, "GIF", true)], 120.0)
+                                });
+                            } else {
+                                let jpeg = matches!(x.format, Format::Jpeg(_));
+                                if let Some(j) = widgets::pick(
+                                    ui,
+                                    "Format",
+                                    jpeg,
+                                    &[(false, "PNG", true), (true, "JPEG", true)],
+                                    120.0,
+                                ) {
+                                    x.format = if j { Format::Jpeg(80) } else { Format::Png };
                                 }
                             }
                         });
-                    }
+                        if let Format::Jpeg(q) = &mut x.format {
+                            widgets::row(ui, |ui| {
+                                widgets::label(ui, "Quality", 70.0);
+                                let mut v = *q as f32;
+                                if ui
+                                    .add(Number::new("Quality", &mut v, 1.0..=100.0).width(40.0))
+                                    .changed()
+                                {
+                                    *q = v.round() as u8;
+                                }
+                            });
+                        } else {
+                            widgets::row(ui, |ui| {
+                                widgets::checkbox(ui, &mut x.transparent, "Transparency")
+                            });
+                        }
+                        ui.add_space(8.0);
+                        ui.label(
+                            RichText::new("Image Size")
+                                .font(theme::semibold(12.0))
+                                .color(theme::SECTION_TITLE),
+                        );
+                        let (mut w, mut h) =
+                            (stage.0 * x.percent / 100.0, stage.1 * x.percent / 100.0);
+                        let (w0, h0) = (w, h);
+                        widgets::row(ui, |ui| {
+                            widgets::label(ui, "W", 14.0);
+                            ui.add(
+                                Number::new("Width", &mut w, 1.0..=8192.0)
+                                    .suffix(" px")
+                                    .width(64.0),
+                            );
+                            widgets::label(ui, "H", 14.0);
+                            ui.add(
+                                Number::new("Height", &mut h, 1.0..=8192.0)
+                                    .suffix(" px")
+                                    .width(64.0),
+                            );
+                        });
+                        widgets::row(ui, |ui| {
+                            widgets::label(ui, "Percent", 70.0);
+                            ui.add(
+                                Number::new("Percent", &mut x.percent, 1.0..=1000.0)
+                                    .suffix(" %")
+                                    .width(64.0),
+                            );
+                        });
+                        if w != w0 {
+                            x.percent = w / stage.0 * 100.0;
+                        } else if h != h0 {
+                            x.percent = h / stage.1 * 100.0;
+                        }
+                        if x.gif {
+                            ui.add_space(8.0);
+                            ui.label(
+                                RichText::new("Animation")
+                                    .font(theme::semibold(12.0))
+                                    .color(theme::SECTION_TITLE),
+                            );
+                            widgets::row(ui, |ui| {
+                                widgets::label(ui, "Looping", 70.0);
+                                let looping = match x.repeat {
+                                    None => 0,
+                                    Some(0) => 1,
+                                    Some(_) => 2,
+                                };
+                                let picks = [
+                                    (0, "Forever", true),
+                                    (1, "Once", true),
+                                    (2, "Other...", true),
+                                ];
+                                match widgets::pick(ui, "Looping Options", looping, &picks, 100.0) {
+                                    Some(0) => x.repeat = None,
+                                    Some(1) => x.repeat = Some(0),
+                                    Some(_) => x.repeat = Some(2),
+                                    None => {}
+                                }
+                                if let Some(n) = x.repeat.filter(|&n| n > 0) {
+                                    let mut v = n as f32;
+                                    if ui
+                                        .add(
+                                            Number::new("Loops", &mut v, 1.0..=65535.0).width(40.0),
+                                        )
+                                        .changed()
+                                    {
+                                        x.repeat = Some(v.round() as u16);
+                                    }
+                                }
+                            });
+                        }
+                    });
+                });
+                ui.add_space(14.0);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    cancel |= ui
+                        .add(egui::Button::new("Cancel").min_size(vec2(72.0, 28.0)))
+                        .clicked();
+                    let (_, rect) = ui.allocate_space(vec2(72.0, 28.0));
+                    save = home::push(ui, rect, "Save", true, 4.0).clicked();
                 });
             });
-            ui.add_space(14.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                cancel |= ui.add(egui::Button::new("Cancel").min_size(vec2(72.0, 28.0))).clicked();
-                let (_, rect) = ui.allocate_space(vec2(72.0, 28.0));
-                save = home::push(ui, rect, "Save", true, 4.0).clicked();
-            });
-        });
     });
     if !popup_open {
         save |= ctx.input(|i| i.key_pressed(Key::Enter));
@@ -699,7 +1002,10 @@ fn export_dialog(ctx: &egui::Context, ed: &mut Editor) {
             (_, Format::Png) => "png",
             (_, Format::Jpeg(_)) => "jpg",
         };
-        let picked = rfd::FileDialog::new().add_filter(ext.to_uppercase(), &[ext]).set_file_name(format!("{}.{ext}", stem(ed))).save_file();
+        let picked = rfd::FileDialog::new()
+            .add_filter(ext.to_uppercase(), &[ext])
+            .set_file_name(format!("{}.{ext}", stem(ed)))
+            .save_file();
         match picked {
             Some(path) => export_to(ed, &x, frame, &path),
             None => ed.publish.export = Some(x),
@@ -711,7 +1017,13 @@ fn export_dialog(ctx: &egui::Context, ed: &mut Editor) {
 fn export_to(ed: &mut Editor, x: &Export, frame: u32, path: &Path) {
     let scale = x.percent / 100.0;
     let made = if x.gif {
-        export::gif(&ed.doc, 0..export::frame_count(&ed.doc), scale, x.transparent, x.repeat)
+        export::gif(
+            &ed.doc,
+            0..export::frame_count(&ed.doc),
+            scale,
+            x.transparent,
+            x.repeat,
+        )
     } else {
         export::image(&ed.doc, frame, scale, x.transparent, x.format)
     };
@@ -719,16 +1031,29 @@ fn export_to(ed: &mut Editor, x: &Export, frame: u32, path: &Path) {
         std::fs::write(path, bytes)?;
         Ok(skipped)
     });
-    report(ed, written.map(|skipped| (vec![path.to_path_buf()], skipped)));
+    report(
+        ed,
+        written.map(|skipped| (vec![path.to_path_buf()], skipped)),
+    );
 }
 
 /// Logs what an export wrote, or shows why it couldn't.
-fn report(ed: &mut Editor, done: animx_core::Result<(Vec<PathBuf>, std::collections::BTreeSet<String>)>) {
+fn report(
+    ed: &mut Editor,
+    done: animx_core::Result<(Vec<PathBuf>, std::collections::BTreeSet<String>)>,
+) {
     match done {
         Ok((files, skipped)) => {
             match &files[..] {
                 [one] => ed.log(format!("Exported {}", one.display())),
-                many => ed.log(format!("Exported {} files, {} to {}", many.len(), many.first().map_or(String::new(), |f| f.display().to_string()), many.last().map_or(String::new(), |f| f.display().to_string()))),
+                many => ed.log(format!(
+                    "Exported {} files, {} to {}",
+                    many.len(),
+                    many.first()
+                        .map_or(String::new(), |f| f.display().to_string()),
+                    many.last()
+                        .map_or(String::new(), |f| f.display().to_string())
+                )),
             }
             for s in skipped {
                 ed.log(format!("Warning: export skipped {s}"));
@@ -741,9 +1066,16 @@ fn report(ed: &mut Editor, done: animx_core::Result<(Vec<PathBuf>, std::collecti
 /// File > Export > Export Movie: the SWF, or a PNG per frame when the file picked is a .png.
 fn export_movie(ed: &mut Editor) {
     let stem = stem(ed);
-    let picker = rfd::FileDialog::new().add_filter("SWF Movie", &["swf"]).add_filter("PNG Sequence", &["png"]).set_file_name(format!("{stem}.swf"));
-    let Some(path) = picker.save_file() else { return };
-    let png = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+    let picker = rfd::FileDialog::new()
+        .add_filter("SWF Movie", &["swf"])
+        .add_filter("PNG Sequence", &["png"])
+        .set_file_name(format!("{stem}.swf"));
+    let Some(path) = picker.save_file() else {
+        return;
+    };
+    let png = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("png"));
     let done = if png {
         export::png_sequence(&ed.doc, &path, 1.0, false)
     } else {
@@ -762,8 +1094,16 @@ fn export_video(ed: &mut Editor) {
         ed.error = Some(export::FFMPEG_MISSING.into());
         return;
     }
-    let picker = rfd::FileDialog::new().add_filter("H.264 Video", &["mp4"]).add_filter("QuickTime", &["mov"]).add_filter("WebM", &["webm"]);
-    let Some(path) = picker.set_file_name(format!("{}.mp4", stem(ed))).save_file() else { return };
+    let picker = rfd::FileDialog::new()
+        .add_filter("H.264 Video", &["mp4"])
+        .add_filter("QuickTime", &["mov"])
+        .add_filter("WebM", &["webm"]);
+    let Some(path) = picker
+        .set_file_name(format!("{}.mp4", stem(ed)))
+        .save_file()
+    else {
+        return;
+    };
     let done = export::video(&ed.doc, &path, 1.0);
     report(ed, done.map(|skipped| (vec![path], skipped)));
 }
@@ -780,7 +1120,10 @@ mod tests {
         h.run();
         h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::F12);
         h.run();
-        assert!(h.state().publish.dialog.is_some(), "Ctrl+Shift+F12 opens Publish Settings");
+        assert!(
+            h.state().publish.dialog.is_some(),
+            "Ctrl+Shift+F12 opens Publish Settings"
+        );
         // A click on PNG Image's name shows its options; its box turns it on, and off again.
         let click = |h: &mut Harness<'static, Editor>, label: &str, x: f32| {
             let row = h.get_by_label(label).rect();
@@ -790,10 +1133,27 @@ mod tests {
         };
         click(&mut h, "PNG Image", 80.0);
         let d = h.state().publish.dialog.as_ref().unwrap();
-        assert_eq!((d.shown, d.settings.current().png.target.on), (Shown::Png, false));
+        assert_eq!(
+            (d.shown, d.settings.current().png.target.on),
+            (Shown::Png, false)
+        );
         click(&mut h, "PNG Image", 19.0);
-        assert!(h.state().publish.dialog.as_ref().unwrap().settings.current().png.target.on);
-        assert!(!h.state().publish.settings.current().png.target.on, "not until OK");
+        assert!(
+            h.state()
+                .publish
+                .dialog
+                .as_ref()
+                .unwrap()
+                .settings
+                .current()
+                .png
+                .target
+                .on
+        );
+        assert!(
+            !h.state().publish.settings.current().png.target.on,
+            "not until OK"
+        );
         click(&mut h, "PNG Image", 19.0);
         click(&mut h, "GIF Image", 19.0);
         h.get_by_label("OK").click();
@@ -803,17 +1163,24 @@ mod tests {
         assert!(ed.publish.dialog.is_none() && p.gif.target.on && !p.png.target.on && ed.dirty);
         // Saved, they go into PublishSettings.xml and come back.
         let xml = String::from_utf8(ed.publish.files(Path::new("tween.fla"))[0].1.clone()).unwrap();
-        assert!(xml.contains("<gif>1</gif>") && xml.contains("<gifFileName>tween.gif</gifFileName>"), "{xml}");
+        assert!(
+            xml.contains("<gif>1</gif>") && xml.contains("<gifFileName>tween.gif</gifFileName>"),
+            "{xml}"
+        );
     }
 
     #[test]
     fn saving_keeps_a_settings_file_it_cant_read() {
-        let dir = std::env::temp_dir().join(format!("animx-unread-settings-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("animx-unread-settings-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        animx_core::xfl_write::save(&animx_core::doc::Document::new(550.0, 400.0, 24.0), &dir).unwrap();
+        animx_core::xfl_write::save(&animx_core::doc::Document::new(550.0, 400.0, 24.0), &dir)
+            .unwrap();
         let mangled = "<flash_profiles><flash_profile name=\"Mine\">";
         std::fs::write(dir.join(publish::FILE), mangled).unwrap();
-        let mut h = Harness::builder().with_size(vec2(1600.0, 900.0)).build_eframe(|cc| Editor::new(&cc.egui_ctx, Some(dir.clone())));
+        let mut h = Harness::builder()
+            .with_size(vec2(1600.0, 900.0))
+            .build_eframe(|cc| Editor::new(&cc.egui_ctx, Some(dir.clone())));
         h.run();
         assert!(h.state_mut().save());
         let kept = std::fs::read_to_string(dir.join(publish::FILE)).unwrap();
@@ -835,10 +1202,23 @@ mod tests {
             h.run();
         };
         rename(&mut h, "Web", Key::Enter);
-        let d = h.state().publish.dialog.as_ref().expect("Enter took the name, and the dialog stays");
-        assert_eq!((d.renaming.as_deref(), d.settings.current().name.as_str()), (None, "Web"));
+        let d = h
+            .state()
+            .publish
+            .dialog
+            .as_ref()
+            .expect("Enter took the name, and the dialog stays");
+        assert_eq!(
+            (d.renaming.as_deref(), d.settings.current().name.as_str()),
+            (None, "Web")
+        );
         rename(&mut h, "Print", Key::Escape);
-        let d = h.state().publish.dialog.as_ref().expect("Escape dropped the name, and the dialog stays");
+        let d = h
+            .state()
+            .publish
+            .dialog
+            .as_ref()
+            .expect("Escape dropped the name, and the dialog stays");
         assert_eq!(d.settings.current().name, "Web");
     }
 

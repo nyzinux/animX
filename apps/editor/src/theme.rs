@@ -1,8 +1,8 @@
 //! Animate's default dark UI: palette, metrics, fonts and shared panel chrome.
 
 use eframe::egui::{
-    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin, Response, Sense, Stroke,
-    StrokeKind, TextStyle, Ui, Vec2, vec2,
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin,
+    Response, Sense, Stroke, StrokeKind, TextStyle, Ui, Vec2, vec2,
 };
 
 const fn rgb(hex: u32) -> Color32 {
@@ -146,17 +146,31 @@ pub fn install(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     // Inter is the UI font, embedded so every platform gets the same face; egui's own
     // fonts stay behind it for glyphs Inter lacks (arrows, symbols).
-    fonts.font_data.insert("inter".into(), FontData::from_static(include_bytes!("../../../assets/fonts/Inter.ttf")).into());
-    fonts.font_data.insert("inter-italic".into(), FontData::from_static(include_bytes!("../../../assets/fonts/InterItalic.ttf")).into());
-    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "inter".into());
+    fonts.font_data.insert(
+        "inter".into(),
+        FontData::from_static(include_bytes!("../../../assets/fonts/Inter.ttf")).into(),
+    );
+    fonts.font_data.insert(
+        "inter-italic".into(),
+        FontData::from_static(include_bytes!("../../../assets/fonts/InterItalic.ttf")).into(),
+    );
+    fonts
+        .families
+        .entry(FontFamily::Proportional)
+        .or_default()
+        .insert(0, "inter".into());
     // Inter Italic has its own family: egui's `.italics()` only slants regular glyphs.
     let mut italic = fonts.families[&FontFamily::Proportional].clone();
     italic.insert(0, "inter-italic".into());
-    fonts.families.insert(FontFamily::Name("italic".into()), italic);
+    fonts
+        .families
+        .insert(FontFamily::Name("italic".into()), italic);
     // Headings and tile names: Inter.ttf is one variable font, so this is its Regular weight.
     let mut semibold = fonts.families[&FontFamily::Proportional].clone();
     semibold.insert(0, "inter".into());
-    fonts.families.insert(FontFamily::Name("semibold".into()), semibold);
+    fonts
+        .families
+        .insert(FontFamily::Name("semibold".into()), semibold);
     ctx.set_fonts(fonts);
     ctx.set_theme(egui::Theme::Dark);
     ctx.all_styles_mut(|style| {
@@ -181,7 +195,12 @@ pub fn install(ctx: &egui::Context) {
         v.window_stroke = Stroke::new(1.0, POPUP_BORDER);
         v.window_corner_radius = CornerRadius::same(4);
         v.menu_corner_radius = CornerRadius::same(4);
-        v.window_shadow = egui::Shadow { offset: [0, 1], blur: 4, spread: 0, color: Color32::from_black_alpha(128) };
+        v.window_shadow = egui::Shadow {
+            offset: [0, 1],
+            blur: 4,
+            spread: 0,
+            color: Color32::from_black_alpha(128),
+        };
         v.popup_shadow = v.window_shadow;
         v.extreme_bg_color = INSET;
         v.text_edit_bg_color = Some(INSET);
@@ -197,7 +216,12 @@ pub fn install(ctx: &egui::Context) {
         w.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
         w.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
         // Buttons and fields: flat, 1 px outlined, 4 px corners; brighter while hovered or pressed.
-        let states = [(&mut w.inactive, BUTTON, OUTLINE), (&mut w.hovered, BUTTON_HOVER, rgb(0x707070)), (&mut w.active, BUTTON_ACTIVE, rgb(0x707070)), (&mut w.open, BUTTON_ACTIVE, rgb(0x707070))];
+        let states = [
+            (&mut w.inactive, BUTTON, OUTLINE),
+            (&mut w.hovered, BUTTON_HOVER, rgb(0x707070)),
+            (&mut w.active, BUTTON_ACTIVE, rgb(0x707070)),
+            (&mut w.open, BUTTON_ACTIVE, rgb(0x707070)),
+        ];
         for (wv, fill, outline) in states {
             wv.bg_fill = INSET;
             wv.weak_bg_fill = fill;
@@ -246,11 +270,21 @@ pub fn menu_style(style: &mut egui::Style) {
     v.disabled_alpha = 0.55;
     v.widgets.noninteractive.weak_bg_fill = MENU_BG;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, MENU_SEPARATOR);
-    for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+    for w in [
+        &mut v.widgets.noninteractive,
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
+    ] {
         w.fg_stroke.color = Color32::BLACK;
         w.corner_radius = CornerRadius::ZERO;
     }
-    for w in [&mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+    for w in [
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
+    ] {
         w.weak_bg_fill = MENU_HOVER;
         w.bg_fill = MENU_HOVER;
     }
@@ -269,7 +303,9 @@ fn menubar_style(style: &mut egui::Style) {
 
 /// A menu bar whose dropdowns use `menu_style`.
 pub fn menu_bar() -> egui::MenuBar {
-    egui::MenuBar::new().style(menubar_style).config(egui::containers::menu::MenuConfig::new().style(menu_style))
+    egui::MenuBar::new()
+        .style(menubar_style)
+        .config(egui::containers::menu::MenuConfig::new().style(menu_style))
 }
 
 /// `resp.context_menu`, in the light menu style.
@@ -281,7 +317,14 @@ pub fn context_menu(resp: &Response, add: impl FnOnce(&mut Ui)) {
 pub fn menu_item(ui: &mut Ui, enabled: bool, label: &str, keys: &str) -> Response {
     let button = egui::Button::new(label);
     // An empty shortcut would still end the item's accessible name with a space.
-    ui.add_enabled(enabled, if keys.is_empty() { button } else { button.shortcut_text(keys) })
+    ui.add_enabled(
+        enabled,
+        if keys.is_empty() {
+            button
+        } else {
+            button.shortcut_text(keys)
+        },
+    )
 }
 
 /// A checkable (or radio) menu item, with `menu_check`'s mark when `checked`.
@@ -298,16 +341,38 @@ pub fn menu_toggle(ui: &mut Ui, enabled: bool, checked: bool, label: &str) -> Re
 pub fn menu_check(ui: &Ui, item: &Response) {
     let c = egui::pos2(item.rect.left() + 12.0, item.rect.center().y);
     let p = ui.painter();
-    p.rect(egui::Rect::from_center_size(c, vec2(16.0, 16.0)), 0.0, MENU_HOVER, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
-    let ink = if item.enabled() { Color32::BLACK } else { Color32::from_gray(0x6D) };
-    p.line(vec![c + vec2(-4.0, 0.0), c + vec2(-1.5, 2.5), c + vec2(4.0, -3.0)], Stroke::new(1.5, ink));
+    p.rect(
+        egui::Rect::from_center_size(c, vec2(16.0, 16.0)),
+        0.0,
+        MENU_HOVER,
+        Stroke::new(1.0, ACCENT),
+        StrokeKind::Inside,
+    );
+    let ink = if item.enabled() {
+        Color32::BLACK
+    } else {
+        Color32::from_gray(0x6D)
+    };
+    p.line(
+        vec![
+            c + vec2(-4.0, 0.0),
+            c + vec2(-1.5, 2.5),
+            c + vec2(4.0, -3.0),
+        ],
+        Stroke::new(1.5, ink),
+    );
 }
 
 /// `Popup::menu`, drawn as one of our dark popovers. It stays open while
 /// clicked inside, so it can hold fields and pages.
 pub fn dark_popup(button: &Response) -> egui::Popup<'_> {
-    let frame = Frame::popup(&button.ctx.global_style()).fill(POPUP_BG).stroke(Stroke::new(1.0, POPUP_BORDER));
-    egui::Popup::menu(button).frame(frame).style(dark_popup_style).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+    let frame = Frame::popup(&button.ctx.global_style())
+        .fill(POPUP_BG)
+        .stroke(Stroke::new(1.0, POPUP_BORDER));
+    egui::Popup::menu(button)
+        .frame(frame)
+        .style(dark_popup_style)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 }
 
 /// A dark popover's style: egui's menu style, with the dark-menu style's
@@ -320,18 +385,41 @@ fn dark_popup_style(style: &mut egui::Style) {
 /// A dark popover's row, 24 high: hover fill, the label, and a blue check
 /// left of it when `checked`.
 pub fn popup_row(ui: &mut Ui, label: &str, checked: bool, enabled: bool) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), if enabled { Sense::click() } else { Sense::hover() });
+    let (rect, resp) = ui.allocate_exact_size(
+        vec2(ui.available_width(), 24.0),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let p = ui.painter();
     if enabled && resp.hovered() {
         p.rect_filled(rect, 0.0, POPUP_HOVER);
     }
     if checked {
         let c = egui::pos2(rect.left() + 12.0, rect.center().y);
-        let points = vec![c + vec2(-4.0, 0.0), c + vec2(-1.5, 3.0), c + vec2(4.0, -3.5)];
+        let points = vec![
+            c + vec2(-4.0, 0.0),
+            c + vec2(-1.5, 3.0),
+            c + vec2(4.0, -3.5),
+        ];
         p.add(egui::Shape::line(points, Stroke::new(1.5, ACCENT_HOVER)));
     }
-    let color = if !enabled { TEXT_DISABLED } else if resp.hovered() { Color32::WHITE } else { TEXT };
-    p.text(egui::pos2(rect.left() + 26.0, rect.center().y), egui::Align2::LEFT_CENTER, label, FontId::proportional(12.0), color);
+    let color = if !enabled {
+        TEXT_DISABLED
+    } else if resp.hovered() {
+        Color32::WHITE
+    } else {
+        TEXT
+    };
+    p.text(
+        egui::pos2(rect.left() + 26.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(12.0),
+        color,
+    );
     resp
 }
 
@@ -341,7 +429,12 @@ pub const GAP: i8 = 3;
 /// A docked group's frame, keeping a `GAP` toward the document column (or the
 /// stage, for the Timeline).
 pub fn dock_frame(left: i8, right: i8, top: i8) -> Frame {
-    Frame::NONE.fill(PANEL_BG).outer_margin(Margin { left, right, top, bottom: 0 })
+    Frame::NONE.fill(PANEL_BG).outer_margin(Margin {
+        left,
+        right,
+        top,
+        bottom: 0,
+    })
 }
 
 /// The 11 px title strip on top of a dock column and the 1 px line under it,
@@ -351,31 +444,71 @@ pub fn dock_strip(ui: &mut Ui, chevron: crate::icons::Icon) {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 12.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 0.0, PANEL_BG);
-    p.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, BORDER));
-    let x = if chevron == crate::icons::Icon::ChevronsLeft { rect.left() + 9.0 } else { rect.right() - 9.0 };
-    let color = if resp.hovered() { Color32::WHITE } else { TEXT_DIM };
-    crate::icons::paint(p, egui::Rect::from_center_size(egui::pos2(x, rect.top() + 5.5), vec2(9.0, 8.0)), chevron, color);
+    p.hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, BORDER),
+    );
+    let x = if chevron == crate::icons::Icon::ChevronsLeft {
+        rect.left() + 9.0
+    } else {
+        rect.right() - 9.0
+    };
+    let color = if resp.hovered() {
+        Color32::WHITE
+    } else {
+        TEXT_DIM
+    };
+    crate::icons::paint(
+        p,
+        egui::Rect::from_center_size(egui::pos2(x, rect.top() + 5.5), vec2(9.0, 8.0)),
+        chevron,
+        color,
+    );
 }
 
 /// A docked panel's tab strip; returns the clicked tab, if any. The active tab
 /// joins the panel below it; the panel menu (≡) at the right end opens `menu`,
 /// in the light menu style.
-pub fn tab_strip_menu(ui: &mut Ui, tabs: &[&str], active: usize, menu: Option<impl FnOnce(&mut Ui)>) -> Option<usize> {
+pub fn tab_strip_menu(
+    ui: &mut Ui,
+    tabs: &[&str],
+    active: usize,
+    menu: Option<impl FnOnce(&mut Ui)>,
+) -> Option<usize> {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), TAB_STRIP_H), Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, PANEL_HEADER);
     let mut clicked = None;
     let mut x = rect.left();
     // An empty label is a panel closed out of its dock: no tab.
-    for (i, label) in tabs.iter().enumerate().filter(|(_, label)| !label.is_empty()) {
+    for (i, label) in tabs
+        .iter()
+        .enumerate()
+        .filter(|(_, label)| !label.is_empty())
+    {
         // Uncolored, so `painter.galley` paints it in the tab's color.
-        let font = if i == active { semibold(12.0) } else { FontId::proportional(12.0) };
+        let font = if i == active {
+            semibold(12.0)
+        } else {
+            FontId::proportional(12.0)
+        };
         let galley = painter.layout_no_wrap(label.to_string(), font, Color32::PLACEHOLDER);
-        let tab = egui::Rect::from_min_size(egui::pos2(x, rect.top()), vec2(galley.size().x + 22.0, TAB_STRIP_H));
+        let tab = egui::Rect::from_min_size(
+            egui::pos2(x, rect.top()),
+            vec2(galley.size().x + 22.0, TAB_STRIP_H),
+        );
         let resp = ui.interact(tab, ui.id().with(("tab", label)), Sense::click());
         // A lone tab (a flyout's) is a title, not a choice.
         if tabs.len() > 1 {
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, i == active, *label));
+            resp.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::SelectableLabel,
+                    true,
+                    i == active,
+                    *label,
+                )
+            });
         }
         if i == active {
             painter.rect_filled(tab, 0.0, PANEL_BG);
@@ -394,32 +527,66 @@ pub fn tab_strip_menu(ui: &mut Ui, tabs: &[&str], active: usize, menu: Option<im
         x = tab.right();
     }
     // Panel menu: four short lines at the right end, in a 24 px hit box.
-    let hit = egui::Rect::from_center_size(egui::pos2(rect.right() - 14.0, rect.center().y), vec2(24.0, TAB_STRIP_H));
+    let hit = egui::Rect::from_center_size(
+        egui::pos2(rect.right() - 14.0, rect.center().y),
+        vec2(24.0, TAB_STRIP_H),
+    );
     let hot = match menu {
         Some(menu) => {
             let resp = ui.interact(hit, ui.id().with("panel-menu"), Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{} panel menu", tabs.get(active).unwrap_or(&""))));
-            let popup = egui::Popup::menu(&resp).style(menu_style).align(egui::RectAlign::BOTTOM_END).show(|ui| {
-                ui.set_min_width(200.0);
-                menu(ui);
+            resp.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    true,
+                    format!("{} panel menu", tabs.get(active).unwrap_or(&"")),
+                )
             });
+            let popup = egui::Popup::menu(&resp)
+                .style(menu_style)
+                .align(egui::RectAlign::BOTTOM_END)
+                .show(|ui| {
+                    ui.set_min_width(200.0);
+                    menu(ui);
+                });
             resp.hovered() || popup.is_some()
         }
         None => ui.rect_contains_pointer(hit),
     };
     let glyph = egui::Rect::from_center_size(hit.center(), vec2(10.0, 7.0));
     for i in 0..4 {
-        painter.hline(glyph.x_range(), glyph.top() + i as f32 * 2.0, Stroke::new(1.0, if hot { TEXT } else { TEXT_DIM }));
+        painter.hline(
+            glyph.x_range(),
+            glyph.top() + i as f32 * 2.0,
+            Stroke::new(1.0, if hot { TEXT } else { TEXT_DIM }),
+        );
     }
-    painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, BORDER));
+    painter.hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, BORDER),
+    );
     clicked
 }
 
 /// A flat square button holding a painted glyph, Animate-style: no fill at
 /// rest, a hover fill, and a lighter chip behind the glyph while toggled on,
 /// or pressed, or while the menu it opens is open.
-pub fn icon_button(ui: &mut Ui, size: f32, selected: bool, enabled: bool, tooltip: &str, paint: impl FnOnce(&egui::Painter, egui::Rect, Color32)) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), if enabled { Sense::click() } else { Sense::hover() });
+pub fn icon_button(
+    ui: &mut Ui,
+    size: f32,
+    selected: bool,
+    enabled: bool,
+    tooltip: &str,
+    paint: impl FnOnce(&egui::Painter, egui::Rect, Color32),
+) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(
+        Vec2::splat(size),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tooltip));
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
     let painter = ui.painter_at(rect);
@@ -432,9 +599,20 @@ pub fn icon_button(ui: &mut Ui, size: f32, selected: bool, enabled: bool, toolti
         painter.rect_filled(rect, radius, BUTTON_HOVER);
     }
     if resp.has_focus() {
-        painter.rect_stroke(rect.expand(1.0), radius, Stroke::new(2.0, ACCENT), StrokeKind::Outside);
+        painter.rect_stroke(
+            rect.expand(1.0),
+            radius,
+            Stroke::new(2.0, ACCENT),
+            StrokeKind::Outside,
+        );
     }
-    let color = if !enabled { TEXT_DISABLED } else if selected || open || resp.hovered() { Color32::WHITE } else { TEXT };
+    let color = if !enabled {
+        TEXT_DISABLED
+    } else if selected || open || resp.hovered() {
+        Color32::WHITE
+    } else {
+        TEXT
+    };
     paint(&painter, rect, color);
     resp.on_hover_text(tooltip)
 }
@@ -444,8 +622,13 @@ pub fn icon_button(ui: &mut Ui, size: f32, selected: bool, enabled: bool, toolti
 pub fn cta_button(ui: &mut Ui, text: &str) -> Response {
     ui.scope(|ui| {
         let w = &mut ui.visuals_mut().widgets;
-        for (state, fill) in [(&mut w.inactive, CTA), (&mut w.hovered, CTA_HOVER), (&mut w.active, CTA_DOWN)] {
-            (state.weak_bg_fill, state.bg_stroke, state.fg_stroke.color) = (fill, Stroke::NONE, Color32::WHITE);
+        for (state, fill) in [
+            (&mut w.inactive, CTA),
+            (&mut w.hovered, CTA_HOVER),
+            (&mut w.active, CTA_DOWN),
+        ] {
+            (state.weak_bg_fill, state.bg_stroke, state.fg_stroke.color) =
+                (fill, Stroke::NONE, Color32::WHITE);
         }
         ui.button(text)
     })
@@ -462,7 +645,8 @@ pub fn section(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
 /// `section`, closed at first unless `open`.
 pub fn section_with(ui: &mut Ui, title: &str, open: bool, add: impl FnOnce(&mut Ui)) {
     let id = ui.make_persistent_id(("section", title));
-    let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, open);
+    let mut state =
+        egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, open);
     let (divider, _) = ui.allocate_exact_size(vec2(ui.available_width(), 2.0), Sense::hover());
     ui.painter().rect_filled(divider, 0.0, BORDER);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
@@ -471,18 +655,41 @@ pub fn section_with(ui: &mut Ui, title: &str, open: bool, add: impl FnOnce(&mut 
     }
     let open = state.is_open();
     state.store(ui.ctx());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::CollapsingHeader, true, open, title));
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::CollapsingHeader, true, open, title)
+    });
     let p = ui.painter();
     let color = if resp.hovered() { TEXT } else { SECTION_TITLE };
     let (x, y) = (rect.left() + 16.0, rect.center().y);
     let chevron = if open {
-        vec![egui::pos2(x, y - 2.0), egui::pos2(x + 4.0, y + 2.0), egui::pos2(x + 8.0, y - 2.0)]
+        vec![
+            egui::pos2(x, y - 2.0),
+            egui::pos2(x + 4.0, y + 2.0),
+            egui::pos2(x + 8.0, y - 2.0),
+        ]
     } else {
-        vec![egui::pos2(x + 2.0, y - 4.0), egui::pos2(x + 6.0, y), egui::pos2(x + 2.0, y + 4.0)]
+        vec![
+            egui::pos2(x + 2.0, y - 4.0),
+            egui::pos2(x + 6.0, y),
+            egui::pos2(x + 2.0, y + 4.0),
+        ]
     };
     p.add(egui::Shape::line(chevron, Stroke::new(1.3, color)));
-    p.text(egui::pos2(rect.left() + 36.0, y), egui::Align2::LEFT_CENTER, title, semibold(12.0), color);
+    p.text(
+        egui::pos2(rect.left() + 36.0, y),
+        egui::Align2::LEFT_CENTER,
+        title,
+        semibold(12.0),
+        color,
+    );
     if open {
-        Frame::NONE.inner_margin(Margin { left: 16, right: 16, top: 0, bottom: 10 }).show(ui, add);
+        Frame::NONE
+            .inner_margin(Margin {
+                left: 16,
+                right: 16,
+                top: 0,
+                bottom: 10,
+            })
+            .show(ui, add);
     }
 }

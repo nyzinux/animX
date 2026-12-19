@@ -8,7 +8,11 @@ use crate::Result;
 
 /// Whether ffmpeg runs.
 pub fn ffmpeg() -> bool {
-    Command::new("ffmpeg").arg("-version").stdin(Stdio::null()).output().is_ok_and(|o| o.status.success())
+    Command::new("ffmpeg")
+        .arg("-version")
+        .stdin(Stdio::null())
+        .output()
+        .is_ok_and(|o| o.status.success())
 }
 
 /// The video at `path`, `fps` frames a second, as PNG files' bytes.
@@ -28,9 +32,14 @@ pub fn frames(path: &Path, fps: f32) -> Result<Vec<Vec<u8>>> {
     let read = || -> Result<Vec<Vec<u8>>> {
         let out = run.map_err(|e| format!("ffmpeg didn't run: {e}"))?;
         if !out.status.success() {
-            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string().into());
+            return Err(String::from_utf8_lossy(&out.stderr)
+                .trim()
+                .to_string()
+                .into());
         }
-        let mut files: Vec<_> = std::fs::read_dir(&dir)?.filter_map(|e| Some(e.ok()?.path())).collect();
+        let mut files: Vec<_> = std::fs::read_dir(&dir)?
+            .filter_map(|e| Some(e.ok()?.path()))
+            .collect();
         files.sort();
         files.iter().map(|f| Ok(std::fs::read(f)?)).collect()
     };
@@ -53,7 +62,16 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let video = dir.join("clip.mp4");
         let made = Command::new("ffmpeg")
-            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=0.5:size=32x24:rate=10"])
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=duration=0.5:size=32x24:rate=10",
+            ])
             .arg(&video)
             .stdin(Stdio::null())
             .status()

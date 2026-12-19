@@ -40,7 +40,16 @@ pub fn system() -> &'static [FaceInfo] {
         for dir in font_dirs() {
             scan(&dir, 0, &mut faces);
         }
-        faces.sort_by_cached_key(|f| (f.family.to_lowercase(), f.family.clone(), f.stretch.abs_diff(5), f.weight, f.italic, f.style.clone()));
+        faces.sort_by_cached_key(|f| {
+            (
+                f.family.to_lowercase(),
+                f.family.clone(),
+                f.stretch.abs_diff(5),
+                f.weight,
+                f.italic,
+                f.style.clone(),
+            )
+        });
         faces
     })
 }
@@ -65,13 +74,19 @@ pub fn resolve(face: &str, bold: bool, italic: bool) -> Option<&'static FaceInfo
 /// face, without falling back to another font.
 pub fn find(face: &str) -> Option<&'static FaceInfo> {
     let key = squash(face);
-    system().iter().find(|f| squash(&f.postscript) == key).or_else(|| style_in(system(), face, false, false))
+    system()
+        .iter()
+        .find(|f| squash(&f.postscript) == key)
+        .or_else(|| style_in(system(), face, false, false))
 }
 
 /// The font file holding `face`, read once and kept.
 pub fn load(face: &FaceInfo) -> Option<Arc<Vec<u8>>> {
     static FILES: OnceLock<Mutex<HashMap<PathBuf, Arc<Vec<u8>>>>> = OnceLock::new();
-    let mut files = FILES.get_or_init(Default::default).lock().unwrap_or_else(PoisonError::into_inner);
+    let mut files = FILES
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     if let Some(data) = files.get(&face.path) {
         return Some(data.clone());
     }
@@ -82,13 +97,19 @@ pub fn load(face: &FaceInfo) -> Option<Arc<Vec<u8>>> {
 
 // ponytail: every lookup scans all faces, squashing each name, once per run per layout. Key a
 // HashMap by squashed name if documents with much text render slowly.
-fn resolve_in<'a>(faces: &'a [FaceInfo], face: &str, bold: bool, italic: bool) -> Option<&'a FaceInfo> {
+fn resolve_in<'a>(
+    faces: &'a [FaceInfo],
+    face: &str,
+    bold: bool,
+    italic: bool,
+) -> Option<&'a FaceInfo> {
     let key = squash(face);
     if let Some(f) = faces.iter().find(|f| squash(&f.postscript) == key) {
         if (bold && f.weight < 600) || (italic && !f.italic) {
             // Only a face with both styles will do; otherwise the face named wins.
             let (bold, italic) = (bold || f.weight >= 600, italic || f.italic);
-            let both = style_in(faces, &f.family, bold, italic).filter(|g| (g.weight >= 600) == bold && g.italic == italic);
+            let both = style_in(faces, &f.family, bold, italic)
+                .filter(|g| (g.weight >= 600) == bold && g.italic == italic);
             return both.or(Some(f));
         }
         return Some(f);
@@ -99,20 +120,36 @@ fn resolve_in<'a>(faces: &'a [FaceInfo], face: &str, bold: bool, italic: bool) -
         "_typewriter" => "Courier New",
         name => name,
     };
-    style_in(faces, family, bold, italic).or_else(|| style_in(faces, "Arial", bold, italic)).or(faces.first())
+    style_in(faces, family, bold, italic)
+        .or_else(|| style_in(faces, "Arial", bold, italic))
+        .or(faces.first())
 }
 
 /// The face of `family` closest to the style asked for: the right slant first,
 /// then the nearest weight, then the most normal width.
-fn style_in<'a>(faces: &'a [FaceInfo], family: &str, bold: bool, italic: bool) -> Option<&'a FaceInfo> {
+fn style_in<'a>(
+    faces: &'a [FaceInfo],
+    family: &str,
+    bold: bool,
+    italic: bool,
+) -> Option<&'a FaceInfo> {
     let (key, weight) = (squash(family), if bold { 700 } else { 400 });
     let same = faces.iter().filter(|f| squash(&f.family) == key);
-    same.min_by_key(|f| (f.italic != italic, f.weight.abs_diff(weight), f.stretch.abs_diff(5)))
+    same.min_by_key(|f| {
+        (
+            f.italic != italic,
+            f.weight.abs_diff(weight),
+            f.stretch.abs_diff(5),
+        )
+    })
 }
 
 /// A name as XFL may spell it: "Times New Roman" and "TimesNewRoman" match.
 fn squash(name: &str) -> String {
-    name.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
+    name.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
 }
 
 /// Windows' font folders, then macOS's and Linux's.
@@ -121,15 +158,29 @@ fn font_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     dirs.extend(var("WINDIR").map(|d| d.join("Fonts")));
     dirs.extend(var("LOCALAPPDATA").map(|d| d.join("Microsoft").join("Windows").join("Fonts")));
-    dirs.extend(["/Library/Fonts", "/System/Library/Fonts", "/usr/share/fonts", "/usr/local/share/fonts"].map(PathBuf::from));
+    dirs.extend(
+        [
+            "/Library/Fonts",
+            "/System/Library/Fonts",
+            "/usr/share/fonts",
+            "/usr/local/share/fonts",
+        ]
+        .map(PathBuf::from),
+    );
     dirs.extend(var("HOME").map(|d| d.join(".local").join("share").join("fonts")));
     dirs
 }
 
 fn scan(dir: &Path, depth: u32, faces: &mut Vec<FaceInfo>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for path in entries.flatten().map(|e| e.path()) {
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         if path.is_dir() {
             if depth < 4 {
                 scan(&path, depth + 1, faces);
@@ -143,26 +194,36 @@ fn scan(dir: &Path, depth: u32, faces: &mut Vec<FaceInfo>) {
 /// The faces in one font file. Only its table directories and its name and
 /// OS/2 tables are read: whole files take seconds for a full Windows font folder.
 fn read_faces(path: &Path) -> Vec<FaceInfo> {
-    let Ok(mut file) = File::open(path) else { return Vec::new() };
+    let Ok(mut file) = File::open(path) else {
+        return Vec::new();
+    };
     let mut head = Vec::new();
     // ponytail: a collection's table directories must sit in its first 16 KiB, as in every
     // font seen so far; read on until they're all in if one turns up that's laid out otherwise.
     if (&mut file).take(16 * 1024).read_to_end(&mut head).is_err() {
         return Vec::new();
     }
-    let Ok(fonts) = FileRef::new(&head) else { return Vec::new() };
+    let Ok(fonts) = FileRef::new(&head) else {
+        return Vec::new();
+    };
     let mut faces = Vec::new();
     for (index, font) in fonts.fonts().enumerate() {
         let Ok(font) = font else { continue };
         let mut table = |tag: &[u8; 4]| -> Option<Vec<u8>> {
-            let record = font.table_directory().table_records().iter().find(|r| r.tag() == Tag::new(tag))?;
+            let record = font
+                .table_directory()
+                .table_records()
+                .iter()
+                .find(|r| r.tag() == Tag::new(tag))?;
             let mut data = vec![0; record.length() as usize];
             file.seek(SeekFrom::Start(record.offset().into())).ok()?;
             file.read_exact(&mut data).ok()?;
             Some(data)
         };
         let (name, os2) = (table(b"name"), table(b"OS/2"));
-        if let Some(face) = name.and_then(|name| face_info(path, index as u32, &name, os2.as_deref())) {
+        if let Some(face) =
+            name.and_then(|name| face_info(path, index as u32, &name, os2.as_deref()))
+        {
             faces.push(face);
         }
     }
@@ -173,16 +234,23 @@ fn face_info(path: &Path, index: u32, name: &[u8], os2: Option<&[u8]>) -> Option
     let name = Name::read(FontData::new(name)).ok()?;
     let get = |ids: &[NameId]| ids.iter().find_map(|&id| english(&name, id));
     let family = get(&[NameId::TYPOGRAPHIC_FAMILY_NAME, NameId::FAMILY_NAME])?;
-    let style = get(&[NameId::TYPOGRAPHIC_SUBFAMILY_NAME, NameId::SUBFAMILY_NAME]).unwrap_or_else(|| "Regular".into());
+    let style = get(&[NameId::TYPOGRAPHIC_SUBFAMILY_NAME, NameId::SUBFAMILY_NAME])
+        .unwrap_or_else(|| "Regular".into());
     let os2 = os2.and_then(|data| Os2::read(FontData::new(data)).ok());
     let lower = style.to_lowercase();
     Some(FaceInfo {
         path: path.to_path_buf(),
         index,
         postscript: get(&[NameId::POSTSCRIPT_NAME]).unwrap_or_else(|| family.replace(' ', "")),
-        weight: os2.as_ref().map_or(if lower.contains("bold") { 700 } else { 400 }, |o| o.us_weight_class()),
+        weight: os2
+            .as_ref()
+            .map_or(if lower.contains("bold") { 700 } else { 400 }, |o| {
+                o.us_weight_class()
+            }),
         stretch: os2.as_ref().map_or(5, |o| o.us_width_class()),
-        italic: os2.as_ref().is_some_and(|o| o.fs_selection().contains(SelectionFlags::ITALIC))
+        italic: os2
+            .as_ref()
+            .is_some_and(|o| o.fs_selection().contains(SelectionFlags::ITALIC))
             || lower.contains("italic")
             || lower.contains("oblique"),
         family,
@@ -194,9 +262,16 @@ fn face_info(path: &Path, index: u32, name: &[u8], os2: Option<&[u8]>) -> Option
 fn english(name: &Name, id: NameId) -> Option<String> {
     let rank = |r: &&NameRecord| {
         let (platform, language) = (r.platform_id(), r.language_id());
-        ((platform == 3 && language == 0x409) || (platform == 1 && language == 0), platform == 3)
+        (
+            (platform == 3 && language == 0x409) || (platform == 1 && language == 0),
+            platform == 3,
+        )
     };
-    let record = name.name_record().iter().filter(|r| r.name_id() == id).max_by_key(rank)?;
+    let record = name
+        .name_record()
+        .iter()
+        .filter(|r| r.name_id() == id)
+        .max_by_key(rank)?;
     let text: String = record.string(name.string_data()).ok()?.chars().collect();
     (!text.is_empty()).then_some(text)
 }
@@ -207,12 +282,24 @@ mod tests {
 
     fn face(family: &str, style: &str, postscript: &str, weight: u16, italic: bool) -> FaceInfo {
         let (family, style, postscript) = (family.into(), style.into(), postscript.into());
-        FaceInfo { path: PathBuf::from("x.ttf"), index: 0, family, style, postscript, weight, stretch: 5, italic }
+        FaceInfo {
+            path: PathBuf::from("x.ttf"),
+            index: 0,
+            family,
+            style,
+            postscript,
+            weight,
+            stretch: 5,
+            italic,
+        }
     }
 
     #[test]
     fn resolves_xfl_names() {
-        let narrow = FaceInfo { stretch: 3, ..face("Arial", "Narrow", "ArialNarrow", 400, false) };
+        let narrow = FaceInfo {
+            stretch: 3,
+            ..face("Arial", "Narrow", "ArialNarrow", 400, false)
+        };
         let faces = [
             narrow,
             face("Arial", "Regular", "ArialMT", 400, false),
@@ -221,23 +308,67 @@ mod tests {
             face("Segoe UI", "Semibold", "SegoeUI-Semibold", 600, false),
             face("Segoe UI", "Regular", "SegoeUI", 400, false),
             face("Segoe UI", "Light", "SegoeUI-Light", 300, false),
-            face("Times New Roman", "Regular", "TimesNewRomanPSMT", 400, false),
+            face(
+                "Times New Roman",
+                "Regular",
+                "TimesNewRomanPSMT",
+                400,
+                false,
+            ),
         ];
-        let name = |face: &str, bold, italic| resolve_in(&faces, face, bold, italic).map(|f| f.postscript.as_str());
+        let name = |face: &str, bold, italic| {
+            resolve_in(&faces, face, bold, italic).map(|f| f.postscript.as_str())
+        };
         assert_eq!(name("ArialMT", false, false), Some("ArialMT"));
-        assert_eq!(name("Arial-BoldMT", false, false), Some("Arial-BoldMT"), "the face named, bold by itself");
-        assert_eq!(name("ArialMT", true, false), Some("Arial-BoldMT"), "bold asked on top");
-        assert_eq!(name("Arial-BoldMT", false, true), Some("Arial-BoldMT"), "no bold italic: the face named");
+        assert_eq!(
+            name("Arial-BoldMT", false, false),
+            Some("Arial-BoldMT"),
+            "the face named, bold by itself"
+        );
+        assert_eq!(
+            name("ArialMT", true, false),
+            Some("Arial-BoldMT"),
+            "bold asked on top"
+        );
+        assert_eq!(
+            name("Arial-BoldMT", false, true),
+            Some("Arial-BoldMT"),
+            "no bold italic: the face named"
+        );
         assert_eq!(name("SegoeUI-Light", false, false), Some("SegoeUI-Light"));
         assert_eq!(name("Arial", false, true), Some("Arial-ItalicMT"));
-        assert_eq!(name("Arial", false, false), Some("ArialMT"), "normal width before Arial Narrow");
+        assert_eq!(
+            name("Arial", false, false),
+            Some("ArialMT"),
+            "normal width before Arial Narrow"
+        );
         assert_eq!(name("ArialNarrow", false, false), Some("ArialNarrow"));
-        assert_eq!(name("segoe ui", false, false), Some("SegoeUI"), "the regular weight, not light or semibold");
-        assert_eq!(name("Segoe UI", true, false), Some("SegoeUI-Semibold"), "the boldest there is");
-        assert_eq!(name("TimesNewRoman", false, false), Some("TimesNewRomanPSMT"), "spaces don't matter");
+        assert_eq!(
+            name("segoe ui", false, false),
+            Some("SegoeUI"),
+            "the regular weight, not light or semibold"
+        );
+        assert_eq!(
+            name("Segoe UI", true, false),
+            Some("SegoeUI-Semibold"),
+            "the boldest there is"
+        );
+        assert_eq!(
+            name("TimesNewRoman", false, false),
+            Some("TimesNewRomanPSMT"),
+            "spaces don't matter"
+        );
         assert_eq!(name("_serif", false, false), Some("TimesNewRomanPSMT"));
-        assert_eq!(name("MyriadPro-Regular", false, false), Some("ArialMT"), "missing fonts fall back to Arial");
-        assert_eq!(resolve_in(&faces[4..7], "Nope", false, false).map(|f| f.family.as_str()), Some("Segoe UI"), "then to anything");
+        assert_eq!(
+            name("MyriadPro-Regular", false, false),
+            Some("ArialMT"),
+            "missing fonts fall back to Arial"
+        );
+        assert_eq!(
+            resolve_in(&faces[4..7], "Nope", false, false).map(|f| f.family.as_str()),
+            Some("Segoe UI"),
+            "then to anything"
+        );
         assert_eq!(resolve_in(&[], "Arial", false, false), None);
     }
 
@@ -248,13 +379,34 @@ mod tests {
             eprintln!("no system fonts: skipped");
             return;
         }
-        assert!(faces.iter().all(|f| !f.family.is_empty() && !f.style.is_empty()));
+        assert!(
+            faces
+                .iter()
+                .all(|f| !f.family.is_empty() && !f.style.is_empty())
+        );
         let families = families();
-        assert!(families.windows(2).all(|w| w[0] != w[1]), "each family once");
+        assert!(
+            families.windows(2).all(|w| w[0] != w[1]),
+            "each family once"
+        );
         if let Some(arial) = faces.iter().find(|f| f.postscript == "ArialMT") {
-            assert_eq!((arial.family.as_str(), arial.weight, arial.stretch, arial.italic), ("Arial", 400, 5, false));
-            assert_eq!(resolve("Arial", false, false).map(|f| f.postscript.as_str()), Some("ArialMT"));
-            assert_eq!(resolve("Arial", true, false).map(|f| f.postscript.as_str()), Some("Arial-BoldMT"));
+            assert_eq!(
+                (
+                    arial.family.as_str(),
+                    arial.weight,
+                    arial.stretch,
+                    arial.italic
+                ),
+                ("Arial", 400, 5, false)
+            );
+            assert_eq!(
+                resolve("Arial", false, false).map(|f| f.postscript.as_str()),
+                Some("ArialMT")
+            );
+            assert_eq!(
+                resolve("Arial", true, false).map(|f| f.postscript.as_str()),
+                Some("Arial-BoldMT")
+            );
             assert!(load(arial).is_some_and(|data| data.len() > 100_000));
         }
     }

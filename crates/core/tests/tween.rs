@@ -26,7 +26,12 @@ fn rgb(pixmap: &Pixmap, x: u32, y: u32) -> [u8; 3] {
 }
 
 fn assert_near(got: [u8; 3], want: [f32; 3]) {
-    assert!(got.iter().zip(want).all(|(&g, w)| (g as f32 - w).abs() <= 2.0), "{got:?} vs {want:?}");
+    assert!(
+        got.iter()
+            .zip(want)
+            .all(|(&g, w)| (g as f32 - w).abs() <= 2.0),
+        "{got:?} vs {want:?}"
+    );
 }
 
 #[test]
@@ -38,7 +43,11 @@ fn first_keyframe() {
     assert_eq!(rgb(&f, 100, 200), RED, "ball");
     assert_eq!(rgb(&f, 77, 200), RED, "inside the curved side");
     assert_eq!(rgb(&f, 72, 200), BLUE, "outside the curved side");
-    assert_eq!(rgb(&f, 520, 30), [0, 255, 0], "movie clip on its first frame");
+    assert_eq!(
+        rgb(&f, 520, 30),
+        [0, 255, 0],
+        "movie clip on its first frame"
+    );
 }
 
 #[test]
@@ -46,9 +55,15 @@ fn classic_tween() {
     // Halfway: x = 250, alpha 0.75.
     let f = frame(5);
     assert_eq!(rgb(&f, 100, 200), BLUE);
-    assert_near(rgb(&f, 250, 200), [255.0 * 0.75 + 204.0 * 0.25, 229.0 * 0.25, 255.0 * 0.25]);
+    assert_near(
+        rgb(&f, 250, 200),
+        [255.0 * 0.75 + 204.0 * 0.25, 229.0 * 0.25, 255.0 * 0.25],
+    );
     // Last keyframe: x = 400 at alpha 0.5.
-    assert_near(rgb(&frame(10), 400, 200), [(255.0 + 204.0) / 2.0, 229.0 / 2.0, 255.0 / 2.0]);
+    assert_near(
+        rgb(&frame(10), 400, 200),
+        [(255.0 + 204.0) / 2.0, 229.0 / 2.0, 255.0 / 2.0],
+    );
 }
 
 #[test]
@@ -64,7 +79,11 @@ fn swf_export() {
     for tag in &movie.tags {
         match tag {
             Tag::PlaceObject(p) if p.depth == 2 => {
-                ball.push((frame, p.matrix.unwrap().tx.get(), p.color_transform.unwrap().a_multiply.to_f32()));
+                ball.push((
+                    frame,
+                    p.matrix.unwrap().tx.get(),
+                    p.color_transform.unwrap().a_multiply.to_f32(),
+                ));
             }
             Tag::ShowFrame => frame += 1,
             _ => {}
@@ -75,10 +94,28 @@ fn swf_export() {
     assert_eq!(ball[5], (5, 250 * 20, 0.75));
     assert_eq!(ball[10], (10, 400 * 20, 0.5));
 
-    let sprite = movie.tags.iter().find_map(|t| if let Tag::DefineSprite(s) = t { Some(s) } else { None }).unwrap();
+    let sprite = movie
+        .tags
+        .iter()
+        .find_map(|t| {
+            if let Tag::DefineSprite(s) = t {
+                Some(s)
+            } else {
+                None
+            }
+        })
+        .unwrap();
     assert_eq!(sprite.num_frames, 2);
     assert!(
-        matches!(sprite.tags[..], [Tag::PlaceObject(_), Tag::ShowFrame, Tag::RemoveObject(_), Tag::ShowFrame]),
+        matches!(
+            sprite.tags[..],
+            [
+                Tag::PlaceObject(_),
+                Tag::ShowFrame,
+                Tag::RemoveObject(_),
+                Tag::ShowFrame
+            ]
+        ),
         "{:?}",
         sprite.tags
     );

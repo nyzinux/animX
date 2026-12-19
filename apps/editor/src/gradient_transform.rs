@@ -6,11 +6,14 @@
 
 use std::f32::consts::{FRAC_PI_4, TAU};
 
-use eframe::egui::{self, Color32, CursorIcon, Painter, Pos2, Rect, Response, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use animx_core::doc::{Element, Gradient, GradientKind, Matrix, Paint, Point};
 use animx_core::gradient::HALF;
 use animx_core::hit::ElementRef;
 use animx_core::paint;
+use eframe::egui::{
+    self, Color32, CursorIcon, Painter, Pos2, Rect, Response, Shape, Stroke, StrokeKind, Ui, Vec2,
+    pos2, vec2,
+};
 
 use crate::app::Editor;
 use crate::cursors::{self, Cursor};
@@ -54,7 +57,11 @@ enum Handle {
 fn handles(kind: GradientKind) -> Vec<(Handle, Point)> {
     let around = |angle: f32| (HALF * angle.cos(), HALF * angle.sin());
     match kind {
-        GradientKind::Linear => vec![(Handle::Width, (HALF, 0.0)), (Handle::Rotate, (HALF, HALF)), (Handle::Center, (0.0, 0.0))],
+        GradientKind::Linear => vec![
+            (Handle::Width, (HALF, 0.0)),
+            (Handle::Rotate, (HALF, HALF)),
+            (Handle::Center, (0.0, 0.0)),
+        ],
         GradientKind::Radial { focal } => vec![
             (Handle::Width, around(0.0)),
             (Handle::Size, around(FRAC_PI_4)),
@@ -72,8 +79,17 @@ fn on_screen(m: &Matrix, q: Point) -> Pos2 {
 
 /// The handle at screen point `pos`, the gradient square going to the screen by `m`.
 fn handle_at(m: &Matrix, kind: GradientKind, pos: Pos2) -> Option<Handle> {
-    let lift = |h: Handle| if h == Handle::Focal { FOCAL_LIFT } else { Vec2::ZERO };
-    handles(kind).into_iter().find(|&(h, q)| (on_screen(m, q) + lift(h)).distance(pos) <= GRAB).map(|(h, _)| h)
+    let lift = |h: Handle| {
+        if h == Handle::Focal {
+            FOCAL_LIFT
+        } else {
+            Vec2::ZERO
+        }
+    };
+    handles(kind)
+        .into_iter()
+        .find(|&(h, q)| (on_screen(m, q) + lift(h)).distance(pos) <= GRAB)
+        .map(|(h, _)| h)
 }
 
 /// The target: its element, fill index, shape matrix and gradient, while its
@@ -85,9 +101,13 @@ fn target(ed: &Editor) -> Option<(ElementRef, usize, Matrix, &Gradient)> {
     if ed.selection != [r] {
         return None;
     }
-    let Some(Element::Shape(s)) = ed.element(r) else { return None };
+    let Some(Element::Shape(s)) = ed.element(r) else {
+        return None;
+    };
     let i = (fill as usize).checked_sub(1)?;
-    let Paint::Gradient(g) = s.fills.get(i)? else { return None };
+    let Paint::Gradient(g) = s.fills.get(i)? else {
+        return None;
+    };
     Some((r, i, s.matrix, g))
 }
 
@@ -123,7 +143,12 @@ pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) {
         && let Some(inverse) = s.inverse()
     {
         let start = inverse.apply(local_point(ed, stage, origin));
-        let mut drag = Drag { handle, start, from: g.clone(), rev: ed.rev };
+        let mut drag = Drag {
+            handle,
+            start,
+            from: g.clone(),
+            rev: ed.rev,
+        };
         if let Some(pos) = resp.interact_pointer_pos() {
             drag.rev = update(ed, &drag, local_point(ed, stage, pos));
         }
@@ -135,9 +160,16 @@ pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) {
         && let Some(pos) = resp.interact_pointer_pos()
         && at(pos).is_none()
     {
-        let found = paint::fill_at(&ed.doc, ed.timeline(), ed.frame, local_point(ed, stage, pos));
+        let found = paint::fill_at(
+            &ed.doc,
+            ed.timeline(),
+            ed.frame,
+            local_point(ed, stage, pos),
+        );
         let gradient = |&(r, fill): &(ElementRef, u32)| match ed.element(r) {
-            Some(Element::Shape(s)) => matches!(s.fills.get(fill as usize - 1), Some(Paint::Gradient(_))),
+            Some(Element::Shape(s)) => {
+                matches!(s.fills.get(fill as usize - 1), Some(Paint::Gradient(_)))
+            }
             _ => false,
         };
         let found = found.filter(gradient);
@@ -150,8 +182,12 @@ pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) {
 /// Drags the handle to `p` (in the edited timeline's coordinates), live, as
 /// one undo step. Returns `Editor::rev` after it.
 fn update(ed: &mut Editor, drag: &Drag, p: Point) -> u32 {
-    let Some((r, i, s, now)) = target(ed) else { return ed.rev };
-    let Some(p) = s.inverse().map(|inverse| inverse.apply(p)) else { return ed.rev };
+    let Some((r, i, s, now)) = target(ed) else {
+        return ed.rev;
+    };
+    let Some(p) = s.inverse().map(|inverse| inverse.apply(p)) else {
+        return ed.rev;
+    };
     let g = drag.dragged(p);
     if g == *now {
         return ed.rev;
@@ -175,10 +211,16 @@ impl Drag {
         // Never quite flat, so the matrix stays invertible.
         let ratio = |a: f32, b: f32| {
             let k = if b.abs() > 1e-6 { a / b } else { 1.0 };
-            if k.abs() < 0.01 { 0.01f32.copysign(k) } else { k }
+            if k.abs() < 0.01 {
+                0.01f32.copysign(k)
+            } else {
+                k
+            }
         };
         match self.handle {
-            Handle::Center => g.matrix = Matrix::translate(p.0 - self.start.0, p.1 - self.start.1) * m,
+            Handle::Center => {
+                g.matrix = Matrix::translate(p.0 - self.start.0, p.1 - self.start.1) * m
+            }
             Handle::Width => g.matrix = m * Matrix::scale(ratio(q.0, q0.0), 1.0),
             Handle::Size => {
                 let k = ratio(q.0.hypot(q.1), q0.0.hypot(q0.1));
@@ -191,7 +233,9 @@ impl Drag {
             }
             Handle::Focal => {
                 if let GradientKind::Radial { focal } = g.kind {
-                    g.kind = GradientKind::Radial { focal: (focal + (q.0 - q0.0) / HALF).clamp(-0.99, 0.99) };
+                    g.kind = GradientKind::Radial {
+                        focal: (focal + (q.0 - q0.0) / HALF).clamp(-0.99, 0.99),
+                    };
                 }
             }
         }
@@ -222,12 +266,22 @@ fn cursor(ctx: &egui::Context, handle: Handle, m: &Matrix) {
 // ponytail: the look is our own guess at Animate's (lines and handle shapes from recall);
 // match a 2024 capture.
 pub fn overlay(p: &Painter, ed: &Editor, stage: Rect) {
-    let Some((_, _, s, g)) = target(ed) else { return };
+    let Some((_, _, s, g)) = target(ed) else {
+        return;
+    };
     let m = crate::free_transform::screen(ed, stage) * s * g.matrix;
     let at = |q: Point| on_screen(&m, q);
     let lines: Vec<Vec<Pos2>> = match g.kind {
-        GradientKind::Linear => [-HALF, HALF].iter().map(|&x| vec![at((x, -HALF)), at((x, HALF))]).collect(),
-        GradientKind::Radial { .. } => vec![(0..=72).map(|k| k as f32 / 72.0 * TAU).map(|a| at((HALF * a.cos(), HALF * a.sin()))).collect()],
+        GradientKind::Linear => [-HALF, HALF]
+            .iter()
+            .map(|&x| vec![at((x, -HALF)), at((x, HALF))])
+            .collect(),
+        GradientKind::Radial { .. } => vec![
+            (0..=72)
+                .map(|k| k as f32 / 72.0 * TAU)
+                .map(|a| at((HALF * a.cos(), HALF * a.sin())))
+                .collect(),
+        ],
     };
     for (width, color) in [(3.0, Color32::WHITE), (1.0, Color32::BLACK)] {
         for line in &lines {
@@ -244,17 +298,30 @@ pub fn overlay(p: &Painter, ed: &Editor, stage: Rect) {
             }
             Handle::Focal => {
                 let c = c + FOCAL_LIFT;
-                let triangle = vec![c + vec2(-4.5, -3.0), c + vec2(4.5, -3.0), c + vec2(0.0, 5.0)];
+                let triangle = vec![
+                    c + vec2(-4.5, -3.0),
+                    c + vec2(4.5, -3.0),
+                    c + vec2(0.0, 5.0),
+                ];
                 p.add(Shape::convex_polygon(triangle, Color32::WHITE, ink));
             }
             Handle::Width => {
-                p.rect(Rect::from_center_size(c, vec2(8.0, 8.0)), 0.0, Color32::WHITE, ink, StrokeKind::Middle);
+                p.rect(
+                    Rect::from_center_size(c, vec2(8.0, 8.0)),
+                    0.0,
+                    Color32::WHITE,
+                    ink,
+                    StrokeKind::Middle,
+                );
                 p.hline(c.x - 2.5..=c.x + 2.5, c.y, ink);
             }
             Handle::Size => {
                 p.circle(c, 4.5, Color32::WHITE, ink);
                 p.line_segment([c - vec2(2.0, 2.0), c + vec2(2.0, 2.0)], ink);
-                p.line(vec![c + vec2(-0.5, 2.0), c + vec2(2.0, 2.0), c + vec2(2.0, -0.5)], ink);
+                p.line(
+                    vec![c + vec2(-0.5, 2.0), c + vec2(2.0, 2.0), c + vec2(2.0, -0.5)],
+                    ink,
+                );
             }
             Handle::Rotate => {
                 p.circle(c, 4.0, Color32::BLACK, Stroke::new(1.5, Color32::WHITE));
@@ -265,8 +332,8 @@ pub fn overlay(p: &Painter, ed: &Editor, stage: Rect) {
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::{Key, Modifiers};
     use animx_core::doc::Shape as DocShape;
+    use eframe::egui::{Key, Modifiers};
 
     use super::*;
     use crate::app::testkit::*;
@@ -291,8 +358,16 @@ mod tests {
         let ed = h.state();
         let (s, g) = (shape(ed), gradient(ed));
         let m = crate::free_transform::screen(ed, ed.stage_rect) * s.matrix * g.matrix;
-        let (_, q) = handles(g.kind).into_iter().find(|&(k, _)| k == which).unwrap();
-        on_screen(&m, q) + if which == Handle::Focal { FOCAL_LIFT } else { Vec2::ZERO }
+        let (_, q) = handles(g.kind)
+            .into_iter()
+            .find(|&(k, _)| k == which)
+            .unwrap();
+        on_screen(&m, q)
+            + if which == Handle::Focal {
+                FOCAL_LIFT
+            } else {
+                Vec2::ZERO
+            }
     }
 
     fn close(a: f32, b: f32) -> bool {
@@ -317,24 +392,50 @@ mod tests {
     fn handles_move_turn_and_stretch_a_linear_gradient() {
         let mut h = drawn(GradientKind::Linear);
         let fitted = gradient(h.state());
-        assert_eq!((fitted.matrix.tx, fitted.matrix.ty, fitted.matrix.a * 2.0 * HALF), (200.0, 150.0, 200.0), "across the rectangle");
+        assert_eq!(
+            (
+                fitted.matrix.tx,
+                fitted.matrix.ty,
+                fitted.matrix.a * 2.0 * HALF
+            ),
+            (200.0, 150.0, 200.0),
+            "across the rectangle"
+        );
         let zoom = h.state().zoom;
 
         // The middle moves it.
-        let (a, b) = (handle(&h, Handle::Center), handle(&h, Handle::Center) + vec2(30.0, 10.0) * zoom);
+        let (a, b) = (
+            handle(&h, Handle::Center),
+            handle(&h, Handle::Center) + vec2(30.0, 10.0) * zoom,
+        );
         screen_drag(&mut h, a, b, Modifiers::NONE);
         let moved = gradient(h.state());
-        assert!(close(moved.matrix.tx, 230.0) && close(moved.matrix.ty, 160.0), "{:?}", moved.matrix);
+        assert!(
+            close(moved.matrix.tx, 230.0) && close(moved.matrix.ty, 160.0),
+            "{:?}",
+            moved.matrix
+        );
         // The square stretches it along its axis, about its middle: its end follows the pointer.
-        let (a, b) = (handle(&h, Handle::Width), handle(&h, Handle::Width) + vec2(50.0, 0.0) * zoom);
+        let (a, b) = (
+            handle(&h, Handle::Width),
+            handle(&h, Handle::Width) + vec2(50.0, 0.0) * zoom,
+        );
         screen_drag(&mut h, a, b, Modifiers::NONE);
         let wide = gradient(h.state());
-        assert!(close(wide.matrix.a * 2.0 * HALF, 300.0) && close(wide.matrix.tx, 230.0), "{:?}", wide.matrix);
+        assert!(
+            close(wide.matrix.a * 2.0 * HALF, 300.0) && close(wide.matrix.tx, 230.0),
+            "{:?}",
+            wide.matrix
+        );
         // The dot turns it about its middle: a quarter turn clockwise.
         let (a, c) = (handle(&h, Handle::Rotate), on_stage(&h, (230.0, 160.0)));
         screen_drag(&mut h, a, c + vec2(c.y - a.y, a.x - c.x), Modifiers::NONE);
         let turned = gradient(h.state());
-        assert!(close(turned.matrix.a, 0.0) && turned.matrix.b > 0.1, "{:?}", turned.matrix);
+        assert!(
+            close(turned.matrix.a, 0.0) && turned.matrix.b > 0.1,
+            "{:?}",
+            turned.matrix
+        );
 
         // Each drag was one undo step.
         let ctx = h.ctx.clone();
@@ -349,14 +450,26 @@ mod tests {
         let mut h = drawn(GradientKind::Radial { focal: 0.0 });
         let zoom = h.state().zoom;
         // The circle reaches the rectangle's longer sides: radius 100.
-        let (a, b) = (handle(&h, Handle::Size), handle(&h, Handle::Size) - vec2(50.0, 50.0) * std::f32::consts::FRAC_1_SQRT_2 * zoom);
+        let (a, b) = (
+            handle(&h, Handle::Size),
+            handle(&h, Handle::Size) - vec2(50.0, 50.0) * std::f32::consts::FRAC_1_SQRT_2 * zoom,
+        );
         screen_drag(&mut h, a, b, Modifiers::NONE);
         let smaller = gradient(h.state());
-        assert!(close(smaller.matrix.a * HALF, 50.0) && close(smaller.matrix.d * HALF, 50.0), "evenly: {:?}", smaller.matrix);
+        assert!(
+            close(smaller.matrix.a * HALF, 50.0) && close(smaller.matrix.d * HALF, 50.0),
+            "evenly: {:?}",
+            smaller.matrix
+        );
         // The triangle slides the focal point along the axis, here half way out.
-        let (a, b) = (handle(&h, Handle::Focal), handle(&h, Handle::Focal) + vec2(25.0, 0.0) * zoom);
+        let (a, b) = (
+            handle(&h, Handle::Focal),
+            handle(&h, Handle::Focal) + vec2(25.0, 0.0) * zoom,
+        );
         screen_drag(&mut h, a, b, Modifiers::NONE);
-        let GradientKind::Radial { focal } = gradient(h.state()).kind else { panic!("not radial") };
+        let GradientKind::Radial { focal } = gradient(h.state()).kind else {
+            panic!("not radial")
+        };
         assert!(close(focal, 0.5), "{focal}");
         // A click on a solid fill leaves the tool nothing to transform.
         h.state_mut().fill_gradient = None;
@@ -373,14 +486,18 @@ mod tests {
     #[test]
     #[ignore = "needs a GPU adapter; run with --ignored"]
     fn gradient_fill_screenshot() {
-        let builder = Harness::builder().with_size(vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0).wgpu();
+        let builder = Harness::builder()
+            .with_size(vec2(1600.0, 900.0))
+            .with_step_dt(1.0 / 60.0)
+            .wgpu();
         let mut h = builder.build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.state_mut().new_document(550.0, 400.0, 24.0);
         h.run();
         let presets = crate::color::preset_gradients();
         (h.state_mut().tool, h.state_mut().fill_gradient) = (Tool::Oval, Some(presets[2].clone()));
         mouse_drag(&mut h, (60.0, 80.0), (260.0, 280.0));
-        (h.state_mut().tool, h.state_mut().fill_gradient) = (Tool::Rectangle, Some(presets[5].clone()));
+        (h.state_mut().tool, h.state_mut().fill_gradient) =
+            (Tool::Rectangle, Some(presets[5].clone()));
         mouse_drag(&mut h, (300.0, 120.0), (500.0, 240.0));
         h.key_press(Key::F);
         h.step();

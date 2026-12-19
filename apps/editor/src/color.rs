@@ -3,13 +3,14 @@
 //! controls, and applying a colour, gradient or stroke setting to the tool
 //! defaults and the selected shapes.
 
-use eframe::egui::{
-    self, Area, Color32, CursorIcon, Frame, Id, LayerId, Mesh, Order, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense, Shape,
-    Stroke, StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
-};
 use animx_core::doc::{Cap, Element, Gradient, GradientKind, Join, Paint, Rgba, Spread};
 use animx_core::hit;
 use animx_core::paint::{self, Picked};
+use eframe::egui::{
+    self, Area, Color32, CursorIcon, Frame, Id, LayerId, Mesh, Order, Popup, PopupCloseBehavior,
+    Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, Vec2, WidgetInfo,
+    WidgetType, pos2, vec2,
+};
 
 use crate::app::{Editor, rgba};
 use crate::icons::{self, Icon};
@@ -25,7 +26,8 @@ const COLS: usize = 20;
 pub fn web216() -> Vec<Color32> {
     const K: [u8; 6] = [0x00, 0x33, 0x66, 0x99, 0xCC, 0xFF];
     const COL0: [u32; 12] = [
-        0x000000, 0x333333, 0x666666, 0x999999, 0xCCCCCC, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0x00FFFF, 0xFF00FF,
+        0x000000, 0x333333, 0x666666, 0x999999, 0xCCCCCC, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF,
+        0xFFFF00, 0x00FFFF, 0xFF00FF,
     ];
     let mut out = Vec::with_capacity(12 * COLS);
     for (row, &c) in COL0.iter().enumerate() {
@@ -84,7 +86,10 @@ pub fn preset_gradients() -> Vec<Gradient> {
             let [r, g, b] = [c >> 16, c >> 8, c].map(|v| (v & 0xFF) as f32 / 255.0);
             (i as f32 / last, [r, g, b, 1.0])
         });
-        Gradient { stops: stops.collect(), ..Gradient::new(kind) }
+        Gradient {
+            stops: stops.collect(),
+            ..Gradient::new(kind)
+        }
     };
     let (linear, radial) = (GradientKind::Linear, GradientKind::Radial { focal: 0.0 });
     vec![
@@ -93,7 +98,12 @@ pub fn preset_gradients() -> Vec<Gradient> {
         ramp(radial, &[0xFF0000, 0x000000]),
         ramp(radial, &[0x00FF00, 0x000000]),
         ramp(radial, &[0x0000FF, 0x000000]),
-        ramp(linear, &[0xFF0000, 0xFFFF00, 0x00FF00, 0x00FFFF, 0x0000FF, 0xFF00FF, 0xFF0000]),
+        ramp(
+            linear,
+            &[
+                0xFF0000, 0xFFFF00, 0x00FF00, 0x00FFFF, 0x0000FF, 0xFF00FF, 0xFF0000,
+            ],
+        ),
         ramp(linear, &[0xFFE68A, 0xD99A1A, 0x7A4D00]),
     ]
 }
@@ -108,7 +118,9 @@ pub fn paint_gradient(p: &egui::Painter, rect: Rect, g: &Gradient, alpha: bool) 
     gradient(p, rect, |u, v| {
         let t = match g.kind {
             GradientKind::Linear => u,
-            GradientKind::Radial { .. } => ((u - 0.5) * rect.width()).hypot((v - 0.5) * rect.height()) / radius,
+            GradientKind::Radial { .. } => {
+                ((u - 0.5) * rect.width()).hypot((v - 0.5) * rect.height()) / radius
+            }
         };
         let c = g.color_at(t);
         if alpha { color32(c) } else { opaque(c) }
@@ -125,16 +137,28 @@ fn opaque([r, g, b, _]: Rgba) -> Color32 {
 /// bitmap glyph, else as `widgets::chip` shows colours. `label` names it for screen readers.
 // ponytail: a bitmap fill's chip shows the glyph, not a thumbnail of the bitmap; that needs the document here.
 pub fn paint_chip(ui: &mut Ui, paint: &Paint, label: &str) -> Response {
-    let (Paint::Gradient(_) | Paint::Bitmap(_)) = paint else { return widgets::chip(ui, solid(paint), label) };
+    let (Paint::Gradient(_) | Paint::Bitmap(_)) = paint else {
+        return widgets::chip(ui, solid(paint), label);
+    };
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 16.0), Sense::click());
     match paint {
         Paint::Gradient(g) => paint_gradient(ui.painter(), rect, g, false),
         _ => {
             ui.painter().rect_filled(rect, 3.0, Color32::GRAY);
-            icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(14.0, 14.0)), Icon::Bitmap, Color32::WHITE);
+            icons::paint(
+                ui.painter(),
+                Rect::from_center_size(rect.center(), vec2(14.0, 14.0)),
+                Icon::Bitmap,
+                Color32::WHITE,
+            );
         }
     }
-    ui.painter().rect_stroke(rect, 3.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Outside);
+    ui.painter().rect_stroke(
+        rect,
+        3.0,
+        Stroke::new(1.0, theme::BORDER),
+        StrokeKind::Outside,
+    );
     let (label, enabled) = (label.to_string(), ui.is_enabled());
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, enabled, &label));
     resp
@@ -146,7 +170,14 @@ fn checkerboard(p: &egui::Painter, rect: Rect) {
     let p = p.with_clip_rect(rect.intersect(p.clip_rect()));
     for row in 0..(rect.height() / 6.0).ceil() as i32 {
         for col in (row % 2..(rect.width() / 6.0).ceil() as i32).step_by(2) {
-            p.rect_filled(Rect::from_min_size(rect.min + vec2(col as f32 * 6.0, row as f32 * 6.0), vec2(6.0, 6.0)), 0.0, Color32::from_gray(0xA0));
+            p.rect_filled(
+                Rect::from_min_size(
+                    rect.min + vec2(col as f32 * 6.0, row as f32 * 6.0),
+                    vec2(6.0, 6.0),
+                ),
+                0.0,
+                Color32::from_gray(0xA0),
+            );
         }
     }
 }
@@ -173,7 +204,13 @@ pub enum Pick {
 /// While it's open the pointer is an eyedropper, and a click on the stage
 /// picks the colour there. Returns the colour picked this frame; Esc or a
 /// click anywhere else closes it unchanged.
-pub fn swatch_popup(ui: &Ui, ed: &Editor, chip: &Response, current: Color32, no_color: bool) -> Option<Color32> {
+pub fn swatch_popup(
+    ui: &Ui,
+    ed: &Editor,
+    chip: &Response,
+    current: Color32,
+    no_color: bool,
+) -> Option<Color32> {
     match popup(ui, ed, chip, chip.clicked(), current, no_color, None) {
         Some(Pick::Color(c)) => Some(c),
         _ => None,
@@ -188,8 +225,23 @@ pub fn paint_popup(ui: &Ui, ed: &mut Editor, chip: &Response, shown: &Paint, fil
         Paint::Gradient(g) => Some(g),
         _ => None,
     };
-    match popup(ui, ed, chip, chip.clicked(), solid(shown), true, Some(gradient)) {
-        Some(Pick::Color(c)) => restyle(ed, if fill { Style::Fill(c) } else { Style::Stroke(c) }),
+    match popup(
+        ui,
+        ed,
+        chip,
+        chip.clicked(),
+        solid(shown),
+        true,
+        Some(gradient),
+    ) {
+        Some(Pick::Color(c)) => restyle(
+            ed,
+            if fill {
+                Style::Fill(c)
+            } else {
+                Style::Stroke(c)
+            },
+        ),
         Some(Pick::Gradient(g)) => {
             set_gradient(ed, fill, g);
             ed.end_gesture();
@@ -200,12 +252,32 @@ pub fn paint_popup(ui: &Ui, ed: &mut Editor, chip: &Response, shown: &Paint, fil
 
 /// The swatch popup under `anchor`, which `toggle` opens or closes. `gradients`
 /// adds the gradient row, holding the gradient the chip shows, if any.
-fn popup(ui: &Ui, ed: &Editor, anchor: &Response, toggle: bool, current: Color32, no_color: bool, gradients: Option<Option<&Gradient>>) -> Option<Pick> {
+fn popup(
+    ui: &Ui,
+    ed: &Editor,
+    anchor: &Response,
+    toggle: bool,
+    current: Color32,
+    no_color: bool,
+    gradients: Option<Option<&Gradient>>,
+) -> Option<Pick> {
     let ctx = ui.ctx().clone();
     let id = Popup::default_response_id(anchor);
     if toggle {
-        let alpha = if widgets::is_none(current) { 100.0 } else { (current.a() as f32 / 2.55).round() };
-        ctx.data_mut(|d| d.insert_temp(id, PopupState { alpha, ..Default::default() }));
+        let alpha = if widgets::is_none(current) {
+            100.0
+        } else {
+            (current.a() as f32 / 2.55).round()
+        };
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                id,
+                PopupState {
+                    alpha,
+                    ..Default::default()
+                },
+            )
+        });
     }
     let mut state: PopupState = ctx.data_mut(|d| d.get_temp(id)).unwrap_or_default();
     let mut picked = None;
@@ -213,91 +285,168 @@ fn popup(ui: &Ui, ed: &Editor, anchor: &Response, toggle: bool, current: Color32
     let mut hover: Option<Color32> = None;
     let mut hover_gradient: Option<Gradient> = None;
     let mut over_grid = false;
-    let frame = Frame::popup(ui.style()).fill(theme::PANEL_BG).stroke(Stroke::new(1.0, theme::BORDER)).inner_margin(4);
+    let frame = Frame::popup(ui.style())
+        .fill(theme::PANEL_BG)
+        .stroke(Stroke::new(1.0, theme::BORDER))
+        .inner_margin(4);
     let command = toggle.then_some(egui::SetOpenCommand::Toggle);
-    let shown = Popup::from_response(anchor).open_memory(command).id(id).close_behavior(PopupCloseBehavior::IgnoreClicks).frame(frame).show(|ui| {
-        ui.set_width(4.0 + COLS as f32 * PITCH + 1.0);
-        ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-        let alpha = (state.alpha * 2.55).round() as u8;
-        // The grid first, so the header can show what the pointer is over.
-        let header = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover()).0;
-        if state.picker {
-            let mut c = if widgets::is_none(current) { Color32::BLACK } else { current };
-            if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::OnlyBlend) {
-                picked = Some(Pick::Color(c));
-                state.alpha = (c.a() as f32 / 2.55).round();
-            }
-        } else {
-            let colors = web216();
-            // The gradients start a row of their own after the solids.
-            let presets = if gradients.is_some() { preset_gradients() } else { Vec::new() };
-            let count = colors.len() + presets.len();
-            let rows = count.div_ceil(COLS);
-            let (grid, resp) = ui.allocate_exact_size(vec2(COLS as f32 * PITCH + 1.0, rows as f32 * PITCH + 1.0), Sense::click());
-            resp.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, "Swatch grid"));
-            let p = ui.painter();
-            let cell = |i: usize| Rect::from_min_size(grid.min + vec2((i % COLS) as f32 * PITCH + 1.0, (i / COLS) as f32 * PITCH + 1.0), vec2(10.0, 10.0));
-            p.rect_filled(Rect::from_min_max(grid.min, pos2(grid.right(), cell(colors.len() - 1).bottom() + 1.0)), 0.0, Color32::BLACK);
-            let cell_at = |pos: Pos2| {
-                let (col, row) = (((pos.x - grid.left()) / PITCH) as usize, ((pos.y - grid.top()) / PITCH) as usize);
-                (grid.contains(pos) && col < COLS && row < rows).then(|| row * COLS + col).filter(|&i| i < count)
-            };
-            for (i, &c) in colors.iter().enumerate() {
-                p.rect_filled(cell(i), 0.0, c);
-            }
-            for (k, g) in presets.iter().enumerate() {
-                p.rect_filled(cell(colors.len() + k).expand(1.0), 0.0, Color32::BLACK);
-                paint_gradient(p, cell(colors.len() + k), g, false);
-            }
-            if let Some(i) = resp.hover_pos().and_then(cell_at) {
-                over_grid = true;
-                match i.checked_sub(colors.len()) {
-                    Some(k) => hover_gradient = Some(presets[k].clone()),
-                    None => hover = Some(colors[i]),
+    let shown = Popup::from_response(anchor)
+        .open_memory(command)
+        .id(id)
+        .close_behavior(PopupCloseBehavior::IgnoreClicks)
+        .frame(frame)
+        .show(|ui| {
+            ui.set_width(4.0 + COLS as f32 * PITCH + 1.0);
+            ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+            let alpha = (state.alpha * 2.55).round() as u8;
+            // The grid first, so the header can show what the pointer is over.
+            let header = ui
+                .allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover())
+                .0;
+            if state.picker {
+                let mut c = if widgets::is_none(current) {
+                    Color32::BLACK
+                } else {
+                    current
+                };
+                if egui::color_picker::color_picker_color32(
+                    ui,
+                    &mut c,
+                    egui::color_picker::Alpha::OnlyBlend,
+                ) {
+                    picked = Some(Pick::Color(c));
+                    state.alpha = (c.a() as f32 / 2.55).round();
                 }
-                p.rect_stroke(cell(i), 0.0, Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
+            } else {
+                let colors = web216();
+                // The gradients start a row of their own after the solids.
+                let presets = if gradients.is_some() {
+                    preset_gradients()
+                } else {
+                    Vec::new()
+                };
+                let count = colors.len() + presets.len();
+                let rows = count.div_ceil(COLS);
+                let (grid, resp) = ui.allocate_exact_size(
+                    vec2(COLS as f32 * PITCH + 1.0, rows as f32 * PITCH + 1.0),
+                    Sense::click(),
+                );
+                resp.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, "Swatch grid"));
+                let p = ui.painter();
+                let cell = |i: usize| {
+                    Rect::from_min_size(
+                        grid.min
+                            + vec2(
+                                (i % COLS) as f32 * PITCH + 1.0,
+                                (i / COLS) as f32 * PITCH + 1.0,
+                            ),
+                        vec2(10.0, 10.0),
+                    )
+                };
+                p.rect_filled(
+                    Rect::from_min_max(
+                        grid.min,
+                        pos2(grid.right(), cell(colors.len() - 1).bottom() + 1.0),
+                    ),
+                    0.0,
+                    Color32::BLACK,
+                );
+                let cell_at = |pos: Pos2| {
+                    let (col, row) = (
+                        ((pos.x - grid.left()) / PITCH) as usize,
+                        ((pos.y - grid.top()) / PITCH) as usize,
+                    );
+                    (grid.contains(pos) && col < COLS && row < rows)
+                        .then(|| row * COLS + col)
+                        .filter(|&i| i < count)
+                };
+                for (i, &c) in colors.iter().enumerate() {
+                    p.rect_filled(cell(i), 0.0, c);
+                }
+                for (k, g) in presets.iter().enumerate() {
+                    p.rect_filled(cell(colors.len() + k).expand(1.0), 0.0, Color32::BLACK);
+                    paint_gradient(p, cell(colors.len() + k), g, false);
+                }
+                if let Some(i) = resp.hover_pos().and_then(cell_at) {
+                    over_grid = true;
+                    match i.checked_sub(colors.len()) {
+                        Some(k) => hover_gradient = Some(presets[k].clone()),
+                        None => hover = Some(colors[i]),
+                    }
+                    p.rect_stroke(
+                        cell(i),
+                        0.0,
+                        Stroke::new(1.0, Color32::WHITE),
+                        StrokeKind::Inside,
+                    );
+                }
+                if let Some(i) = resp
+                    .interact_pointer_pos()
+                    .filter(|_| resp.clicked())
+                    .and_then(cell_at)
+                {
+                    picked = Some(match i.checked_sub(colors.len()) {
+                        Some(k) => Pick::Gradient(presets[k].clone()),
+                        None => Pick::Color(with_alpha(colors[i], alpha)),
+                    });
+                    close = true;
+                }
             }
-            if let Some(i) = resp.interact_pointer_pos().filter(|_| resp.clicked()).and_then(cell_at) {
-                picked = Some(match i.checked_sub(colors.len()) {
-                    Some(k) => Pick::Gradient(presets[k].clone()),
-                    None => Pick::Color(with_alpha(colors[i], alpha)),
-                });
-                close = true;
-            }
-        }
 
-        // Header: preview, hex, alpha, then No Color and the picker at the right.
-        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(header).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        ui.spacing_mut().item_spacing.x = 4.0;
-        let shown = hover.or(state.seen).unwrap_or(current);
-        let (preview, _) = ui.allocate_exact_size(vec2(30.0, 18.0), Sense::hover());
-        let current_gradient = gradients.flatten().filter(|_| hover.is_none() && state.seen.is_none());
-        match hover_gradient.as_ref().or(current_gradient) {
-            Some(g) => paint_gradient(ui.painter(), preview, g, false),
-            None => widgets::paint_swatch(ui.painter(), preview, shown, 0.0),
-        }
-        if let Some(c) = hex_field(&mut ui, id.with("hex"), shown, 58.0) {
-            picked = Some(Pick::Color(with_alpha(c, alpha)));
-            close = true;
-        }
-        widgets::label(&mut ui, "Alpha:", 32.0);
-        let a = ui.add(Number::new("Alpha", &mut state.alpha, 0.0..=100.0).suffix(" %").width(36.0));
-        // ponytail: on a gradient the alpha waits for a colour to go with; scale every stop's alpha
-        // if Animate's field does that.
-        if a.changed() && !widgets::is_none(current) && gradients.flatten().is_none() {
-            picked = Some(Pick::Color(with_alpha(current, (state.alpha * 2.55).round() as u8)));
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // Header: preview, hex, alpha, then No Color and the picker at the right.
+            let mut ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(header)
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
             ui.spacing_mut().item_spacing.x = 4.0;
-            if theme::icon_button(ui, 18.0, state.picker, true, "Color Picker", |p, r, _| hue_wheel(p, r.shrink(2.0))).clicked() {
-                state.picker = !state.picker;
+            let shown = hover.or(state.seen).unwrap_or(current);
+            let (preview, _) = ui.allocate_exact_size(vec2(30.0, 18.0), Sense::hover());
+            let current_gradient = gradients
+                .flatten()
+                .filter(|_| hover.is_none() && state.seen.is_none());
+            match hover_gradient.as_ref().or(current_gradient) {
+                Some(g) => paint_gradient(ui.painter(), preview, g, false),
+                None => widgets::paint_swatch(ui.painter(), preview, shown, 0.0),
             }
-            if no_color && theme::icon_button(ui, 18.0, false, true, "No Color", |p, r, _| widgets::paint_swatch(p, r.shrink(2.0), Color32::TRANSPARENT, 0.0)).clicked() {
-                picked = Some(Pick::Color(Color32::TRANSPARENT));
+            if let Some(c) = hex_field(&mut ui, id.with("hex"), shown, 58.0) {
+                picked = Some(Pick::Color(with_alpha(c, alpha)));
                 close = true;
             }
+            widgets::label(&mut ui, "Alpha:", 32.0);
+            let a = ui.add(
+                Number::new("Alpha", &mut state.alpha, 0.0..=100.0)
+                    .suffix(" %")
+                    .width(36.0),
+            );
+            // ponytail: on a gradient the alpha waits for a colour to go with; scale every stop's alpha
+            // if Animate's field does that.
+            if a.changed() && !widgets::is_none(current) && gradients.flatten().is_none() {
+                picked = Some(Pick::Color(with_alpha(
+                    current,
+                    (state.alpha * 2.55).round() as u8,
+                )));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if theme::icon_button(ui, 18.0, state.picker, true, "Color Picker", |p, r, _| {
+                    hue_wheel(p, r.shrink(2.0))
+                })
+                .clicked()
+                {
+                    state.picker = !state.picker;
+                }
+                if no_color
+                    && theme::icon_button(ui, 18.0, false, true, "No Color", |p, r, _| {
+                        widgets::paint_swatch(p, r.shrink(2.0), Color32::TRANSPARENT, 0.0)
+                    })
+                    .clicked()
+                {
+                    picked = Some(Pick::Color(Color32::TRANSPARENT));
+                    close = true;
+                }
+            });
         });
-    });
     let open = shown.is_some() && !close;
 
     // The eyedropper: a pane over the rest of the window takes the pointer, so
@@ -305,7 +454,10 @@ fn popup(ui: &Ui, ed: &Editor, anchor: &Response, toggle: bool, current: Color32
     state.seen = None;
     if open && !toggle {
         let screen = ctx.content_rect();
-        let blocker = Area::new(id.with("eyedropper")).order(Order::Middle).fixed_pos(screen.min).show(&ctx, |ui| ui.allocate_rect(screen, Sense::click()));
+        let blocker = Area::new(id.with("eyedropper"))
+            .order(Order::Middle)
+            .fixed_pos(screen.min)
+            .show(&ctx, |ui| ui.allocate_rect(screen, Sense::click()));
         let resp = blocker.inner;
         if resp.hovered() {
             over_grid = true;
@@ -319,7 +471,10 @@ fn popup(ui: &Ui, ed: &Editor, anchor: &Response, toggle: bool, current: Color32
     }
     if over_grid && let Some(pos) = ctx.pointer_hover_pos() {
         ctx.set_cursor_icon(CursorIcon::None);
-        eyedropper(&ctx.layer_painter(LayerId::new(Order::Tooltip, id.with("pointer"))), pos);
+        eyedropper(
+            &ctx.layer_painter(LayerId::new(Order::Tooltip, id.with("pointer"))),
+            pos,
+        );
     }
     if close {
         Popup::close_id(&ctx, id);
@@ -335,13 +490,24 @@ fn popup(ui: &Ui, ed: &Editor, anchor: &Response, toggle: bool, current: Color32
 fn sample(ed: &Editor, pos: Pos2) -> Option<Color32> {
     let (x, y) = crate::stage::local_point(ed, ed.stage_rect, pos);
     let scene = ed.to_scene((x, y));
-    let on_stage = (0.0..=ed.doc.width).contains(&scene.0) && (0.0..=ed.doc.height).contains(&scene.1);
+    let on_stage =
+        (0.0..=ed.doc.width).contains(&scene.0) && (0.0..=ed.doc.height).contains(&scene.1);
     let picked = paint::pick(&ed.doc, ed.timeline(), ed.frame, (x, y), 1.0 / ed.zoom);
     let c = match picked {
-        Some(Picked::Fill(Paint::Solid(c)) | Picked::Stroke(animx_core::doc::Stroke { paint: Paint::Solid(c), .. })) => c,
-        Some(Picked::Fill(Paint::Gradient(g)) | Picked::Stroke(animx_core::doc::Stroke { paint: Paint::Gradient(g), .. })) => {
-            g.color_at_point((x, y))
-        }
+        Some(
+            Picked::Fill(Paint::Solid(c))
+            | Picked::Stroke(animx_core::doc::Stroke {
+                paint: Paint::Solid(c),
+                ..
+            }),
+        ) => c,
+        Some(
+            Picked::Fill(Paint::Gradient(g))
+            | Picked::Stroke(animx_core::doc::Stroke {
+                paint: Paint::Gradient(g),
+                ..
+            }),
+        ) => g.color_at_point((x, y)),
         _ if on_stage => ed.doc.background,
         _ => return None,
     };
@@ -352,7 +518,12 @@ fn sample(ed: &Editor, pos: Pos2) -> Option<Color32> {
 /// The Eyedropper glyph as the pointer: black with a white rim, its tip at `pos`.
 fn eyedropper(p: &egui::Painter, pos: Pos2) {
     let glyph = Rect::from_min_size(pos - vec2(3.0, 15.0), vec2(18.0, 18.0));
-    for d in [vec2(-1.0, 0.0), vec2(1.0, 0.0), vec2(0.0, -1.0), vec2(0.0, 1.0)] {
+    for d in [
+        vec2(-1.0, 0.0),
+        vec2(1.0, 0.0),
+        vec2(0.0, -1.0),
+        vec2(0.0, 1.0),
+    ] {
         icons::paint(p, glyph.translate(d), Icon::Eyedropper, Color32::WHITE);
     }
     icons::paint(p, glyph, Icon::Eyedropper, Color32::BLACK);
@@ -367,7 +538,10 @@ fn hue_wheel(p: &egui::Painter, r: Rect) {
     for i in 0..=N {
         let t = i as f32 / N as f32;
         let a = t * std::f32::consts::TAU;
-        mesh.colored_vertex(c + radius * vec2(a.cos(), a.sin()), hsb(t * 360.0, 1.0, 1.0));
+        mesh.colored_vertex(
+            c + radius * vec2(a.cos(), a.sin()),
+            hsb(t * 360.0, 1.0, 1.0),
+        );
         if i > 0 {
             mesh.add_triangle(0, i, i + 1);
         }
@@ -440,8 +614,15 @@ pub fn restyle_all(ed: &mut Editor, styles: &[Style]) {
             Style::Join(j) => ed.stroke_join = j,
         }
     }
-    let shapes: Vec<_> = ed.selection.iter().copied().filter(|&r| matches!(ed.element(r), Some(Element::Shape(_)))).collect();
-    let Some(&first) = styles.first().filter(|_| !shapes.is_empty()) else { return };
+    let shapes: Vec<_> = ed
+        .selection
+        .iter()
+        .copied()
+        .filter(|&r| matches!(ed.element(r), Some(Element::Shape(_))))
+        .collect();
+    let Some(&first) = styles.first().filter(|_| !shapes.is_empty()) else {
+        return;
+    };
     ed.checkpoint_gesture(match first {
         _ if styles.len() > 1 => "colors",
         Style::Fill(_) => "fill-color",
@@ -453,13 +634,21 @@ pub fn restyle_all(ed: &mut Editor, styles: &[Style]) {
     });
     let gradients = [ed.stroke_gradient.clone(), ed.fill_gradient.clone()];
     for r in shapes {
-        let Some(Element::Shape(s)) = ed.element_mut(r) else { continue };
+        let Some(Element::Shape(s)) = ed.element_mut(r) else {
+            continue;
+        };
         let b = animx_core::gradient::edge_box(s);
         for &style in styles {
             match style {
                 Style::Gradient(fill) => {
-                    let Some(g) = &gradients[fill as usize] else { continue };
-                    let paints: Vec<&mut Paint> = if fill { s.fills.iter_mut().collect() } else { s.strokes.iter_mut().map(|st| &mut st.paint).collect() };
+                    let Some(g) = &gradients[fill as usize] else {
+                        continue;
+                    };
+                    let paints: Vec<&mut Paint> = if fill {
+                        s.fills.iter_mut().collect()
+                    } else {
+                        s.strokes.iter_mut().map(|st| &mut st.paint).collect()
+                    };
                     for p in paints {
                         *p = Paint::Gradient(placed(g, p, b));
                     }
@@ -473,7 +662,10 @@ pub fn restyle_all(ed: &mut Editor, styles: &[Style]) {
                     s.edges.iter_mut().for_each(|e| e.stroke = 0);
                 }
                 Style::Fill(c) => s.fills.iter_mut().for_each(|f| *f = Paint::Solid(rgba(c))),
-                Style::Stroke(c) => s.strokes.iter_mut().for_each(|st| st.paint = Paint::Solid(rgba(c))),
+                Style::Stroke(c) => s
+                    .strokes
+                    .iter_mut()
+                    .for_each(|st| st.paint = Paint::Solid(rgba(c))),
                 Style::Width(w) => s.strokes.iter_mut().for_each(|st| st.width = w),
                 Style::Cap(c) => s.strokes.iter_mut().for_each(|st| st.cap = c),
                 Style::Join(j) => s.strokes.iter_mut().for_each(|st| st.join = j),
@@ -489,7 +681,9 @@ fn placed(g: &Gradient, old: &Paint, b: Option<hit::Rect>) -> Gradient {
     match old {
         Paint::Gradient(old) => {
             g.matrix = old.matrix;
-            if let (GradientKind::Radial { .. }, GradientKind::Radial { focal }) = (g.kind, old.kind) {
+            if let (GradientKind::Radial { .. }, GradientKind::Radial { focal }) =
+                (g.kind, old.kind)
+            {
                 g.kind = GradientKind::Radial { focal };
             }
         }
@@ -508,8 +702,15 @@ fn placed(g: &Gradient, old: &Paint, b: Option<hit::Rect>) -> Gradient {
 // ponytail: the stage's box in scene coordinates, also while editing a symbol; map it through
 // `Editor::to_local` if Lock Fill inside symbols must line up with the stage.
 pub fn set_gradient(ed: &mut Editor, fill: bool, mut g: Gradient) {
-    let stage = hit::Rect { min: (0.0, 0.0), max: (ed.doc.width, ed.doc.height) };
-    let slot = if fill { &mut ed.fill_gradient } else { &mut ed.stroke_gradient };
+    let stage = hit::Rect {
+        min: (0.0, 0.0),
+        max: (ed.doc.width, ed.doc.height),
+    };
+    let slot = if fill {
+        &mut ed.fill_gradient
+    } else {
+        &mut ed.stroke_gradient
+    };
     match slot {
         Some(old) => g.matrix = old.matrix,
         None => g.fit(stage),
@@ -523,7 +724,11 @@ pub fn set_gradient(ed: &mut Editor, fill: bool, mut g: Gradient) {
 
 /// Whether the fill (or stroke) default is "no color".
 fn none(ed: &Editor, fill: bool) -> bool {
-    if fill { ed.fill_gradient.is_none() && widgets::is_none(ed.fill_color) } else { ed.stroke_gradient.is_none() && widgets::is_none(ed.stroke_color) }
+    if fill {
+        ed.fill_gradient.is_none() && widgets::is_none(ed.fill_color)
+    } else {
+        ed.stroke_gradient.is_none() && widgets::is_none(ed.stroke_color)
+    }
 }
 
 /// Swap colors: the stroke and fill trade places, gradients too, and so do the selected shapes'.
@@ -533,14 +738,23 @@ fn swap(ed: &mut Editor) {
     let (s, f) = (ed.stroke_color, ed.fill_color);
     let (sg, fg) = (ed.stroke_gradient.take(), ed.fill_gradient.take());
     (ed.stroke_gradient, ed.fill_gradient) = (fg, sg);
-    let stroke = if ed.stroke_gradient.is_some() { Style::Gradient(false) } else { Style::Stroke(f) };
-    let fill = if ed.fill_gradient.is_some() { Style::Gradient(true) } else { Style::Fill(s) };
+    let stroke = if ed.stroke_gradient.is_some() {
+        Style::Gradient(false)
+    } else {
+        Style::Stroke(f)
+    };
+    let fill = if ed.fill_gradient.is_some() {
+        Style::Gradient(true)
+    } else {
+        Style::Fill(s)
+    };
     restyle_all(ed, &[stroke, fill]);
 }
 
 /// Which colour the Color and Swatches panels edit: the fill (true) or the stroke.
 fn fill_active(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp(Id::new("color-fill-active"))).unwrap_or(true)
+    ctx.data(|d| d.get_temp(Id::new("color-fill-active")))
+        .unwrap_or(true)
 }
 
 /// The Color panel's components; the selected one drives the slider.
@@ -574,8 +788,15 @@ pub fn color_panel(ui: &mut Ui, ed: &mut Editor) {
     let fill = fill_active(&ctx);
     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
     ui.horizontal(|ui| {
-        for (is_fill, icon, tip) in [(false, Icon::Pencil, "Stroke color"), (true, Icon::PaintBucket, "Fill color")] {
-            if theme::icon_button(ui, 22.0, fill == is_fill, true, tip, |p, r, c| icons::paint(p, r.shrink(4.0), icon, c)).clicked() {
+        for (is_fill, icon, tip) in [
+            (false, Icon::Pencil, "Stroke color"),
+            (true, Icon::PaintBucket, "Fill color"),
+        ] {
+            if theme::icon_button(ui, 22.0, fill == is_fill, true, tip, |p, r, c| {
+                icons::paint(p, r.shrink(4.0), icon, c)
+            })
+            .clicked()
+            {
                 ctx.data_mut(|d| d.insert_temp(Id::new("color-fill-active"), is_fill));
             }
             let paint = shown_paint(ed, is_fill);
@@ -585,17 +806,38 @@ pub fn color_panel(ui: &mut Ui, ed: &mut Editor) {
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if theme::icon_button(ui, 22.0, false, true, "Swap colors", |p, r, c| icons::paint(p, r.shrink(4.0), Icon::Swap, c)).clicked()
+            if theme::icon_button(ui, 22.0, false, true, "Swap colors", |p, r, c| {
+                icons::paint(p, r.shrink(4.0), Icon::Swap, c)
+            })
+            .clicked()
                 && !none(ed, false)
                 && !none(ed, true)
             {
                 swap(ed);
             }
-            if theme::icon_button(ui, 22.0, false, true, "No color", |p, r, _| widgets::paint_swatch(p, r.shrink(5.0), Color32::TRANSPARENT, 0.0)).clicked() {
-                restyle(ed, if fill { Style::Fill(Color32::TRANSPARENT) } else { Style::Stroke(Color32::TRANSPARENT) });
+            if theme::icon_button(ui, 22.0, false, true, "No color", |p, r, _| {
+                widgets::paint_swatch(p, r.shrink(5.0), Color32::TRANSPARENT, 0.0)
+            })
+            .clicked()
+            {
+                restyle(
+                    ed,
+                    if fill {
+                        Style::Fill(Color32::TRANSPARENT)
+                    } else {
+                        Style::Stroke(Color32::TRANSPARENT)
+                    },
+                );
             }
-            if theme::icon_button(ui, 22.0, false, true, "Black and white", |p, r, _| black_and_white(p, r)).clicked() {
-                restyle_all(ed, &[Style::Stroke(Color32::BLACK), Style::Fill(Color32::WHITE)]);
+            if theme::icon_button(ui, 22.0, false, true, "Black and white", |p, r, _| {
+                black_and_white(p, r)
+            })
+            .clicked()
+            {
+                restyle_all(
+                    ed,
+                    &[Style::Stroke(Color32::BLACK), Style::Fill(Color32::WHITE)],
+                );
             }
         });
     });
@@ -612,7 +854,10 @@ pub fn color_panel(ui: &mut Ui, ed: &mut Editor) {
     }
     // A stop's colour and alpha are kept apart: a clear stop still has a colour.
     let (current, stop_alpha) = match &ramp {
-        Some(g) if !g.stops.is_empty() => (opaque(g.stops[stop].1), Some((g.stops[stop].1[3].clamp(0.0, 1.0) * 255.0).round() as u8)),
+        Some(g) if !g.stops.is_empty() => (
+            opaque(g.stops[stop].1),
+            Some((g.stops[stop].1[3].clamp(0.0, 1.0) * 255.0).round() as u8),
+        ),
         _ => (solid(&shown), None),
     };
     // Sets colour `c` (its alpha aside) with alpha `a`.
@@ -625,34 +870,72 @@ pub fn color_panel(ui: &mut Ui, ed: &mut Editor) {
                 g.stops[stop].1 = [r, gr, b, a as f32 / 255.0];
                 set_gradient(ed, fill, g);
             }
-            _ => restyle(ed, if fill { Style::Fill(with_alpha(c, a)) } else { Style::Stroke(with_alpha(c, a)) }),
+            _ => restyle(
+                ed,
+                if fill {
+                    Style::Fill(with_alpha(c, a))
+                } else {
+                    Style::Stroke(with_alpha(c, a))
+                },
+            ),
         }
     };
     widgets::row(ui, |ui| {
         widgets::label(ui, "Color type:", 64.0);
         let kind = match &ramp {
             _ if matches!(shown, Paint::Bitmap(_)) => 4,
-            Some(Gradient { kind: GradientKind::Linear, .. }) => 2,
+            Some(Gradient {
+                kind: GradientKind::Linear,
+                ..
+            }) => 2,
             Some(_) => 3,
             None if widgets::is_none(current) => 0,
             None => 1,
         };
         // ponytail: bitmap fills for strokes come only from files; the stroke default has none.
-        let items = [(0, "None", true), (1, "Solid color", true), (2, "Linear gradient", true), (3, "Radial gradient", true), (4, "Bitmap fill", fill)];
+        let items = [
+            (0, "None", true),
+            (1, "Solid color", true),
+            (2, "Linear gradient", true),
+            (3, "Radial gradient", true),
+            (4, "Bitmap fill", fill),
+        ];
         let last = if fill { ed.fill_color } else { ed.stroke_color };
         let kinds = [GradientKind::Linear, GradientKind::Radial { focal: 0.0 }];
-        let Some(picked) = widgets::pick(ui, "Color type", kind, &items, 150.0) else { return };
+        let Some(picked) = widgets::pick(ui, "Color type", kind, &items, 150.0) else {
+            return;
+        };
         match picked {
-            0 => restyle(ed, if fill { Style::Fill(Color32::TRANSPARENT) } else { Style::Stroke(Color32::TRANSPARENT) }),
+            0 => restyle(
+                ed,
+                if fill {
+                    Style::Fill(Color32::TRANSPARENT)
+                } else {
+                    Style::Stroke(Color32::TRANSPARENT)
+                },
+            ),
             // Back to the last solid colour.
             1 => {
-                let c = if widgets::is_none(last) { Color32::BLACK } else { last };
-                restyle(ed, if fill { Style::Fill(c) } else { Style::Stroke(c) });
+                let c = if widgets::is_none(last) {
+                    Color32::BLACK
+                } else {
+                    last
+                };
+                restyle(
+                    ed,
+                    if fill {
+                        Style::Fill(c)
+                    } else {
+                        Style::Stroke(c)
+                    },
+                );
             }
             4 => crate::bitmaps::choose_fill(ed),
             k => {
                 let kind = kinds[k - 2];
-                let g = ramp.clone().map_or_else(|| Gradient::new(kind), |g| Gradient { kind, ..g });
+                let g = ramp
+                    .clone()
+                    .map_or_else(|| Gradient::new(kind), |g| Gradient { kind, ..g });
                 set_gradient(ed, fill, g);
             }
         }
@@ -666,24 +949,55 @@ pub fn color_panel(ui: &mut Ui, ed: &mut Editor) {
         widgets::row(ui, |ui| {
             widgets::label(ui, "Flow:", 64.0);
             ui.spacing_mut().item_spacing.x = 2.0;
-            for (spread, tip) in [(Spread::Pad, "Extend color"), (Spread::Reflect, "Reflect color"), (Spread::Repeat, "Repeat color")] {
-                if theme::icon_button(ui, 22.0, g.spread == spread, true, tip, |p, r, c| flow_glyph(p, r.shrink(4.0), spread, c)).clicked() && g.spread != spread {
-                    set_gradient(ed, fill, Gradient { spread, ..g.clone() });
+            for (spread, tip) in [
+                (Spread::Pad, "Extend color"),
+                (Spread::Reflect, "Reflect color"),
+                (Spread::Repeat, "Repeat color"),
+            ] {
+                if theme::icon_button(ui, 22.0, g.spread == spread, true, tip, |p, r, c| {
+                    flow_glyph(p, r.shrink(4.0), spread, c)
+                })
+                .clicked()
+                    && g.spread != spread
+                {
+                    set_gradient(
+                        ed,
+                        fill,
+                        Gradient {
+                            spread,
+                            ..g.clone()
+                        },
+                    );
                     ed.end_gesture();
                 }
             }
             ui.add_space(10.0);
             let mut linear = g.linear_rgb;
             if widgets::checkbox(ui, &mut linear, "Linear RGB").changed() {
-                set_gradient(ed, fill, Gradient { linear_rgb: linear, ..g.clone() });
+                set_gradient(
+                    ed,
+                    fill,
+                    Gradient {
+                        linear_rgb: linear,
+                        ..g.clone()
+                    },
+                );
                 ed.end_gesture();
             }
         });
     }
 
     // The square and slider show the other components of the selected one (Photoshop's way).
-    let base = if widgets::is_none(current) { Color32::BLACK } else { current };
-    let alpha = stop_alpha.unwrap_or(if widgets::is_none(current) { 255 } else { current.a() });
+    let base = if widgets::is_none(current) {
+        Color32::BLACK
+    } else {
+        current
+    };
+    let alpha = stop_alpha.unwrap_or(if widgets::is_none(current) {
+        255
+    } else {
+        current.a()
+    });
     let (h, s, b) = to_hsb(base);
     let [r, g, bl, _] = base.to_srgba_unmultiplied().map(|v| v as f32 / 255.0);
     let comp_id = Id::new("color-panel-comp");
@@ -718,21 +1032,50 @@ pub fn color_panel(ui: &mut Ui, ed: &mut Editor) {
         let (strip, st) = ui.allocate_exact_size(vec2(14.0, 120.0), Sense::click_and_drag());
         gradient(ui.painter(), strip, |_, v| axes(comp, x, y, 1.0 - v));
         let p = ui.painter();
-        p.circle_stroke(pos2(square.left() + x * square.width(), square.bottom() - y * square.height()), 4.0, Stroke::new(1.5, Color32::WHITE));
+        p.circle_stroke(
+            pos2(
+                square.left() + x * square.width(),
+                square.bottom() - y * square.height(),
+            ),
+            4.0,
+            Stroke::new(1.5, Color32::WHITE),
+        );
         let sy = strip.bottom() - z * strip.height();
-        p.hline(strip.left() - 2.0..=strip.right() + 2.0, sy, Stroke::new(2.0, Color32::WHITE));
-        if let Some(pos) = sq.interact_pointer_pos().filter(|_| sq.dragged() || sq.clicked()) {
+        p.hline(
+            strip.left() - 2.0..=strip.right() + 2.0,
+            sy,
+            Stroke::new(2.0, Color32::WHITE),
+        );
+        if let Some(pos) = sq
+            .interact_pointer_pos()
+            .filter(|_| sq.dragged() || sq.clicked())
+        {
             let u = ((pos.x - square.left()) / square.width()).clamp(0.0, 1.0);
             let v = ((square.bottom() - pos.y) / square.height()).clamp(0.0, 1.0);
             new = Some(axes(comp, u, v, z));
         }
-        if let Some(pos) = st.interact_pointer_pos().filter(|_| st.dragged() || st.clicked()) {
-            new = Some(axes(comp, x, y, ((strip.bottom() - pos.y) / strip.height()).clamp(0.0, 1.0)));
+        if let Some(pos) = st
+            .interact_pointer_pos()
+            .filter(|_| st.dragged() || st.clicked())
+        {
+            new = Some(axes(
+                comp,
+                x,
+                y,
+                ((strip.bottom() - pos.y) / strip.height()).clamp(0.0, 1.0),
+            ));
         }
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let mut vals = [h, s * 100.0, b * 100.0, r * 255.0, g * 255.0, bl * 255.0];
-            let rows = [(Comp::H, "H:", " °", 360.0), (Comp::S, "S:", " %", 100.0), (Comp::B, "B:", " %", 100.0), (Comp::R, "R:", "", 255.0), (Comp::G, "G:", "", 255.0), (Comp::Bl, "B:", "", 255.0)];
+            let rows = [
+                (Comp::H, "H:", " °", 360.0),
+                (Comp::S, "S:", " %", 100.0),
+                (Comp::B, "B:", " %", 100.0),
+                (Comp::R, "R:", "", 255.0),
+                (Comp::G, "G:", "", 255.0),
+                (Comp::Bl, "B:", "", 255.0),
+            ];
             for (i, (c, name, unit, max)) in rows.into_iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
@@ -740,12 +1083,20 @@ pub fn color_panel(ui: &mut Ui, ed: &mut Editor) {
                         comp = c;
                     }
                     widgets::label(ui, name, 14.0);
-                    let field = ui.add(Number::new(name, &mut vals[i], 0.0..=max).suffix(unit).width(46.0));
+                    let field = ui.add(
+                        Number::new(name, &mut vals[i], 0.0..=max)
+                            .suffix(unit)
+                            .width(46.0),
+                    );
                     if field.changed() {
                         new = Some(if i < 3 {
                             hsb(vals[0], vals[1] / 100.0, vals[2] / 100.0)
                         } else {
-                            Color32::from_rgb(vals[3].round() as u8, vals[4].round() as u8, vals[5].round() as u8)
+                            Color32::from_rgb(
+                                vals[3].round() as u8,
+                                vals[4].round() as u8,
+                                vals[5].round() as u8,
+                            )
                         });
                     }
                     let_go |= field.drag_stopped() || field.lost_focus();
@@ -755,7 +1106,11 @@ pub fn color_panel(ui: &mut Ui, ed: &mut Editor) {
                 ui.add_space(18.0);
                 widgets::label(ui, "A:", 14.0);
                 let mut a = (alpha as f32 / 2.55).round();
-                let field = ui.add(Number::new("A:", &mut a, 0.0..=100.0).suffix(" %").width(46.0));
+                let field = ui.add(
+                    Number::new("A:", &mut a, 0.0..=100.0)
+                        .suffix(" %")
+                        .width(46.0),
+                );
                 if field.changed() {
                     new_alpha = Some((a * 2.55).round() as u8);
                 }
@@ -782,7 +1137,8 @@ pub fn color_panel(ui: &mut Ui, ed: &mut Editor) {
                 let_go |= done;
             }
             None => {
-                let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+                let (bar, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
                 widgets::paint_swatch(ui.painter(), bar, current, 0.0);
             }
         }
@@ -803,18 +1159,33 @@ pub fn color_panel(ui: &mut Ui, ed: &mut Editor) {
 /// down off the panel takes its stop away; a double-click opens the swatch
 /// popup for it. Returns the gradient changed, and whether that ended a drag or
 /// a pick: each is one undo step.
-fn gradient_bar(ui: &mut Ui, ed: &Editor, g: &Gradient, selected: &mut usize) -> (Option<Gradient>, bool) {
+fn gradient_bar(
+    ui: &mut Ui,
+    ed: &Editor,
+    g: &Gradient,
+    selected: &mut usize,
+) -> (Option<Gradient>, bool) {
     const BAR: f32 = 18.0;
     // Room for the house-shaped pointers: a 4.5 px roof and a 9 × 8.5 body.
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), BAR + 14.0), Sense::click_and_drag());
+    let (rect, resp) = ui.allocate_exact_size(
+        vec2(ui.available_width(), BAR + 14.0),
+        Sense::click_and_drag(),
+    );
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, "Gradient bar"));
     // Inset so the end pointers show whole.
     let bar = Rect::from_min_size(rect.min + vec2(5.0, 0.0), vec2(rect.width() - 10.0, BAR));
     let x_of = |t: f32| bar.left() + t * bar.width();
     let t_of = |x: f32| ((x - bar.left()) / bar.width()).clamp(0.0, 1.0);
     let pointer_at = |pos: Pos2| {
-        let near = g.stops.iter().enumerate().map(|(i, s)| (i, (x_of(s.0) - pos.x).abs())).filter(|&(_, d)| d <= 6.0);
-        near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i).filter(|_| pos.y >= bar.bottom())
+        let near = g
+            .stops
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (i, (x_of(s.0) - pos.x).abs()))
+            .filter(|&(_, d)| d <= 6.0);
+        near.min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+            .filter(|_| pos.y >= bar.bottom())
     };
     let (mut changed, mut done) = (None, false);
     // The stop being dragged, which a press on its pointer picked, and the gradient the drag
@@ -828,7 +1199,10 @@ fn gradient_bar(ui: &mut Ui, ed: &Editor, g: &Gradient, selected: &mut usize) ->
             *selected = i;
         }
     }
-    if let (Some(i), Some(pos)) = (dragging.filter(|_| resp.dragged()), resp.interact_pointer_pos()) {
+    if let (Some(i), Some(pos)) = (
+        dragging.filter(|_| resp.dragged()),
+        resp.interact_pointer_pos(),
+    ) {
         let mut moved = g.clone();
         let (_, color) = moved.stops.remove(i);
         if pos.y > rect.bottom() + 40.0 && g.stops.len() > 2 {
@@ -836,7 +1210,11 @@ fn gradient_bar(ui: &mut Ui, ed: &Editor, g: &Gradient, selected: &mut usize) ->
             (dragging, *selected) = (None, i.min(moved.stops.len() - 1));
         } else {
             let t = t_of(pos.x);
-            let j = moved.stops.iter().position(|s| s.0 > t).unwrap_or(moved.stops.len());
+            let j = moved
+                .stops
+                .iter()
+                .position(|s| s.0 > t)
+                .unwrap_or(moved.stops.len());
             moved.stops.insert(j, (t, color));
             (dragging, *selected) = (Some(j), j);
         }
@@ -854,7 +1232,11 @@ fn gradient_bar(ui: &mut Ui, ed: &Editor, g: &Gradient, selected: &mut usize) ->
             None if pos.y < bar.bottom() && g.stops.len() < 15 => {
                 let t = t_of(pos.x);
                 let mut added = g.clone();
-                let j = added.stops.iter().position(|s| s.0 > t).unwrap_or(added.stops.len());
+                let j = added
+                    .stops
+                    .iter()
+                    .position(|s| s.0 > t)
+                    .unwrap_or(added.stops.len());
                 added.stops.insert(j, (t, g.color_at(t)));
                 (changed, done, *selected) = (Some(added), true, j);
             }
@@ -868,7 +1250,10 @@ fn gradient_bar(ui: &mut Ui, ed: &Editor, g: &Gradient, selected: &mut usize) ->
     let open = resp.double_clicked() && resp.interact_pointer_pos().and_then(pointer_at).is_some();
     let mut picked = changed.clone().unwrap_or_else(|| g.clone());
     let stop = (*selected).min(picked.stops.len().saturating_sub(1));
-    let current = picked.stops.get(stop).map_or(Color32::BLACK, |s| color32(s.1));
+    let current = picked
+        .stops
+        .get(stop)
+        .map_or(Color32::BLACK, |s| color32(s.1));
     if let Some(Pick::Color(c)) = popup(ui, ed, &resp, open, current, false, None)
         && stop < picked.stops.len()
     {
@@ -879,14 +1264,42 @@ fn gradient_bar(ui: &mut Ui, ed: &Editor, g: &Gradient, selected: &mut usize) ->
     let shown = changed.as_ref().unwrap_or(g);
     let p = ui.painter();
     checkerboard(p, bar);
-    paint_gradient(p, bar, &Gradient { kind: GradientKind::Linear, ..shown.clone() }, true);
-    p.rect_stroke(bar, 0.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Outside);
+    paint_gradient(
+        p,
+        bar,
+        &Gradient {
+            kind: GradientKind::Linear,
+            ..shown.clone()
+        },
+        true,
+    );
+    p.rect_stroke(
+        bar,
+        0.0,
+        Stroke::new(1.0, theme::BORDER),
+        StrokeKind::Outside,
+    );
     let dark = Stroke::new(1.0, Color32::from_gray(0x1A));
     for (i, &(t, c)) in shown.stops.iter().enumerate() {
         let x = x_of(t);
-        let roof = vec![pos2(x, bar.bottom()), pos2(x + 4.5, bar.bottom() + 4.5), pos2(x - 4.5, bar.bottom() + 4.5)];
-        p.add(Shape::convex_polygon(roof, if i == *selected { Color32::BLACK } else { Color32::WHITE }, dark));
-        let body = Rect::from_min_max(pos2(x - 4.5, bar.bottom() + 4.5), pos2(x + 4.5, bar.bottom() + 13.0));
+        let roof = vec![
+            pos2(x, bar.bottom()),
+            pos2(x + 4.5, bar.bottom() + 4.5),
+            pos2(x - 4.5, bar.bottom() + 4.5),
+        ];
+        p.add(Shape::convex_polygon(
+            roof,
+            if i == *selected {
+                Color32::BLACK
+            } else {
+                Color32::WHITE
+            },
+            dark,
+        ));
+        let body = Rect::from_min_max(
+            pos2(x - 4.5, bar.bottom() + 4.5),
+            pos2(x + 4.5, bar.bottom() + 13.0),
+        );
         p.rect(body, 0.0, opaque(c), dark, StrokeKind::Inside);
     }
     (changed, done)
@@ -900,7 +1313,13 @@ fn flow_glyph(p: &egui::Painter, r: Rect, spread: Spread, ink: Color32) {
         let t = match spread {
             Spread::Pad => t.min(1.0),
             Spread::Reflect => 1.0 - (t - 1.0).abs(),
-            Spread::Repeat => if t > 1.0 { t - 1.0 } else { t },
+            Spread::Repeat => {
+                if t > 1.0 {
+                    t - 1.0
+                } else {
+                    t
+                }
+            }
         };
         Color32::from_gray((t * 255.0).round() as u8)
     });
@@ -911,8 +1330,19 @@ fn flow_glyph(p: &egui::Painter, r: Rect, spread: Spread, ink: Color32) {
 /// leaving the field commits it (Esc reverts).
 fn hex_field(ui: &mut Ui, id: Id, shown: Color32, width: f32) -> Option<Color32> {
     let typed: Option<String> = ui.data(|d| d.get_temp(id));
-    let mut text = typed.unwrap_or_else(|| if widgets::is_none(shown) { String::new() } else { hex(shown) });
-    let field = ui.add(TextEdit::singleline(&mut text).id(id).desired_width(width).char_limit(7));
+    let mut text = typed.unwrap_or_else(|| {
+        if widgets::is_none(shown) {
+            String::new()
+        } else {
+            hex(shown)
+        }
+    });
+    let field = ui.add(
+        TextEdit::singleline(&mut text)
+            .id(id)
+            .desired_width(width)
+            .char_limit(7),
+    );
     if field.has_focus() {
         ui.data_mut(|d| d.insert_temp(id, text.clone()));
     }
@@ -927,7 +1357,8 @@ fn hex_field(ui: &mut Ui, id: Id, shown: Color32, width: f32) -> Option<Color32>
 fn radio(ui: &mut Ui, on: bool) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(14.0, 20.0), Sense::click());
     let c = rect.center();
-    ui.painter().circle_stroke(c, 5.0, Stroke::new(1.2, theme::CHECKBOX_BORDER));
+    ui.painter()
+        .circle_stroke(c, 5.0, Stroke::new(1.2, theme::CHECKBOX_BORDER));
     if on {
         ui.painter().circle_filled(c, 2.5, theme::TEXT);
     }
@@ -941,7 +1372,10 @@ fn gradient(p: &egui::Painter, rect: Rect, color: impl Fn(f32, f32) -> Color32) 
     for j in 0..=N {
         for i in 0..=N {
             let (u, v) = (i as f32 / N as f32, j as f32 / N as f32);
-            mesh.colored_vertex(rect.min + vec2(u * rect.width(), v * rect.height()), color(u, v));
+            mesh.colored_vertex(
+                rect.min + vec2(u * rect.width(), v * rect.height()),
+                color(u, v),
+            );
             if i > 0 && j > 0 {
                 let k = j * (N + 1) + i;
                 mesh.add_triangle(k - N - 2, k - N - 1, k);
@@ -957,9 +1391,19 @@ fn black_and_white(p: &egui::Painter, r: Rect) {
     let back = Rect::from_min_size(r.min + vec2(9.0, 9.0), vec2(8.0, 8.0));
     let front = Rect::from_min_size(r.min + vec2(5.0, 5.0), vec2(8.0, 8.0));
     p.rect_filled(back, 0.0, Color32::WHITE);
-    p.rect_stroke(back, 0.0, Stroke::new(1.0, theme::TEXT_DIM), StrokeKind::Inside);
+    p.rect_stroke(
+        back,
+        0.0,
+        Stroke::new(1.0, theme::TEXT_DIM),
+        StrokeKind::Inside,
+    );
     p.rect_filled(front, 0.0, Color32::BLACK);
-    p.rect_stroke(front, 0.0, Stroke::new(1.0, theme::TEXT_DIM), StrokeKind::Inside);
+    p.rect_stroke(
+        front,
+        0.0,
+        Stroke::new(1.0, theme::TEXT_DIM),
+        StrokeKind::Inside,
+    );
 }
 
 /// Window > Swatches (§3.3): the Web 216 grid reflowed to the panel's width;
@@ -972,10 +1416,22 @@ pub fn swatches_panel(ui: &mut Ui, ed: &mut Editor) {
     // The gradients start a row of their own.
     let first = colors.len().div_ceil(cols) * cols;
     let rows = (first + presets.len()).div_ceil(cols);
-    let (grid, resp) = ui.allocate_exact_size(vec2(cols as f32 * PITCH + 1.0, rows as f32 * PITCH + 1.0), Sense::click());
+    let (grid, resp) = ui.allocate_exact_size(
+        vec2(cols as f32 * PITCH + 1.0, rows as f32 * PITCH + 1.0),
+        Sense::click(),
+    );
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, "Swatches"));
     let p = ui.painter();
-    let cell = |i: usize| Rect::from_min_size(grid.min + vec2((i % cols) as f32 * PITCH + 1.0, (i / cols) as f32 * PITCH + 1.0), vec2(10.0, 10.0));
+    let cell = |i: usize| {
+        Rect::from_min_size(
+            grid.min
+                + vec2(
+                    (i % cols) as f32 * PITCH + 1.0,
+                    (i / cols) as f32 * PITCH + 1.0,
+                ),
+            vec2(10.0, 10.0),
+        )
+    };
     // Each swatch in its black frame; the last row stops at its last swatch.
     for i in (0..colors.len()).chain(first..first + presets.len()) {
         p.rect_filled(cell(i).expand(1.0), 0.0, Color32::BLACK);
@@ -989,26 +1445,49 @@ pub fn swatches_panel(ui: &mut Ui, ed: &mut Editor) {
     let at = |pos: Pos2| {
         let v: Vec2 = (pos - grid.min) / PITCH;
         let i = v.y as usize * cols + v.x as usize;
-        (v.x < cols as f32 && (i < colors.len() || (first..first + presets.len()).contains(&i))).then_some(i)
+        (v.x < cols as f32 && (i < colors.len() || (first..first + presets.len()).contains(&i)))
+            .then_some(i)
     };
     let current = if fill { ed.fill_color } else { ed.stroke_color };
     if let Some(i) = colors.iter().position(|&c| c == current) {
-        p.rect_stroke(cell(i), 0.0, Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
+        p.rect_stroke(
+            cell(i),
+            0.0,
+            Stroke::new(1.0, Color32::WHITE),
+            StrokeKind::Inside,
+        );
     }
-    if let Some(i) = resp.interact_pointer_pos().filter(|_| resp.clicked()).and_then(at) {
+    if let Some(i) = resp
+        .interact_pointer_pos()
+        .filter(|_| resp.clicked())
+        .and_then(at)
+    {
         match i.checked_sub(first) {
             Some(k) => {
                 set_gradient(ed, fill, presets[k].clone());
                 ed.end_gesture();
             }
-            None => restyle(ed, if fill { Style::Fill(colors[i]) } else { Style::Stroke(colors[i]) }),
+            None => restyle(
+                ed,
+                if fill {
+                    Style::Fill(colors[i])
+                } else {
+                    Style::Stroke(colors[i])
+                },
+            ),
         }
     }
     ui.add_space(ui.available_height() - 26.0);
     // ponytail: tagged swatches need a home in the document model; the bar is greyed till then.
     ui.horizontal(|ui| {
-        for (icon, tip) in [(Icon::Tag, "Convert to Tagged Swatch"), (Icon::Pencil, "Edit"), (Icon::Delete, "Delete")] {
-            theme::icon_button(ui, theme::ICON_BUTTON, false, false, tip, |p, r, c| icons::paint(p, r.shrink(4.0), icon, c));
+        for (icon, tip) in [
+            (Icon::Tag, "Convert to Tagged Swatch"),
+            (Icon::Pencil, "Edit"),
+            (Icon::Delete, "Delete"),
+        ] {
+            theme::icon_button(ui, theme::ICON_BUTTON, false, false, tip, |p, r, c| {
+                icons::paint(p, r.shrink(4.0), icon, c)
+            });
         }
     });
 }
@@ -1024,9 +1503,22 @@ mod tests {
     fn web216_layout() {
         let c = web216();
         assert_eq!(c.len(), 240);
-        assert_eq!((c[0], c[1], c[COLS * 11 + 19]), (Color32::BLACK, Color32::BLACK, Color32::WHITE), "black at the top left, white at the bottom right");
-        assert_eq!(c[COLS * 6 + 2], Color32::from_rgb(0x99, 0, 0), "the lower half starts from the reds");
-        let mut cube: Vec<_> = c.iter().enumerate().filter(|(i, _)| i % COLS >= 2).map(|(_, c)| c.to_array()).collect();
+        assert_eq!(
+            (c[0], c[1], c[COLS * 11 + 19]),
+            (Color32::BLACK, Color32::BLACK, Color32::WHITE),
+            "black at the top left, white at the bottom right"
+        );
+        assert_eq!(
+            c[COLS * 6 + 2],
+            Color32::from_rgb(0x99, 0, 0),
+            "the lower half starts from the reds"
+        );
+        let mut cube: Vec<_> = c
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| i % COLS >= 2)
+            .map(|(_, c)| c.to_array())
+            .collect();
         cube.sort();
         cube.dedup();
         assert_eq!(cube.len(), 216, "every web-safe colour once");
@@ -1045,12 +1537,18 @@ mod tests {
             _ => panic!("no shape"),
         };
         let before = shape(ed);
-        restyle_all(ed, &[Style::Stroke(Color32::BLACK), Style::Fill(Color32::WHITE)]);
+        restyle_all(
+            ed,
+            &[Style::Stroke(Color32::BLACK), Style::Fill(Color32::WHITE)],
+        );
         assert_eq!(shape(ed).fills, [Paint::Solid([1.0; 4])]);
         ed.end_gesture();
         restyle(ed, Style::Fill(Color32::TRANSPARENT));
         let s = shape(ed);
-        assert!(s.fills.is_empty() && s.edges.iter().all(|e| e.fill0 == 0 && e.fill1 == 0), "no colour removes the fill");
+        assert!(
+            s.fills.is_empty() && s.edges.iter().all(|e| e.fill0 == 0 && e.fill1 == 0),
+            "no colour removes the fill"
+        );
         let ctx = h.ctx.clone();
         h.state_mut().run(crate::app::Action::Undo, &ctx);
         h.state_mut().run(crate::app::Action::Undo, &ctx);
@@ -1059,7 +1557,12 @@ mod tests {
 
     #[test]
     fn hsb_round_trip() {
-        for c in [Color32::from_rgb(0x00, 0x66, 0xCC), Color32::from_rgb(200, 30, 90), Color32::WHITE, Color32::BLACK] {
+        for c in [
+            Color32::from_rgb(0x00, 0x66, 0xCC),
+            Color32::from_rgb(200, 30, 90),
+            Color32::WHITE,
+            Color32::BLACK,
+        ] {
             let (h, s, b) = to_hsb(c);
             assert_eq!(hsb(h, s, b), c);
         }
@@ -1102,10 +1605,22 @@ mod tests {
         h.get_by_label("Linear gradient").click();
         h.run();
         // Black to white, across the selected rectangle.
-        let Paint::Gradient(g) = fill(&h) else { panic!("not a gradient") };
-        assert_eq!((g.kind, g.stops.clone()), (GradientKind::Linear, vec![(0.0, [0.0, 0.0, 0.0, 1.0]), (1.0, [1.0; 4])]));
+        let Paint::Gradient(g) = fill(&h) else {
+            panic!("not a gradient")
+        };
+        assert_eq!(
+            (g.kind, g.stops.clone()),
+            (
+                GradientKind::Linear,
+                vec![(0.0, [0.0, 0.0, 0.0, 1.0]), (1.0, [1.0; 4])]
+            )
+        );
         assert_eq!((g.matrix.tx, g.matrix.ty), (200.0, 150.0));
-        assert_eq!(h.state().fill_gradient.as_ref().map(|d| d.kind), Some(GradientKind::Linear), "and the drawing default");
+        assert_eq!(
+            h.state().fill_gradient.as_ref().map(|d| d.kind),
+            Some(GradientKind::Linear),
+            "and the drawing default"
+        );
 
         // The bar, inset 5 px so the end pointers show whole; pointers hang under it.
         let rect = h.get_by_label("Gradient bar").rect();
@@ -1114,9 +1629,18 @@ mod tests {
         // A click on the bar adds a stop in the colour there.
         click_at(&mut h, pos2(x(0.5), bar_y));
         assert_eq!(stops(&h).len(), 3);
-        assert!((stops(&h)[1].0 - 0.5).abs() < 0.01 && (stops(&h)[1].1[0] - 0.5).abs() < 0.01, "{:?}", stops(&h));
+        assert!(
+            (stops(&h)[1].0 - 0.5).abs() < 0.01 && (stops(&h)[1].1[0] - 0.5).abs() < 0.01,
+            "{:?}",
+            stops(&h)
+        );
         // Its pointer drags sideways...
-        screen_drag(&mut h, pos2(x(0.5), pointer_y), pos2(x(0.25), pointer_y), egui::Modifiers::NONE);
+        screen_drag(
+            &mut h,
+            pos2(x(0.5), pointer_y),
+            pos2(x(0.25), pointer_y),
+            egui::Modifiers::NONE,
+        );
         assert!((stops(&h)[1].0 - 0.25).abs() < 0.01, "{:?}", stops(&h));
         // ...and the colour fields edit the stop it picked.
         h.get_by_label("R:").click();
@@ -1132,10 +1656,18 @@ mod tests {
         click_at(&mut h, pos2(x(0.25), pointer_y));
         click_at(&mut h, pos2(x(0.25), pointer_y));
         let grid = h.get_by_label("Swatch grid").rect();
-        click_at(&mut h, grid.min + vec2(1.0 + 6.0 * PITCH + 5.0, 1.0 + 6.0 * PITCH + 5.0));
+        click_at(
+            &mut h,
+            grid.min + vec2(1.0 + 6.0 * PITCH + 5.0, 1.0 + 6.0 * PITCH + 5.0),
+        );
         assert_eq!(color32(stops(&h)[1].1), web216()[6 * COLS + 6]);
         // Dragged down off the panel, the stop goes.
-        screen_drag(&mut h, pos2(x(0.25), pointer_y), pos2(x(0.25), pointer_y + 120.0), egui::Modifiers::NONE);
+        screen_drag(
+            &mut h,
+            pos2(x(0.25), pointer_y),
+            pos2(x(0.25), pointer_y + 120.0),
+            egui::Modifiers::NONE,
+        );
         assert_eq!(stops(&h).len(), 2);
 
         // Flow and Linear RGB.
@@ -1143,7 +1675,9 @@ mod tests {
         h.run();
         h.get_by_label("Linear RGB").click();
         h.run();
-        let Paint::Gradient(g) = fill(&h) else { panic!("not a gradient") };
+        let Paint::Gradient(g) = fill(&h) else {
+            panic!("not a gradient")
+        };
         assert_eq!((g.spread, g.linear_rgb), (Spread::Reflect, true));
 
         // Each of those was one undo step, back to the solid fill.
@@ -1151,7 +1685,10 @@ mod tests {
             h.state_mut().run(crate::app::Action::Undo, &ctx);
         }
         assert_eq!(stops(&h).len(), 2);
-        assert_eq!(stops(&h), vec![(0.0, [0.0, 0.0, 0.0, 1.0]), (1.0, [1.0; 4])]);
+        assert_eq!(
+            stops(&h),
+            vec![(0.0, [0.0, 0.0, 0.0, 1.0]), (1.0, [1.0; 4])]
+        );
         h.state_mut().run(crate::app::Action::Undo, &ctx);
         assert!(matches!(fill(&h), Paint::Solid(_)), "{:?}", fill(&h));
     }
@@ -1161,19 +1698,39 @@ mod tests {
     #[test]
     #[ignore = "needs a GPU adapter; run with --ignored"]
     fn color_panel_gradient_screenshot() {
-        let builder = Harness::builder().with_size(vec2(1600.0, 900.0)).with_step_dt(1.0 / 60.0).wgpu();
+        let builder = Harness::builder()
+            .with_size(vec2(1600.0, 900.0))
+            .with_step_dt(1.0 / 60.0)
+            .wgpu();
         let mut h = builder.build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.state_mut().new_document(550.0, 400.0, 24.0);
         h.run();
-        let stops = vec![(0.0, [0.0, 0.4, 0.8, 1.0]), (0.45, [1.0, 1.0, 1.0, 1.0]), (1.0, [1.0, 0.5, 0.0, 0.5])];
-        h.state_mut().fill_gradient = Some(Gradient { stops, ..Gradient::new(GradientKind::Linear) });
+        let stops = vec![
+            (0.0, [0.0, 0.4, 0.8, 1.0]),
+            (0.45, [1.0, 1.0, 1.0, 1.0]),
+            (1.0, [1.0, 0.5, 0.0, 0.5]),
+        ];
+        h.state_mut().fill_gradient = Some(Gradient {
+            stops,
+            ..Gradient::new(GradientKind::Linear)
+        });
         h.state_mut().tool = crate::tools::Tool::Rectangle;
         mouse_drag(&mut h, (100.0, 100.0), (400.0, 300.0));
         let ed = h.state_mut();
-        (ed.tool, ed.selection, ed.flyout) = (crate::tools::Tool::Selection, ed.all_elements(), Some(crate::panels::Flyout::Color));
+        (ed.tool, ed.selection, ed.flyout) = (
+            crate::tools::Tool::Selection,
+            ed.all_elements(),
+            Some(crate::panels::Flyout::Color),
+        );
         h.run();
         let rect = h.get_by_label("Gradient bar").rect();
-        click_at(&mut h, pos2(rect.left() + 5.0 + 0.45 * (rect.width() - 10.0), rect.top() + 26.0));
+        click_at(
+            &mut h,
+            pos2(
+                rect.left() + 5.0 + 0.45 * (rect.width() - 10.0),
+                rect.top() + 26.0,
+            ),
+        );
         h.run();
         screenshot(&mut h, "color_panel_gradient");
     }
@@ -1188,11 +1745,28 @@ mod tests {
         h.get_by_label("Fill color").click();
         h.run();
         let grid = h.get_by_label("Swatch grid").rect();
-        assert_eq!(grid.height(), 13.0 * PITCH + 1.0, "12 rows of solids, then the gradients");
-        click_at(&mut h, grid.min + vec2(1.0 + 2.0 * PITCH + 5.0, 1.0 + 12.0 * PITCH + 5.0));
-        let Paint::Gradient(g) = fill(&h) else { panic!("not a gradient") };
-        assert_eq!((g.kind, g.stops[0].1), (GradientKind::Radial { focal: 0.0 }, [1.0, 0.0, 0.0, 1.0]), "the red radial");
-        assert!((g.matrix.a * 2.0 * animx_core::gradient::HALF - 200.0).abs() < 1e-3, "as wide as the rectangle: {:?}", g.matrix);
+        assert_eq!(
+            grid.height(),
+            13.0 * PITCH + 1.0,
+            "12 rows of solids, then the gradients"
+        );
+        click_at(
+            &mut h,
+            grid.min + vec2(1.0 + 2.0 * PITCH + 5.0, 1.0 + 12.0 * PITCH + 5.0),
+        );
+        let Paint::Gradient(g) = fill(&h) else {
+            panic!("not a gradient")
+        };
+        assert_eq!(
+            (g.kind, g.stops[0].1),
+            (GradientKind::Radial { focal: 0.0 }, [1.0, 0.0, 0.0, 1.0]),
+            "the red radial"
+        );
+        assert!(
+            (g.matrix.a * 2.0 * animx_core::gradient::HALF - 200.0).abs() < 1e-3,
+            "as wide as the rectangle: {:?}",
+            g.matrix
+        );
         assert!(h.query_by_label("Swatch grid").is_none());
         // The chip shows it; a solid swatch puts the solid back.
         h.get_by_label("Fill color").click();
@@ -1224,7 +1798,11 @@ mod tests {
         type_alpha(&mut h, "0");
         assert_eq!(stops(&h)[1].1, [1.0, 1.0, 1.0, 0.0], "white, faded out");
         type_alpha(&mut h, "50");
-        assert_eq!(color32(stops(&h)[1].1), Color32::from_rgba_unmultiplied(255, 255, 255, 128), "still white");
+        assert_eq!(
+            color32(stops(&h)[1].1),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 128),
+            "still white"
+        );
         // Chips and pointers show a clear colour as the colour it is.
         assert_eq!(opaque([1.0, 0.5, 0.0, 0.0]), Color32::from_rgb(255, 128, 0));
     }
@@ -1235,11 +1813,17 @@ mod tests {
         let mut three = Gradient::new(GradientKind::Linear);
         three.stops.insert(1, (0.5, [1.0, 0.0, 0.0, 1.0]));
         let two = Gradient::new(GradientKind::Linear);
-        (h.state_mut().fill_gradient, h.state_mut().stroke_gradient) = (Some(three), Some(two.clone()));
+        (h.state_mut().fill_gradient, h.state_mut().stroke_gradient) =
+            (Some(three), Some(two.clone()));
         h.state_mut().flyout = Some(crate::panels::Flyout::Color);
         h.run();
         let rect = h.get_by_label("Gradient bar").rect();
-        let at = |t: f32| pos2(rect.left() + 5.0 + t * (rect.width() - 10.0), rect.top() + 26.0);
+        let at = |t: f32| {
+            pos2(
+                rect.left() + 5.0 + t * (rect.width() - 10.0),
+                rect.top() + 26.0,
+            )
+        };
         // The third stop's pointer, dragged; X mid-drag puts a two-stop gradient in its place.
         h.hover_at(at(1.0));
         h.step();
@@ -1253,7 +1837,11 @@ mod tests {
         h.step();
         h.drop_at(at(0.8));
         h.step();
-        assert_eq!(h.state().fill_gradient.as_ref().map(|g| &g.stops), Some(&two.stops), "left as it was");
+        assert_eq!(
+            h.state().fill_gradient.as_ref().map(|g| &g.stops),
+            Some(&two.stops),
+            "left as it was"
+        );
     }
 
     #[test]
@@ -1265,13 +1853,20 @@ mod tests {
         h.state_mut().fill_color = Color32::BLUE;
         h.run();
         // The panel's fill chip (its bucket button shares the name), its popup's alpha at half: the rectangle's red at half.
-        let chip = h.get_all_by_label("Fill color").map(|n| n.rect()).find(|r| r.width() == 30.0).unwrap();
+        let chip = h
+            .get_all_by_label("Fill color")
+            .map(|n| n.rect())
+            .find(|r| r.width() == 30.0)
+            .unwrap();
         click_at(&mut h, chip.center());
         h.get_by_label("Alpha").click();
         h.run();
         h.get_by_label("Alpha").type_text("50");
         h.key_press(egui::Key::Enter);
         h.run();
-        assert_eq!(fill(&h), Paint::Solid(rgba(Color32::from_rgba_unmultiplied(255, 0, 0, 128))));
+        assert_eq!(
+            fill(&h),
+            Paint::Solid(rgba(Color32::from_rgba_unmultiplied(255, 0, 0, 128)))
+        );
     }
 }

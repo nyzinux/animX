@@ -4,11 +4,11 @@
 
 use std::collections::BTreeSet;
 
-use eframe::egui::{self, Align2, CursorIcon, FontId, Painter, Rect, pos2};
 use animx_core::button::{self, Live};
 use animx_core::display::display_list_shown;
 use animx_core::doc::{Point, SymbolKind};
 use animx_core::render::render_timeline_live;
+use eframe::egui::{self, Align2, CursorIcon, FontId, Painter, Rect, pos2};
 
 use crate::app::{Editor, ViewPort, hash};
 use crate::theme;
@@ -18,19 +18,32 @@ const CELL_W: f32 = 36.0;
 
 /// Whether the timeline being edited is a button symbol's.
 pub fn editing_button(ed: &Editor) -> bool {
-    ed.editing.last().and_then(|t| ed.doc.library.get(&t.symbol)).is_some_and(|s| s.kind == SymbolKind::Button)
+    ed.editing
+        .last()
+        .and_then(|t| ed.doc.library.get(&t.symbol))
+        .is_some_and(|s| s.kind == SymbolKind::Button)
 }
 
 /// The timeline's frame width: as zoomed, but wide enough for the state names in a button.
 pub fn cell_w(ed: &Editor) -> f32 {
-    if editing_button(ed) { ed.cell_w.max(CELL_W) } else { ed.cell_w }
+    if editing_button(ed) {
+        ed.cell_w.max(CELL_W)
+    } else {
+        ed.cell_w
+    }
 }
 
 /// Up, Over, Down and Hit over a button's first four frames, in the ruler's tier of numbers at `y`.
 pub fn ruler_labels(p: &Painter, ed: &Editor, y: f32, x_of: &dyn Fn(u32) -> f32) {
     if editing_button(ed) {
         for (f, name) in button::STATES.iter().enumerate() {
-            p.text(pos2(x_of(f as u32) + 3.0, y), Align2::LEFT_TOP, *name, FontId::proportional(11.0), theme::RULER_TEXT);
+            p.text(
+                pos2(x_of(f as u32) + 3.0, y),
+                Align2::LEFT_TOP,
+                *name,
+                FontId::proportional(11.0),
+                theme::RULER_TEXT,
+            );
         }
     }
 }
@@ -41,7 +54,9 @@ fn live(ed: &Editor, ctx: &egui::Context, stage: Rect, view: Rect) -> Option<(Po
     if !ed.simple_buttons || !ed.editing.is_empty() {
         return None;
     }
-    let pos = ctx.input(|i| i.pointer.hover_pos()).filter(|p| view.contains(*p))?;
+    let pos = ctx
+        .input(|i| i.pointer.hover_pos())
+        .filter(|p| view.contains(*p))?;
     let p = crate::stage::local_point(ed, stage, pos);
     let list = display_list_shown(&ed.doc, ed.timeline(), ed.frame, &mut BTreeSet::new());
     button::under(&ed.doc, &list, p).then(|| (p, ctx.input(|i| i.pointer.primary_down())))
@@ -54,24 +69,48 @@ pub fn takes_pointer(ed: &Editor, ctx: &egui::Context, stage: Rect, view: Rect) 
 
 /// The scene with the button under the pointer hovered or pressed, while Enable Simple Buttons is
 /// on; None draws the stage as usual.
-pub fn stage_texture(ed: &mut Editor, ctx: &egui::Context, vp: &ViewPort, stage: Rect, view: Rect) -> Option<egui::TextureId> {
+pub fn stage_texture(
+    ed: &mut Editor,
+    ctx: &egui::Context,
+    vp: &ViewPort,
+    stage: Rect,
+    view: Rect,
+) -> Option<egui::TextureId> {
     let (p, down) = live(ed, ctx, stage, view)?;
     ctx.set_cursor_icon(CursorIcon::PointingHand);
     let pointer = vp.matrix.apply(p);
     let (frame, scene) = (ed.frame, ed.scene);
-    let key = hash((ed.rev, scene, frame, vp.bits(), pointer.0.to_bits(), pointer.1.to_bits(), down));
+    let key = hash((
+        ed.rev,
+        scene,
+        frame,
+        vp.bits(),
+        pointer.0.to_bits(),
+        pointer.1.to_bits(),
+        down,
+    ));
     let vp = *vp;
     ed.canvas_texture(ctx, "live-buttons", key, |ed| {
         let live = Some(Live { pointer, down });
-        render_timeline_live(&ed.doc, &ed.doc.scenes[scene], frame, &vp.matrix, vp.size, 1.0, live).ok().map(|(pixmap, _)| pixmap)
+        render_timeline_live(
+            &ed.doc,
+            &ed.doc.scenes[scene],
+            frame,
+            &vp.matrix,
+            vp.size,
+            1.0,
+            live,
+        )
+        .ok()
+        .map(|(pixmap, _)| pixmap)
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::{Key, Modifiers, vec2};
     use animx_core::doc::{Element, SymbolKind};
     use animx_core::hit::ElementRef;
+    use eframe::egui::{Key, Modifiers, vec2};
 
     use super::*;
     use crate::app::testkit::*;
@@ -85,9 +124,18 @@ mod tests {
         ball.kind = SymbolKind::Button;
         let layer = &mut ball.timeline.layers[0];
         layer.insert_blank_keyframe(3);
-        let square = animx_core::draw::rectangle([(-60.0, -60.0), (60.0, 60.0)], 0.0, None, Some(animx_core::doc::Paint::Solid([0.0; 4])));
+        let square = animx_core::draw::rectangle(
+            [(-60.0, -60.0), (60.0, 60.0)],
+            0.0,
+            None,
+            Some(animx_core::doc::Paint::Solid([0.0; 4])),
+        );
         animx_core::draw::add(layer.frames.last_mut().unwrap(), square);
-        if let Some(Element::Instance(i)) = ed.element_mut(ElementRef { layer: 1, keyframe: 0, element: 0 }) {
+        if let Some(Element::Instance(i)) = ed.element_mut(ElementRef {
+            layer: 1,
+            keyframe: 0,
+            element: 0,
+        }) {
             i.kind = SymbolKind::Button;
         }
         h.run();
@@ -134,7 +182,10 @@ mod tests {
         let at = on_stage(&h, (150.0, 250.0));
         h.hover_at(at);
         h.step();
-        assert!(!takes_pointer(h.state(), &h.ctx, stage, view), "off until Ctrl+Alt+B");
+        assert!(
+            !takes_pointer(h.state(), &h.ctx, stage, view),
+            "off until Ctrl+Alt+B"
+        );
         h.key_press_modifiers(Modifiers::COMMAND | Modifiers::ALT, Key::B);
         h.step();
         assert!(h.state().simple_buttons);
@@ -142,7 +193,10 @@ mod tests {
         h.step();
         assert!(takes_pointer(h.state(), &h.ctx, stage, view));
         mouse_click(&mut h, (150.0, 250.0));
-        assert!(h.state().selection.is_empty(), "a live button isn't selected by a click");
+        assert!(
+            h.state().selection.is_empty(),
+            "a live button isn't selected by a click"
+        );
         let away = on_stage(&h, (400.0, 100.0)) + vec2(0.0, 0.0);
         h.hover_at(away);
         h.step();

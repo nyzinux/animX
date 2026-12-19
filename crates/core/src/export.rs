@@ -25,8 +25,7 @@ pub enum Format {
 }
 
 /// What Export Video says when ffmpeg can't be found.
-pub const FFMPEG_MISSING: &str =
-    "Export Video/Media encodes through ffmpeg, which isn't on the PATH. Install ffmpeg (ffmpeg.org), make sure the folder holding ffmpeg.exe is on the PATH, then export again.";
+pub const FFMPEG_MISSING: &str = "Export Video/Media encodes through ffmpeg, which isn't on the PATH. Install ffmpeg (ffmpeg.org), make sure the folder holding ffmpeg.exe is on the PATH, then export again.";
 
 /// The movie's frames, every scene's one after another, as `render` numbers them.
 pub fn frame_count(doc: &Document) -> u32 {
@@ -35,12 +34,21 @@ pub fn frame_count(doc: &Document) -> u32 {
 
 /// The size `render` draws the stage at `scale`.
 pub fn size(doc: &Document, scale: f32) -> (u32, u32) {
-    ((doc.width * scale).ceil() as u32, (doc.height * scale).ceil() as u32)
+    (
+        (doc.width * scale).ceil() as u32,
+        (doc.height * scale).ceil() as u32,
+    )
 }
 
 /// Frame `frame` as an image file. Transparent leaves out the stage colour where nothing is drawn
 /// (a JPEG, having no alpha, keeps it).
-pub fn image(doc: &Document, frame: u32, scale: f32, transparent: bool, format: Format) -> Result<(Vec<u8>, BTreeSet<String>)> {
+pub fn image(
+    doc: &Document,
+    frame: u32,
+    scale: f32,
+    transparent: bool,
+    format: Format,
+) -> Result<(Vec<u8>, BTreeSet<String>)> {
     let doc = backdrop(doc, transparent && format == Format::Png);
     let (pixmap, skipped) = render(&doc, frame, scale)?;
     let bytes = match format {
@@ -55,7 +63,13 @@ pub fn image(doc: &Document, frame: u32, scale: f32, transparent: bool, format: 
 
 /// `frames` as an animated GIF timed by the frame rate, each frame with a palette of its own. It
 /// loops for ever, or plays `repeat` more times; transparent, the stage colour is left out.
-pub fn gif(doc: &Document, frames: Range<u32>, scale: f32, transparent: bool, repeat: Option<u16>) -> Result<(Vec<u8>, BTreeSet<String>)> {
+pub fn gif(
+    doc: &Document,
+    frames: Range<u32>,
+    scale: f32,
+    transparent: bool,
+    repeat: Option<u16>,
+) -> Result<(Vec<u8>, BTreeSet<String>)> {
     let doc = backdrop(doc, transparent);
     let (w, h) = size(&doc, scale);
     let mut gif = Gif::new(short(w)?, short(h)?, repeat);
@@ -74,9 +88,17 @@ pub fn gif(doc: &Document, frames: Range<u32>, scale: f32, transparent: bool, re
 
 /// Export Movie as a PNG sequence: a file per frame, numbered from `path`'s name: walk.png makes
 /// walk0001.png, walk0002.png... Returns the files written.
-pub fn png_sequence(doc: &Document, path: &Path, scale: f32, transparent: bool) -> Result<(Vec<PathBuf>, BTreeSet<String>)> {
+pub fn png_sequence(
+    doc: &Document,
+    path: &Path,
+    scale: f32,
+    transparent: bool,
+) -> Result<(Vec<PathBuf>, BTreeSet<String>)> {
     let doc = backdrop(doc, transparent);
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let dir = path.parent().unwrap_or(Path::new(""));
     std::fs::create_dir_all(dir)?;
     let (mut files, mut skipped) = (Vec::new(), BTreeSet::new());
@@ -95,15 +117,42 @@ pub fn png_sequence(doc: &Document, path: &Path, scale: f32, transparent: bool) 
 pub fn video(doc: &Document, path: &Path, scale: f32) -> Result<BTreeSet<String>> {
     let (w, h) = size(doc, scale);
     let mut cmd = Command::new("ffmpeg");
-    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba"]);
-    cmd.args(["-s", &format!("{w}x{h}"), "-r", &doc.frame_rate.to_string(), "-i", "-"]);
+    cmd.args([
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgba",
+    ]);
+    cmd.args([
+        "-s",
+        &format!("{w}x{h}"),
+        "-r",
+        &doc.frame_rate.to_string(),
+        "-i",
+        "-",
+    ]);
     // H.264 in yuv420p, which every player plays, wants an even size.
-    cmd.args(["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p"]);
-    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    cmd.args([
+        "-vf",
+        "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+        "-pix_fmt",
+        "yuv420p",
+    ]);
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     if matches!(ext.as_str(), "mp4" | "mov" | "m4v") {
         cmd.args(["-c:v", "libx264"]);
     }
-    cmd.arg(path).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+    cmd.arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
     let mut child = cmd.spawn().map_err(|e| match e.kind() {
@@ -142,7 +191,9 @@ pub fn video(doc: &Document, path: &Path, scale: f32) -> Result<BTreeSet<String>
 /// Whether ffmpeg runs from the PATH, for Export Video/Media.
 pub fn ffmpeg_found() -> bool {
     let mut cmd = Command::new("ffmpeg");
-    cmd.arg("-version").stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.arg("-version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
     cmd.status().is_ok_and(|s| s.success())
@@ -160,10 +211,14 @@ fn backdrop(doc: &Document, transparent: bool) -> Cow<'_, Document> {
 
 /// A pixmap's pixels as straight (not premultiplied) RGBA.
 fn straight(pixmap: &Pixmap) -> Vec<u8> {
-    pixmap.pixels().iter().flat_map(|p| {
-        let c = p.demultiply();
-        [c.red(), c.green(), c.blue(), c.alpha()]
-    }).collect()
+    pixmap
+        .pixels()
+        .iter()
+        .flat_map(|p| {
+            let c = p.demultiply();
+            [c.red(), c.green(), c.blue(), c.alpha()]
+        })
+        .collect()
 }
 
 /// A size that fits an image file's 16-bit fields.
@@ -186,7 +241,15 @@ mod tests {
                 layer.insert_blank_keyframe(f);
             }
             let x = 5.0 * f as f32;
-            draw::add(&mut layer.frames[f as usize], draw::rectangle([(x, 10.0), (x + 10.0, 20.0)], 0.0, None, Some(Paint::Solid([1.0, 0.0, 0.0, 1.0]))));
+            draw::add(
+                &mut layer.frames[f as usize],
+                draw::rectangle(
+                    [(x, 10.0), (x + 10.0, 20.0)],
+                    0.0,
+                    None,
+                    Some(Paint::Solid([1.0, 0.0, 0.0, 1.0])),
+                ),
+            );
         }
         doc
     }
@@ -198,11 +261,22 @@ mod tests {
         assert!(skipped.is_empty());
         let back = Pixmap::decode_png(&png).unwrap();
         assert_eq!((back.width(), back.height()), (80, 60));
-        assert_eq!(back.pixel(0, 0).unwrap().alpha(), 0, "transparent where the stage is");
-        assert_eq!(back.pixel(30, 30).unwrap().demultiply().red(), 255, "the square, at frame 3");
+        assert_eq!(
+            back.pixel(0, 0).unwrap().alpha(),
+            0,
+            "transparent where the stage is"
+        );
+        assert_eq!(
+            back.pixel(30, 30).unwrap().demultiply().red(),
+            255,
+            "the square, at frame 3"
+        );
         let (jpeg, _) = image(&doc, 0, 1.0, true, Format::Jpeg(90)).unwrap();
         assert_eq!(&jpeg[..2], [0xFF, 0xD8]);
-        assert!(image(&doc, 9, 1.0, false, Format::Png).is_err(), "past the last frame");
+        assert!(
+            image(&doc, 9, 1.0, false, Format::Png).is_err(),
+            "past the last frame"
+        );
     }
 
     #[test]
@@ -226,8 +300,20 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("animx-sequence-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (files, _) = png_sequence(&movie(), &dir.join("walk.png"), 0.5, false).unwrap();
-        let names: Vec<_> = files.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect();
-        assert_eq!(names, ["walk0001.png", "walk0002.png", "walk0003.png", "walk0004.png", "walk0005.png"]);
+        let names: Vec<_> = files
+            .iter()
+            .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "walk0001.png",
+                "walk0002.png",
+                "walk0003.png",
+                "walk0004.png",
+                "walk0005.png"
+            ]
+        );
         assert_eq!(Pixmap::load_png(&files[4]).unwrap().width(), 20);
         let _ = std::fs::remove_dir_all(dir);
     }

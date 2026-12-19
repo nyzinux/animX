@@ -20,16 +20,38 @@ pub fn render(doc: &Document, frame: u32, scale: f32) -> Result<(Pixmap, BTreeSe
 /// `render` of a movie playing in `player`: its frame, each movie clip at the frame it has
 /// reached rather than its first, and the buttons under `live`'s pointer hovered or pressed.
 /// Test Movie draws with it.
-pub fn render_playing(doc: &Document, player: &crate::player::Player, scale: f32, live: Option<Live>) -> Result<(Pixmap, BTreeSet<String>)> {
-    render_with(doc, player.root.frame, scale, Some(crate::player::ClipFrames::new(player)), live)
+pub fn render_playing(
+    doc: &Document,
+    player: &crate::player::Player,
+    scale: f32,
+    live: Option<Live>,
+) -> Result<(Pixmap, BTreeSet<String>)> {
+    render_with(
+        doc,
+        player.root.frame,
+        scale,
+        Some(crate::player::ClipFrames::new(player)),
+        live,
+    )
 }
 
 /// `render` as a player shows it, the buttons under `live`'s pointer hovered or pressed (button.rs).
-pub fn render_live(doc: &Document, frame: u32, scale: f32, live: Option<Live>) -> Result<(Pixmap, BTreeSet<String>)> {
+pub fn render_live(
+    doc: &Document,
+    frame: u32,
+    scale: f32,
+    live: Option<Live>,
+) -> Result<(Pixmap, BTreeSet<String>)> {
     render_with(doc, frame, scale, None, live)
 }
 
-fn render_with<'a>(doc: &'a Document, frame: u32, scale: f32, clips: Option<crate::player::ClipFrames<'a>>, live: Option<Live>) -> Result<(Pixmap, BTreeSet<String>)> {
+fn render_with<'a>(
+    doc: &'a Document,
+    frame: u32,
+    scale: f32,
+    clips: Option<crate::player::ClipFrames<'a>>,
+    live: Option<Live>,
+) -> Result<(Pixmap, BTreeSet<String>)> {
     let (mut scene, mut local) = (None, frame);
     for s in &doc.scenes {
         if local < s.frame_count() {
@@ -38,13 +60,36 @@ fn render_with<'a>(doc: &'a Document, frame: u32, scale: f32, clips: Option<crat
         }
         local -= s.frame_count();
     }
-    let scene = scene.ok_or_else(|| format!("frame out of range: the document has {} frames", frame - local))?;
+    let scene = scene.ok_or_else(|| {
+        format!(
+            "frame out of range: the document has {} frames",
+            frame - local
+        )
+    })?;
 
     let size = |v: f32| (v * scale).ceil() as u32;
     let mut pixmap = Pixmap::new(size(doc.width), size(doc.height)).ok_or("bad stage size")?;
     pixmap.fill(color(doc.background));
-    let mut r = Renderer { doc, pixmap, skipped: BTreeSet::new(), shown_only: false, only: None, masking: false, zoom: scale, layers: Vec::new(), under: None, clips, live };
-    r.timeline(scene, local, Transform::from_scale(scale, scale), ColorTransform::IDENTITY, 0);
+    let mut r = Renderer {
+        doc,
+        pixmap,
+        skipped: BTreeSet::new(),
+        shown_only: false,
+        only: None,
+        masking: false,
+        zoom: scale,
+        layers: Vec::new(),
+        under: None,
+        clips,
+        live,
+    };
+    r.timeline(
+        scene,
+        local,
+        Transform::from_scale(scale, scale),
+        ColorTransform::IDENTITY,
+        0,
+    );
     Ok((r.pixmap, r.skipped))
 }
 
@@ -79,7 +124,9 @@ pub fn render_timeline_live(
     let ts = Transform::from_scale(scale, scale).pre_concat(transform(matrix));
     // A scene's canvas shows over the stage, whose colour its blend modes mix with.
     let is_scene = doc.scenes.iter().any(|s| std::ptr::eq(s, tl));
-    let stage = sk::Rect::from_xywh(0.0, 0.0, doc.width, doc.height).and_then(|r| r.transform(ts)).filter(|_| is_scene);
+    let stage = sk::Rect::from_xywh(0.0, 0.0, doc.width, doc.height)
+        .and_then(|r| r.transform(ts))
+        .filter(|_| is_scene);
     // The editor draws with this, so the timeline's hidden layers stay hidden.
     let mut r = Renderer {
         doc,
@@ -101,10 +148,28 @@ pub fn render_timeline_live(
 /// `frame` of any timeline of `doc` as published (hidden layers in, guides out, masks at work)
 /// onto a transparent `width` × `height` pixel canvas, `matrix` mapping the timeline's
 /// coordinates to its pixels. Sprite sheets draw symbols with it.
-pub fn render_published(doc: &Document, tl: &Timeline, frame: u32, matrix: &Matrix, (width, height): (u32, u32)) -> Result<(Pixmap, BTreeSet<String>)> {
+pub fn render_published(
+    doc: &Document,
+    tl: &Timeline,
+    frame: u32,
+    matrix: &Matrix,
+    (width, height): (u32, u32),
+) -> Result<(Pixmap, BTreeSet<String>)> {
     let pixmap = Pixmap::new(width, height).ok_or("bad canvas size")?;
     let zoom = (matrix.a * matrix.d - matrix.b * matrix.c).abs().sqrt();
-    let mut r = Renderer { doc, pixmap, skipped: BTreeSet::new(), shown_only: false, only: None, masking: false, zoom, layers: Vec::new(), under: None, clips: None, live: None };
+    let mut r = Renderer {
+        doc,
+        pixmap,
+        skipped: BTreeSet::new(),
+        shown_only: false,
+        only: None,
+        masking: false,
+        zoom,
+        layers: Vec::new(),
+        under: None,
+        clips: None,
+        live: None,
+    };
     r.timeline(tl, frame, transform(matrix), ColorTransform::IDENTITY, 0);
     Ok((r.pixmap, r.skipped))
 }
@@ -125,8 +190,26 @@ pub fn render_layer(
     let zoom = scale * (matrix.a * matrix.d - matrix.b * matrix.c).abs().sqrt();
     // ponytail: no stage colour under blends here: a layer's canvas goes over the layers below
     // it, which the colour would hide, so its blend modes mix with transparency.
-    let mut r = Renderer { doc, pixmap, skipped: BTreeSet::new(), shown_only: true, only: Some(layer), masking: false, zoom, layers: Vec::new(), under: None, clips: None, live: None };
-    r.timeline(tl, frame, Transform::from_scale(scale, scale).pre_concat(transform(matrix)), ColorTransform::IDENTITY, 0);
+    let mut r = Renderer {
+        doc,
+        pixmap,
+        skipped: BTreeSet::new(),
+        shown_only: true,
+        only: Some(layer),
+        masking: false,
+        zoom,
+        layers: Vec::new(),
+        under: None,
+        clips: None,
+        live: None,
+    };
+    r.timeline(
+        tl,
+        frame,
+        Transform::from_scale(scale, scale).pre_concat(transform(matrix)),
+        ColorTransform::IDENTITY,
+        0,
+    );
     Ok((r.pixmap, r.skipped))
 }
 
@@ -153,12 +236,23 @@ struct Renderer<'a> {
 }
 
 impl<'a> Renderer<'a> {
-    fn timeline(&mut self, tl: &'a Timeline, frame: u32, ts: Transform, cx: ColorTransform, depth: u32) {
+    fn timeline(
+        &mut self,
+        tl: &'a Timeline,
+        frame: u32,
+        ts: Transform,
+        cx: ColorTransform,
+        depth: u32,
+    ) {
         if depth > 32 {
             self.skipped.insert("clips nested over 32 deep".into());
             return;
         }
-        let list = if self.shown_only && depth == 0 { display_list_shown } else { display_list };
+        let list = if self.shown_only && depth == 0 {
+            display_list_shown
+        } else {
+            display_list
+        };
         let list = list(self.doc, tl, frame, &mut self.skipped);
         let list = match self.only {
             Some(l) if depth == 0 => layer_items(list, l),
@@ -179,7 +273,11 @@ impl<'a> Renderer<'a> {
                 continue;
             }
             // Filters and blend modes draw the object in a layer of its own, coloured as a whole.
-            let layer = if p.effects.plain() { None } else { self.begin_layer(&p.effects).map(|margin| (margin, cx)) };
+            let layer = if p.effects.plain() {
+                None
+            } else {
+                self.begin_layer(&p.effects).map(|margin| (margin, cx))
+            };
             let (ts, cx) = match layer {
                 Some((margin, _)) => (ts.post_translate(margin, margin), ColorTransform::IDENTITY),
                 None => (ts, cx),
@@ -202,7 +300,8 @@ impl<'a> Renderer<'a> {
                 Item::Masked { mask, content } => self.masked(mask, content, ts, cx, depth),
                 Item::Bitmap(b) => {
                     if !crate::bitmap::draw(&mut self.pixmap, b, ts, cx) {
-                        self.skipped.insert(format!("bitmap {:?}, whose image can't be read", b.name));
+                        self.skipped
+                            .insert(format!("bitmap {:?}, whose image can't be read", b.name));
                     }
                 }
             }
@@ -221,20 +320,34 @@ impl<'a> Renderer<'a> {
         // reach is cut at 512 px. Size layers to the object's bounds if many filtered objects slow
         // the stage down.
         let margin = rx.max(ry).ceil().min(512.0) as u32;
-        let layer = Pixmap::new(self.pixmap.width() + 2 * margin, self.pixmap.height() + 2 * margin)?;
-        self.layers.push((std::mem::replace(&mut self.pixmap, layer), margin));
+        let layer = Pixmap::new(
+            self.pixmap.width() + 2 * margin,
+            self.pixmap.height() + 2 * margin,
+        )?;
+        self.layers
+            .push((std::mem::replace(&mut self.pixmap, layer), margin));
         Some(margin as f32)
     }
 
     /// Ends `begin_layer`'s layer: filters it, colours it by `cx` and blends it into the one below.
     fn end_layer(&mut self, fx: &Effects, cx: ColorTransform) {
-        let Some((below, margin)) = self.layers.pop() else { return };
+        let Some((below, margin)) = self.layers.pop() else {
+            return;
+        };
         let layer = std::mem::replace(&mut self.pixmap, below);
-        let Some((mut img, x, y)) = filters::Image::content(&layer, filters::reach(&fx.filters, self.zoom)) else { return };
+        let Some((mut img, x, y)) =
+            filters::Image::content(&layer, filters::reach(&fx.filters, self.zoom))
+        else {
+            return;
+        };
         filters::apply(&mut img, &fx.filters, self.zoom);
         img.color(cx);
         if let Some(pm) = img.to_pixmap() {
-            let (x, y, layered) = (x - margin as i32, y - margin as i32, !self.layers.is_empty());
+            let (x, y, layered) = (
+                x - margin as i32,
+                y - margin as i32,
+                !self.layers.is_empty(),
+            );
             if let Some(under) = self.under.filter(|_| !layered) {
                 filters::put_under(&mut self.pixmap, &pm, x, y, fx.blend, under);
             }
@@ -244,44 +357,88 @@ impl<'a> Renderer<'a> {
 
     /// `content` drawn on a layer of its own, kept where `mask` covers.
     // ponytail: two canvas-sized pixmaps per group; clip them to the mask's box if big canvases get slow.
-    fn masked(&mut self, mask: Vec<Placed<'a>>, content: Vec<Placed<'a>>, ts: Transform, cx: ColorTransform, depth: u32) {
+    fn masked(
+        &mut self,
+        mask: Vec<Placed<'a>>,
+        content: Vec<Placed<'a>>,
+        ts: Transform,
+        cx: ColorTransform,
+        depth: u32,
+    ) {
         let (w, h) = (self.pixmap.width(), self.pixmap.height());
-        let (Some(coverage), Some(layer)) = (Pixmap::new(w, h), Pixmap::new(w, h)) else { return };
+        let (Some(coverage), Some(layer)) = (Pixmap::new(w, h), Pixmap::new(w, h)) else {
+            return;
+        };
         let under = std::mem::replace(&mut self.pixmap, coverage);
         // A mask's filled shapes count, not their color or alpha: all of it draws opaque.
         let masking = std::mem::replace(&mut self.masking, true);
-        self.items(mask, ts, ColorTransform { mult: [0.0; 4], add: [0.0, 0.0, 0.0, 1.0] }, depth);
+        self.items(
+            mask,
+            ts,
+            ColorTransform {
+                mult: [0.0; 4],
+                add: [0.0, 0.0, 0.0, 1.0],
+            },
+            depth,
+        );
         self.masking = masking;
         let coverage = std::mem::replace(&mut self.pixmap, layer);
         self.items(content, ts, cx, depth);
         let mut layer = std::mem::replace(&mut self.pixmap, under);
-        layer.apply_mask(&sk::Mask::from_pixmap(coverage.as_ref(), sk::MaskType::Alpha));
-        self.pixmap.draw_pixmap(0, 0, layer.as_ref(), &sk::PixmapPaint::default(), Transform::identity(), None);
+        layer.apply_mask(&sk::Mask::from_pixmap(
+            coverage.as_ref(),
+            sk::MaskType::Alpha,
+        ));
+        self.pixmap.draw_pixmap(
+            0,
+            0,
+            layer.as_ref(),
+            &sk::PixmapPaint::default(),
+            Transform::identity(),
+            None,
+        );
     }
 
     fn shape(&mut self, s: &Shape, ts: Transform, cx: ColorTransform) {
         // Each fill's edges, gathered once: a traced bitmap (trace.rs) has thousands of fills.
         let mut edges: Vec<Vec<&Edge>> = vec![Vec::new(); s.fills.len() + 1];
         for e in &s.edges {
-            edges.get_mut(e.fill0 as usize).into_iter().for_each(|v| v.push(e));
+            edges
+                .get_mut(e.fill0 as usize)
+                .into_iter()
+                .for_each(|v| v.push(e));
             if e.fill1 != e.fill0 {
-                edges.get_mut(e.fill1 as usize).into_iter().for_each(|v| v.push(e));
+                edges
+                    .get_mut(e.fill1 as usize)
+                    .into_iter()
+                    .for_each(|v| v.push(e));
             }
         }
         for (i, fill) in s.fills.iter().enumerate() {
             let image = crate::bitmap::fill_pixels(self.doc, fill, cx);
-            let (Some(paint), Some(path)) = (self.paint(fill, cx, image.as_deref()), fill_path(edges[i + 1].iter().copied(), i as u32 + 1)) else {
+            let (Some(paint), Some(path)) = (
+                self.paint(fill, cx, image.as_deref()),
+                fill_path(edges[i + 1].iter().copied(), i as u32 + 1),
+            ) else {
                 continue;
             };
-            self.pixmap.fill_path(&path, &paint, FillRule::EvenOdd, ts, None);
+            self.pixmap
+                .fill_path(&path, &paint, FillRule::EvenOdd, ts, None);
         }
         if self.masking {
             return;
         }
         for e in &s.edges {
-            let Some(style) = (e.stroke as usize).checked_sub(1).and_then(|i| s.strokes.get(i)) else { continue };
+            let Some(style) = (e.stroke as usize)
+                .checked_sub(1)
+                .and_then(|i| s.strokes.get(i))
+            else {
+                continue;
+            };
             let image = crate::bitmap::fill_pixels(self.doc, &style.paint, cx);
-            let Some(paint) = self.paint(&style.paint, cx, image.as_deref()) else { continue };
+            let Some(paint) = self.paint(&style.paint, cx, image.as_deref()) else {
+                continue;
+            };
             let mut pb = PathBuilder::new();
             for p in &e.paths {
                 pb.move_to(p.start.0, p.start.1);
@@ -308,7 +465,12 @@ impl<'a> Renderer<'a> {
     }
 
     /// The paint drawing `p`, its colours through `cx`; a bitmap fill's `image` is its pixels (`bitmap::fill_pixels`).
-    fn paint<'p>(&mut self, p: &Paint, cx: ColorTransform, image: Option<&'p Pixmap>) -> Option<sk::Paint<'p>> {
+    fn paint<'p>(
+        &mut self,
+        p: &Paint,
+        cx: ColorTransform,
+        image: Option<&'p Pixmap>,
+    ) -> Option<sk::Paint<'p>> {
         match p {
             Paint::Solid(c) => {
                 let mut paint = sk::Paint::default();
@@ -317,9 +479,14 @@ impl<'a> Renderer<'a> {
             }
             Paint::Gradient(g) => crate::gradient::sk_paint(g, cx),
             Paint::Bitmap(f) => {
-                let paint = image.zip(self.doc.bitmap(&f.name)).map(|(px, b)| crate::bitmap::sk_paint(f, b.smoothing, px));
+                let paint = image
+                    .zip(self.doc.bitmap(&f.name))
+                    .map(|(px, b)| crate::bitmap::sk_paint(f, b.smoothing, px));
                 if paint.is_none() {
-                    self.skipped.insert(format!("bitmap fill {:?}, whose bitmap is missing or can't be read", f.name));
+                    self.skipped.insert(format!(
+                        "bitmap fill {:?}, whose bitmap is missing or can't be read",
+                        f.name
+                    ));
                 }
                 paint
             }
@@ -333,7 +500,10 @@ impl<'a> Renderer<'a> {
 
 /// The outline of fill `id`: every edge with that fill on either side, chained
 /// end to start into closed loops. Even-odd filling then ignores loop direction.
-pub(crate) fn fill_path<'e>(edges: impl IntoIterator<Item = &'e Edge>, id: u32) -> Option<sk::Path> {
+pub(crate) fn fill_path<'e>(
+    edges: impl IntoIterator<Item = &'e Edge>,
+    id: u32,
+) -> Option<sk::Path> {
     let mut pieces = Vec::new();
     for e in edges.into_iter().filter(|e| e.fill0 == id || e.fill1 == id) {
         for p in &e.paths {

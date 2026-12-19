@@ -22,10 +22,20 @@ pub(crate) const SYMBOL_ATTRS: &[&str] = &["name", "symbolType"];
 pub(crate) const TIMELINE_ATTRS: &[&str] = &["name"];
 pub(crate) const LAYER_ATTRS: &[&str] = &["name", "layerType"];
 pub(crate) const INSTANCE_ATTRS: &[&str] = &["libraryItemName", "symbolType", "loop", "firstFrame"];
-pub(crate) const GRADIENT_ATTRS: &[&str] = &["spreadMethod", "interpolationMethod", "focalPointRatio"];
+pub(crate) const GRADIENT_ATTRS: &[&str] =
+    &["spreadMethod", "interpolationMethod", "focalPointRatio"];
 /// `bitmapSize` follows `size`, and `lineHeight` the font, so neither is kept to go stale.
 pub(crate) const TEXT_RUN_ATTRS: &[&str] = &[
-    "alignment", "letterSpacing", "lineSpacing", "size", "bitmapSize", "lineHeight", "face", "fillColor", "alpha", "bold",
+    "alignment",
+    "letterSpacing",
+    "lineSpacing",
+    "size",
+    "bitmapSize",
+    "lineHeight",
+    "face",
+    "fillColor",
+    "alpha",
+    "bold",
     "italic",
 ];
 
@@ -41,11 +51,29 @@ pub(crate) fn text_attrs(kind: TextKind, fixed: bool) -> &'static [&'static str]
 /// The tween settings each kind of tween reads; another kind's stay in `extra`.
 pub(crate) fn frame_attrs(tween: &Tween) -> &'static [&'static str] {
     match tween {
-        Tween::Classic { .. } => {
-            &["index", "duration", "tweenType", "acceleration", "motionTweenRotate", "motionTweenRotateTimes"]
-        }
-        Tween::Motion(_) => &["index", "duration", "tweenType", "motionTweenRotate", "motionTweenRotateTimes"],
-        Tween::Shape { .. } => &["index", "duration", "tweenType", "acceleration", "shapeTweenBlend", "shapeHints"],
+        Tween::Classic { .. } => &[
+            "index",
+            "duration",
+            "tweenType",
+            "acceleration",
+            "motionTweenRotate",
+            "motionTweenRotateTimes",
+        ],
+        Tween::Motion(_) => &[
+            "index",
+            "duration",
+            "tweenType",
+            "motionTweenRotate",
+            "motionTweenRotateTimes",
+        ],
+        Tween::Shape { .. } => &[
+            "index",
+            "duration",
+            "tweenType",
+            "acceleration",
+            "shapeTweenBlend",
+            "shapeHints",
+        ],
         _ => &["index", "duration", "tweenType"],
     }
 }
@@ -65,9 +93,17 @@ pub fn load(path: &std::path::Path) -> Result<Document> {
 
 /// The XFL folder that `path` is, or holds the `.xfl` or `DOMDocument.xml` of; None for a `.fla` file.
 pub(crate) fn folder(path: &std::path::Path) -> Option<&std::path::Path> {
-    let inside = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("xfl"))
+    let inside = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("xfl"))
         || path.file_name().is_some_and(|n| n == "DOMDocument.xml");
-    if path.is_dir() { Some(path) } else if inside { path.parent() } else { None }
+    if path.is_dir() {
+        Some(path)
+    } else if inside {
+        path.parent()
+    } else {
+        None
+    }
 }
 
 /// The document from its files, `read` giving one by its path in the XFL.
@@ -79,7 +115,9 @@ fn read_document(read: &mut dyn FnMut(&str) -> Result<Vec<u8>>) -> Result<Docume
     let mut library = HashMap::new();
     for include in list(root, "symbols") {
         let name = format!("LIBRARY/{}", attr(include, "href")?);
-        let text = read(&name).and_then(|b| Ok(String::from_utf8(b)?)).map_err(|e| format!("{name}: {e}"))?;
+        let text = read(&name)
+            .and_then(|b| Ok(String::from_utf8(b)?))
+            .map_err(|e| format!("{name}: {e}"))?;
         let xml = roxmltree::Document::parse(text.trim_start_matches('\u{feff}'))
             .map_err(|e| format!("{name}: {e}"))?;
         let item = xml.root_element();
@@ -96,7 +134,9 @@ fn read_document(read: &mut dyn FnMut(&str) -> Result<Vec<u8>>) -> Result<Docume
 
     let [r, g, b] = hex_color(root.attribute("backgroundColor").unwrap_or("#FFFFFF"))?;
     // A document has a scene at least: everything that shows one takes the first.
-    let scenes: Vec<Timeline> = list(root, "timelines").map(timeline_of).collect::<Result<_>>()?;
+    let scenes: Vec<Timeline> = list(root, "timelines")
+        .map(timeline_of)
+        .collect::<Result<_>>()?;
     if scenes.is_empty() {
         return Err("DOMDocument.xml: no timelines".into());
     }
@@ -107,7 +147,8 @@ fn read_document(read: &mut dyn FnMut(&str) -> Result<Vec<u8>>) -> Result<Docume
         background: [r, g, b, 1.0],
         scenes,
         library,
-        media: child(root, "media").map_or(Ok(Vec::new()), |m| crate::bitmap::read_media(m, read))?,
+        media: child(root, "media")
+            .map_or(Ok(Vec::new()), |m| crate::bitmap::read_media(m, read))?,
         sounds: Default::default(),
         extra: extra(root, DOCUMENT_ATTRS, &["media", "symbols", "timelines"]),
     };
@@ -162,7 +203,10 @@ fn frame(n: Node) -> Result<Frame> {
         Some("shape") => Tween::Shape {
             ease: num::<f32>(n, "acceleration", 0.0)? / 100.0,
             angular: n.attribute("shapeTweenBlend") == Some("angular"),
-            hints: n.attribute("shapeHints").and_then(|h| crate::shape_tween::read_hints(h).ok()).unwrap_or_default(),
+            hints: n
+                .attribute("shapeHints")
+                .and_then(|h| crate::shape_tween::read_hints(h).ok())
+                .unwrap_or_default(),
         },
         Some(other) => Tween::Unsupported(other.into()),
     };
@@ -189,7 +233,10 @@ fn element(n: Node) -> Result<Element> {
         "DOMGroup" => Element::Group(list(n, "members").map(element).collect::<Result<_>>()?),
         "DOMStaticText" | "DOMDynamicText" | "DOMInputText" => Element::Text(text(n)?),
         "DOMBitmapInstance" => Element::Bitmap(crate::bitmap::read_instance(n)?),
-        other => Element::Unsupported { name: other.into(), xml: source(n) },
+        other => Element::Unsupported {
+            name: other.into(),
+            xml: source(n),
+        },
     })
 }
 
@@ -215,7 +262,11 @@ fn text(n: Node) -> Result<Text> {
     Ok(Text {
         kind,
         matrix,
-        width: if fixed { Some(num(n, "width", 0.0)?) } else { None },
+        width: if fixed {
+            Some(num(n, "width", 0.0)?)
+        } else {
+            None
+        },
         align: match first.and_then(|a| a.attribute("alignment")) {
             Some("center") => TextAlign::Center,
             Some("right") => TextAlign::Right,
@@ -231,12 +282,20 @@ fn text(n: Node) -> Result<Text> {
 fn text_run(n: Node) -> Result<TextRun> {
     let a = text_attrs_of(n);
     let get = |name: &str, default: f32| a.map_or(Ok(default), |a| num(a, name, default));
-    let [r, g, b] = hex_color(a.and_then(|a| a.attribute("fillColor")).unwrap_or("#000000"))?;
-    let characters = child(n, "characters").and_then(|c| c.text()).unwrap_or_default();
+    let [r, g, b] = hex_color(
+        a.and_then(|a| a.attribute("fillColor"))
+            .unwrap_or("#000000"),
+    )?;
+    let characters = child(n, "characters")
+        .and_then(|c| c.text())
+        .unwrap_or_default();
     Ok(TextRun {
         // Animate ends paragraphs with &#xD;.
         text: characters.replace("\r\n", "\n").replace('\r', "\n"),
-        face: a.and_then(|a| a.attribute("face")).unwrap_or("Times New Roman").into(),
+        face: a
+            .and_then(|a| a.attribute("face"))
+            .unwrap_or("Times New Roman")
+            .into(),
         size: get("size", 12.0)?,
         color: [r, g, b, get("alpha", 1.0)?],
         bold: a.and_then(|a| a.attribute("bold")) == Some("true"),
@@ -254,7 +313,10 @@ fn text_attrs_of<'a, 'i>(run: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
 /// The paint inside a `<FillStyle>` or a stroke's `<fill>`.
 fn paint(n: Node) -> Result<Paint> {
     let Some(p) = n.first_element_child() else {
-        return Ok(Paint::Unsupported { name: "empty fill".into(), xml: String::new() });
+        return Ok(Paint::Unsupported {
+            name: "empty fill".into(),
+            xml: String::new(),
+        });
     };
     Ok(match p.tag_name().name() {
         "SolidColor" => {
@@ -263,7 +325,10 @@ fn paint(n: Node) -> Result<Paint> {
         }
         "LinearGradient" | "RadialGradient" => Paint::Gradient(gradient(p)?),
         "BitmapFill" => Paint::Bitmap(crate::bitmap::read_fill(p)?),
-        other => Paint::Unsupported { name: other.into(), xml: source(p) },
+        other => Paint::Unsupported {
+            name: other.into(),
+            xml: source(p),
+        },
     })
 }
 
@@ -272,11 +337,16 @@ fn paint(n: Node) -> Result<Paint> {
 // stops an Extra if Animate writes others.
 fn gradient(n: Node) -> Result<Gradient> {
     let kind = match n.tag_name().name() {
-        "RadialGradient" => GradientKind::Radial { focal: num(n, "focalPointRatio", 0.0)? },
+        "RadialGradient" => GradientKind::Radial {
+            focal: num(n, "focalPointRatio", 0.0)?,
+        },
         _ => GradientKind::Linear,
     };
     let mut stops = Vec::new();
-    for e in n.children().filter(|c| c.tag_name().name() == "GradientEntry") {
+    for e in n
+        .children()
+        .filter(|c| c.tag_name().name() == "GradientEntry")
+    {
         let [r, g, b] = hex_color(e.attribute("color").unwrap_or("#000000"))?;
         stops.push((num(e, "ratio", 0.0)?, [r, g, b, num(e, "alpha", 1.0)?]));
     }
@@ -351,7 +421,11 @@ fn instance(n: Node) -> Result<Instance> {
             _ => Loop::Loop,
         },
         first_frame: num(n, "firstFrame", 0)?,
-        extra: extra(n, INSTANCE_ATTRS, &["matrix", "transformationPoint", "color"]),
+        extra: extra(
+            n,
+            INSTANCE_ATTRS,
+            &["matrix", "transformationPoint", "color"],
+        ),
     })
 }
 
@@ -364,7 +438,9 @@ fn symbol_kind(n: Node) -> SymbolKind {
 }
 
 pub(crate) fn matrix(n: Node) -> Result<Matrix> {
-    let Some(m) = child(n, "matrix").and_then(|m| child(m, "Matrix")) else { return Ok(Matrix::IDENTITY) };
+    let Some(m) = child(n, "matrix").and_then(|m| child(m, "Matrix")) else {
+        return Ok(Matrix::IDENTITY);
+    };
     Ok(Matrix {
         a: num(m, "a", 1.0)?,
         b: num(m, "b", 0.0)?,
@@ -413,7 +489,10 @@ pub fn parse_edges(s: &str) -> Result<Vec<Path>> {
             continue;
         }
         if c == '!' {
-            paths.push(Path { start: point(&mut rest)?, segs: Vec::new() });
+            paths.push(Path {
+                start: point(&mut rest)?,
+                segs: Vec::new(),
+            });
             continue;
         }
         let seg = match c {
@@ -421,7 +500,11 @@ pub fn parse_edges(s: &str) -> Result<Vec<Path>> {
             '[' | ']' => Seg::Quad(point(&mut rest)?, point(&mut rest)?),
             _ => return Err(format!("unexpected {c:?}").into()),
         };
-        paths.last_mut().ok_or("segment before first move")?.segs.push(seg);
+        paths
+            .last_mut()
+            .ok_or("segment before first move")?
+            .segs
+            .push(seg);
     }
     paths.retain(|p| !p.segs.is_empty());
     Ok(paths)
@@ -430,7 +513,9 @@ pub fn parse_edges(s: &str) -> Result<Vec<Path>> {
 fn point(rest: &mut &str) -> Result<Point> {
     let mut coord = || -> Result<f32> {
         let s = rest.trim_start();
-        let end = s.find(|c: char| !(c.is_ascii_hexdigit() || "#.-".contains(c))).unwrap_or(s.len());
+        let end = s
+            .find(|c: char| !(c.is_ascii_hexdigit() || "#.-".contains(c)))
+            .unwrap_or(s.len());
         let (token, tail) = s.split_at(end);
         *rest = tail;
         Ok((twips(token)? / 20.0) as f32)
@@ -441,14 +526,20 @@ fn point(rest: &mut &str) -> Result<Point> {
 /// An edge coordinate in twips: decimal, or `#` + signed 32-bit fixed point
 /// in hex (24-bit integer part, 8-bit fraction).
 fn twips(token: &str) -> Result<f64> {
-    let Some(hex) = token.strip_prefix('#') else { return Ok(token.parse::<f64>().map_err(|e| format!("{token:?}: {e}"))?) };
+    let Some(hex) = token.strip_prefix('#') else {
+        return Ok(token
+            .parse::<f64>()
+            .map_err(|e| format!("{token:?}: {e}"))?);
+    };
     let (int, frac) = hex.split_once('.').unwrap_or((hex, ""));
-    let bits = u32::from_str_radix(&format!("{int:0>6}{frac:0<2}"), 16).map_err(|e| format!("{token:?}: {e}"))?;
+    let bits = u32::from_str_radix(&format!("{int:0>6}{frac:0<2}"), 16)
+        .map_err(|e| format!("{token:?}: {e}"))?;
     Ok(bits as i32 as f64 / 256.0)
 }
 
 pub(crate) fn hex_color(s: &str) -> Result<[f32; 3]> {
-    let v = u32::from_str_radix(s.trim_start_matches('#'), 16).map_err(|e| format!("color {s:?}: {e}"))?;
+    let v = u32::from_str_radix(s.trim_start_matches('#'), 16)
+        .map_err(|e| format!("color {s:?}: {e}"))?;
     Ok([v >> 16, v >> 8, v].map(|c| (c & 0xFF) as f32 / 255.0))
 }
 
@@ -457,14 +548,24 @@ pub(crate) fn hex_color(s: &str) -> Result<[f32; 3]> {
 pub(crate) fn extra(n: Node, attrs: &[&str], children: &[&str]) -> Extra {
     let text = n.document().input_text();
     let mut extra = Extra::default();
-    for a in n.attributes().filter(|a| a.namespace().is_some() || !attrs.contains(&a.name())) {
-        extra.attrs.push((text[a.range_qname()].into(), a.value().into()));
+    for a in n
+        .attributes()
+        .filter(|a| a.namespace().is_some() || !attrs.contains(&a.name()))
+    {
+        extra
+            .attrs
+            .push((text[a.range_qname()].into(), a.value().into()));
     }
     // Prefixes declared here, which kept XML may use; the writer declares the default and `xsi`.
-    let inherited = |ns: &roxmltree::Namespace| n.parent_element().is_some_and(|p| p.namespaces().any(|q| q == ns));
+    let inherited = |ns: &roxmltree::Namespace| {
+        n.parent_element()
+            .is_some_and(|p| p.namespaces().any(|q| q == ns))
+    };
     for ns in n.namespaces().filter(|ns| !inherited(ns)) {
         if let Some(prefix) = ns.name().filter(|&p| p != "xsi") {
-            extra.attrs.push((format!("xmlns:{prefix}"), ns.uri().into()));
+            extra
+                .attrs
+                .push((format!("xmlns:{prefix}"), ns.uri().into()));
         }
     }
     let mut read = false;
@@ -472,7 +573,12 @@ pub(crate) fn extra(n: Node, attrs: &[&str], children: &[&str]) -> Extra {
         if children.contains(&c.tag_name().name()) {
             read = true;
         } else {
-            (if read { &mut extra.after } else { &mut extra.before }).push(source(c));
+            (if read {
+                &mut extra.after
+            } else {
+                &mut extra.before
+            })
+            .push(source(c));
         }
     }
     extra
@@ -488,12 +594,18 @@ fn child<'a, 'i>(n: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
 }
 
 /// Element children of `n`'s `<wrapper>`, e.g. the `<DOMLayer>`s in `<layers>`.
-fn list<'a, 'i>(n: Node<'a, 'i>, wrapper: &str) -> impl Iterator<Item = Node<'a, 'i>> + use<'a, 'i> {
-    child(n, wrapper).into_iter().flat_map(|w| w.children().filter(Node::is_element))
+fn list<'a, 'i>(
+    n: Node<'a, 'i>,
+    wrapper: &str,
+) -> impl Iterator<Item = Node<'a, 'i>> + use<'a, 'i> {
+    child(n, wrapper)
+        .into_iter()
+        .flat_map(|w| w.children().filter(Node::is_element))
 }
 
 pub(crate) fn attr<'a>(n: Node<'a, '_>, name: &str) -> Result<&'a str> {
-    n.attribute(name).ok_or_else(|| format!("<{}> has no {name}", n.tag_name().name()).into())
+    n.attribute(name)
+        .ok_or_else(|| format!("<{}> has no {name}", n.tag_name().name()).into())
 }
 
 fn num<T: FromStr>(n: Node, name: &str, default: T) -> Result<T>
@@ -502,7 +614,9 @@ where
 {
     match n.attribute(name) {
         None => Ok(default),
-        Some(v) => v.parse().map_err(|e| format!("<{}> {name}={v:?}: {e}", n.tag_name().name()).into()),
+        Some(v) => v
+            .parse()
+            .map_err(|e| format!("<{}> {name}={v:?}: {e}", n.tag_name().name()).into()),
     }
 }
 
@@ -544,12 +658,27 @@ mod tests {
     </DOMTextRun>
   </textRuns>
 </DOMStaticText>"##;
-        let Element::Text(t) = parse_element(xml) else { panic!("not text") };
+        let Element::Text(t) = parse_element(xml) else {
+            panic!("not text")
+        };
         assert_eq!(t.kind, TextKind::Static);
         assert_eq!(t.width, Some(146.95), "no autoExpand: a fixed width");
-        assert_eq!(t.matrix, Matrix { a: 2.0, d: 2.0, tx: 97.0, ty: 50.0, ..Matrix::IDENTITY }, "left runs along the matrix's x axis");
+        assert_eq!(
+            t.matrix,
+            Matrix {
+                a: 2.0,
+                d: 2.0,
+                tx: 97.0,
+                ty: 50.0,
+                ..Matrix::IDENTITY
+            },
+            "left runs along the matrix's x axis"
+        );
         assert_eq!((t.align, t.line_spacing), (TextAlign::Center, 4.0));
-        assert_eq!(t.extra.attrs, [("isSelectable".to_string(), "false".to_string())]);
+        assert_eq!(
+            t.extra.attrs,
+            [("isSelectable".to_string(), "false".to_string())]
+        );
         let bold_red = TextRun {
             text: "Hello\nwor".into(),
             face: "Arial-BoldMT".into(),
@@ -558,7 +687,10 @@ mod tests {
             bold: false,
             italic: false,
             letter_spacing: 1.5,
-            extra: Extra { attrs: vec![("aliasText".into(), "false".into())], ..Extra::default() },
+            extra: Extra {
+                attrs: vec![("aliasText".into(), "false".into())],
+                ..Extra::default()
+            },
         };
         let italic = TextRun {
             text: "ld & more".into(),
@@ -573,16 +705,34 @@ mod tests {
         assert_eq!(t.runs, [bold_red, italic]);
 
         let extending = r#"<DOMStaticText width="50" height="20" autoExpand="true"><textRuns/></DOMStaticText>"#;
-        let Element::Text(t) = parse_element(extending) else { panic!("not text") };
-        assert_eq!((t.width, t.matrix, t.runs.len()), (None, Matrix::IDENTITY, 0));
+        let Element::Text(t) = parse_element(extending) else {
+            panic!("not text")
+        };
+        assert_eq!(
+            (t.width, t.matrix, t.runs.len()),
+            (None, Matrix::IDENTITY, 0)
+        );
         // Dynamic and input text have a fixed box unless they extend; its height and the line type stay as they were.
-        let kept = |attrs: &[(&str, &str)]| attrs.iter().map(|&(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+        let kept = |attrs: &[(&str, &str)]| {
+            attrs
+                .iter()
+                .map(|&(k, v)| (k.to_string(), v.to_string()))
+                .collect::<Vec<_>>()
+        };
         let password = r#"<DOMInputText width="50" height="20" lineType="password"/>"#;
-        let Element::Text(t) = parse_element(password) else { panic!("not text") };
+        let Element::Text(t) = parse_element(password) else {
+            panic!("not text")
+        };
         assert_eq!((t.kind, t.width), (TextKind::Input, Some(50.0)));
-        assert_eq!(t.extra.attrs, kept(&[("height", "20"), ("lineType", "password")]));
-        let dynamic = r#"<DOMDynamicText width="50" height="20" autoExpand="true" lineType="multiline"/>"#;
-        let Element::Text(t) = parse_element(dynamic) else { panic!("not text") };
+        assert_eq!(
+            t.extra.attrs,
+            kept(&[("height", "20"), ("lineType", "password")])
+        );
+        let dynamic =
+            r#"<DOMDynamicText width="50" height="20" autoExpand="true" lineType="multiline"/>"#;
+        let Element::Text(t) = parse_element(dynamic) else {
+            panic!("not text")
+        };
         assert_eq!((t.kind, t.width), (TextKind::Dynamic, None));
         assert_eq!(t.extra.attrs, kept(&[("lineType", "multiline")]));
     }
@@ -598,7 +748,10 @@ mod tests {
         let paths = parse_edges("!0 0S2|20 40[0 0 #14 0!5 5").unwrap();
         assert_eq!(
             paths,
-            [Path { start: (0.0, 0.0), segs: vec![Seg::Line((1.0, 2.0)), Seg::Quad((0.0, 0.0), (1.0, 0.0))] }]
+            [Path {
+                start: (0.0, 0.0),
+                segs: vec![Seg::Line((1.0, 2.0)), Seg::Quad((0.0, 0.0), (1.0, 0.0))]
+            }]
         );
     }
 }

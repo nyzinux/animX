@@ -49,7 +49,10 @@ impl Document {
     /// Animate names them. Returns where it went.
     pub fn insert_scene(&mut self, after: usize) -> usize {
         let taken = |name: &String| self.scenes.iter().any(|s| &s.name == name);
-        let name = (1..).map(|n| format!("Scene {n}")).find(|n| !taken(n)).unwrap_or_default();
+        let name = (1..)
+            .map(|n| format!("Scene {n}"))
+            .find(|n| !taken(n))
+            .unwrap_or_default();
         let at = (after + 1).min(self.scenes.len());
         self.scenes.insert(at, Timeline::new(&name));
         at
@@ -72,7 +75,10 @@ pub struct Extra {
 
 impl Extra {
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+        self.attrs
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
     }
 
     /// Sets attribute `name`, or removes it when `value` is None.
@@ -110,13 +116,32 @@ pub struct Timeline {
 impl Timeline {
     /// One layer holding one blank keyframe, as Animate starts scenes and symbols.
     pub fn new(name: &str) -> Timeline {
-        let frame = Frame { index: 0, duration: 1, tween: Tween::None, elements: Vec::new(), extra: Extra::default() };
-        let layer = Layer { name: "Layer_1".into(), kind: LayerKind::Normal, frames: vec![frame], extra: Extra::default() };
-        Timeline { name: name.into(), layers: vec![layer], extra: Extra::default() }
+        let frame = Frame {
+            index: 0,
+            duration: 1,
+            tween: Tween::None,
+            elements: Vec::new(),
+            extra: Extra::default(),
+        };
+        let layer = Layer {
+            name: "Layer_1".into(),
+            kind: LayerKind::Normal,
+            frames: vec![frame],
+            extra: Extra::default(),
+        };
+        Timeline {
+            name: name.into(),
+            layers: vec![layer],
+            extra: Extra::default(),
+        }
     }
 
     pub fn frame_count(&self) -> u32 {
-        let ends = self.layers.iter().flat_map(|l| &l.frames).map(|f| f.index + f.duration);
+        let ends = self
+            .layers
+            .iter()
+            .flat_map(|l| &l.frames)
+            .map(|f| f.index + f.duration);
         ends.max().unwrap_or(0)
     }
 }
@@ -134,7 +159,9 @@ pub struct Layer {
 impl Layer {
     /// The keyframe whose span holds `frame`, as an index into `frames`.
     pub fn keyframe_at(&self, frame: u32) -> Option<usize> {
-        self.frames.iter().position(|k| (k.index..k.index + k.duration).contains(&frame))
+        self.frames
+            .iter()
+            .position(|k| (k.index..k.index + k.duration).contains(&frame))
     }
 
     // The timeline's per-layer switches, kept as XFL's DOMLayer attributes.
@@ -174,7 +201,10 @@ impl Layer {
 
     pub fn set_color(&mut self, [r, g, b, _]: Rgba) {
         let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u32;
-        self.extra.set("color", Some(&format!("#{:02X}{:02X}{:02X}", byte(r), byte(g), byte(b))));
+        self.extra.set(
+            "color",
+            Some(&format!("#{:02X}{:02X}{:02X}", byte(r), byte(g), byte(b))),
+        );
     }
 }
 
@@ -205,7 +235,9 @@ impl Frame {
 
     /// Sets the label; an empty `name` removes it.
     pub fn set_label(&mut self, name: &str, kind: &str) {
-        self.extra.attrs.retain(|(k, _)| k != "name" && k != "labelType");
+        self.extra
+            .attrs
+            .retain(|(k, _)| k != "name" && k != "labelType");
         if !name.is_empty() {
             self.extra.attrs.push(("name".into(), name.into()));
             self.extra.attrs.push(("labelType".into(), kind.into()));
@@ -217,13 +249,20 @@ impl Frame {
 pub enum Tween {
     None,
     /// Classic tween to the next keyframe. `ease` runs -1 (in) ..= 1 (out).
-    Classic { ease: f32, rotate: Rotate },
+    Classic {
+        ease: f32,
+        rotate: Rotate,
+    },
     /// Motion tween: the span moves its one target by property keyframes (motion.rs).
     Motion(Box<crate::motion::Motion>),
     /// Shape tween to the next keyframe (shape_tween.rs), `ease` as a classic tween's.
     /// `angular` blends keeping corners and straight sides, else smoothly (Distributive).
     /// `hints` (a, b, c...) pin a point of this keyframe's outlines to one of the next's.
-    Shape { ease: f32, angular: bool, hints: Vec<(Point, Point)> },
+    Shape {
+        ease: f32,
+        angular: bool,
+        hints: Vec<(Point, Point)>,
+    },
     /// Other tween kinds, not modelled; the frame's `extra` keeps their settings.
     Unsupported(String),
 }
@@ -244,7 +283,10 @@ pub enum Element {
     /// A library bitmap on stage (bitmap.rs).
     Bitmap(BitmapInstance),
     /// Video, components and so on: the XFL element's name and its XML, saved back as is.
-    Unsupported { name: String, xml: String },
+    Unsupported {
+        name: String,
+        xml: String,
+    },
 }
 
 /// A classic text field. `matrix` places the top left corner of its box; the
@@ -314,7 +356,10 @@ pub enum Paint {
     /// A library bitmap, tiled or clipped (bitmap.rs).
     Bitmap(BitmapFill),
     /// Fills the model doesn't read: the XFL element's name and its XML, saved back as is.
-    Unsupported { name: String, xml: String },
+    Unsupported {
+        name: String,
+        xml: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -403,10 +448,20 @@ pub struct Matrix {
 }
 
 impl Matrix {
-    pub const IDENTITY: Matrix = Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 };
+    pub const IDENTITY: Matrix = Matrix {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        tx: 0.0,
+        ty: 0.0,
+    };
 
     pub fn apply(&self, (x, y): Point) -> Point {
-        (self.a * x + self.c * y + self.tx, self.b * x + self.d * y + self.ty)
+        (
+            self.a * x + self.c * y + self.tx,
+            self.b * x + self.d * y + self.ty,
+        )
     }
 }
 
@@ -437,7 +492,10 @@ pub struct ColorTransform {
 }
 
 impl ColorTransform {
-    pub const IDENTITY: ColorTransform = ColorTransform { mult: [1.0; 4], add: [0.0; 4] };
+    pub const IDENTITY: ColorTransform = ColorTransform {
+        mult: [1.0; 4],
+        add: [0.0; 4],
+    };
 
     pub fn apply(&self, c: Rgba) -> Rgba {
         std::array::from_fn(|i| (c[i] * self.mult[i] + self.add[i]).clamp(0.0, 1.0))

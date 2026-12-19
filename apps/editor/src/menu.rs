@@ -2,9 +2,12 @@
 //! Windows: logo, Home, menus, Test Movie / Share / workspace, window buttons.
 //! The menus follow docs/animate-ui.md §7.4; their shortcuts are the editor's.
 
-use eframe::egui::{self, Align, Color32, CursorIcon, Key, Layout, Modifiers, Rect, ResizeDirection, RichText, Sense, Ui, ViewportCommand, vec2};
 use animx_core::arrange::{Align::*, Arrange::*};
 use animx_core::doc::Element;
+use eframe::egui::{
+    self, Align, Color32, CursorIcon, Key, Layout, Modifiers, Rect, ResizeDirection, RichText,
+    Sense, Ui, ViewportCommand, vec2,
+};
 
 use crate::app::{Action, Editor, Go, PanelId};
 use crate::icons::{self, Icon};
@@ -40,27 +43,36 @@ const FILE: &[Item] = &[
     Do("Save All", "", Todo),
     Do("Revert", "", Todo),
     Sep,
-    Sub("Import", &[
-        Do("Import to Stage...", "Ctrl+R", ImportToStage),
-        Do("Import to Library...", "", ImportToLibrary),
-        Do("Open External Library...", "Ctrl+Shift+O", Todo),
-        Do("Import Video...", "", ImportVideo),
-    ]),
-    Sub("Export", &[
-        Do("Export Image...", "", ExportImage),
-        Do("Export Image (Legacy)...", "", Todo),
-        Do("Export Movie...", "Ctrl+Shift+Alt+S", ExportMovie),
-        Do("Export Video/Media...", "", ExportVideo),
-        Do("Export Animated GIF...", "", ExportGif),
-    ]),
+    Sub(
+        "Import",
+        &[
+            Do("Import to Stage...", "Ctrl+R", ImportToStage),
+            Do("Import to Library...", "", ImportToLibrary),
+            Do("Open External Library...", "Ctrl+Shift+O", Todo),
+            Do("Import Video...", "", ImportVideo),
+        ],
+    ),
+    Sub(
+        "Export",
+        &[
+            Do("Export Image...", "", ExportImage),
+            Do("Export Image (Legacy)...", "", Todo),
+            Do("Export Movie...", "Ctrl+Shift+Alt+S", ExportMovie),
+            Do("Export Video/Media...", "", ExportVideo),
+            Do("Export Animated GIF...", "", ExportGif),
+        ],
+    ),
     Sep,
-    Sub("Convert To", &[
-        Do("ActionScript 3.0", "", Todo),
-        Do("HTML5 Canvas", "", Todo),
-        Do("AIR for Desktop", "", Todo),
-        Do("AIR for Android", "", Todo),
-        Do("AIR for iOS", "", Todo),
-    ]),
+    Sub(
+        "Convert To",
+        &[
+            Do("ActionScript 3.0", "", Todo),
+            Do("HTML5 Canvas", "", Todo),
+            Do("AIR for Desktop", "", Todo),
+            Do("AIR for Android", "", Todo),
+            Do("AIR for iOS", "", Todo),
+        ],
+    ),
     Sep,
     Do("Publish Settings...", "Ctrl+Shift+F12", PublishSettings),
     Do("Publish", "Shift+Alt+F12", Publish),
@@ -118,50 +130,62 @@ const EDIT: &[Item] = &[
     Do("Edit in Place", "", EditInPlace),
     Do("Edit All", "", Todo),
     Sep,
-    Sub("Preferences", &[
-        Do("Edit Preferences...", "Ctrl+U", Todo),
-        Sep,
-        Do("Export Preferences...", "", Todo),
-        Do("Import Preferences...", "", Todo),
-    ]),
+    Sub(
+        "Preferences",
+        &[
+            Do("Edit Preferences...", "Ctrl+U", Todo),
+            Sep,
+            Do("Export Preferences...", "", Todo),
+            Do("Import Preferences...", "", Todo),
+        ],
+    ),
     Do("Font Mapping...", "", Todo),
     Do("Keyboard Shortcuts...", "", Todo),
 ];
 
 const VIEW: &[Item] = &[
-    Sub("Go To", &[
-        Do("First", "Home", GoToScene(Go::First)),
-        Do("Previous", "Page Up", GoToScene(Go::Previous)),
-        Do("Next", "Page Down", GoToScene(Go::Next)),
-        Do("Last", "End", GoToScene(Go::Last)),
-        Sep,
-        Scenes,
-    ]),
+    Sub(
+        "Go To",
+        &[
+            Do("First", "Home", GoToScene(Go::First)),
+            Do("Previous", "Page Up", GoToScene(Go::Previous)),
+            Do("Next", "Page Down", GoToScene(Go::Next)),
+            Do("Last", "End", GoToScene(Go::Last)),
+            Sep,
+            Scenes,
+        ],
+    ),
     Sep,
     Do("Zoom In", "Ctrl+=", ZoomIn),
     Do("Zoom Out", "Ctrl+-", ZoomOut),
-    Sub("Magnification", &[
-        Do("Fit in Window", "", FitInWindow),
-        Do("Clip to Stage", "", ClipToStage),
-        Sep,
-        Do("25%", "", Zoom(0.25)),
-        Do("50%", "", Zoom(0.5)),
-        Do("100%", "Ctrl+1", Zoom(1.0)),
-        Do("200%", "", Zoom(2.0)),
-        Do("400%", "Ctrl+4", Zoom(4.0)),
-        Do("800%", "Ctrl+8", Zoom(8.0)),
-        Sep,
-        Do("Show Frame", "Ctrl+2", FitInWindow),
-        Do("Show All", "Ctrl+3", ShowAll),
-    ]),
+    Sub(
+        "Magnification",
+        &[
+            Do("Fit in Window", "", FitInWindow),
+            Do("Clip to Stage", "", ClipToStage),
+            Sep,
+            Do("25%", "", Zoom(0.25)),
+            Do("50%", "", Zoom(0.5)),
+            Do("100%", "Ctrl+1", Zoom(1.0)),
+            Do("200%", "", Zoom(2.0)),
+            Do("400%", "Ctrl+4", Zoom(4.0)),
+            Do("800%", "Ctrl+8", Zoom(8.0)),
+            Sep,
+            Do("Show Frame", "Ctrl+2", FitInWindow),
+            Do("Show All", "Ctrl+3", ShowAll),
+        ],
+    ),
     Sep,
-    Sub("Preview Mode", &[
-        Do("Outlines", "Ctrl+Alt+Shift+O", Todo),
-        Do("Fast", "Ctrl+Alt+Shift+F", Todo),
-        Do("Anti-Alias", "Ctrl+Alt+Shift+A", Todo),
-        Do("Anti-Alias Text", "Ctrl+Alt+Shift+T", Todo),
-        Do("Full", "", Todo),
-    ]),
+    Sub(
+        "Preview Mode",
+        &[
+            Do("Outlines", "Ctrl+Alt+Shift+O", Todo),
+            Do("Fast", "Ctrl+Alt+Shift+F", Todo),
+            Do("Anti-Alias", "Ctrl+Alt+Shift+A", Todo),
+            Do("Anti-Alias Text", "Ctrl+Alt+Shift+T", Todo),
+            Do("Full", "", Todo),
+        ],
+    ),
     Sep,
     Do("Rulers", "Ctrl+Alt+Shift+R", Stage(Toggle::Rulers)),
     Sub("Grid", GRID),
@@ -172,10 +196,19 @@ const VIEW: &[Item] = &[
     Do("Show Shape Hints", "Ctrl+Alt+I", Stage(Toggle::ShapeHints)),
     Do("Show Tab Order", "", Todo),
     Sep,
-    Sub("Screen Mode", &[Do("Standard Screen Mode", "", Todo), Do("Full Screen Mode", "", Todo)]),
+    Sub(
+        "Screen Mode",
+        &[
+            Do("Standard Screen Mode", "", Todo),
+            Do("Full Screen Mode", "", Todo),
+        ],
+    ),
 ];
 
-const GRID: &[Item] = &[Do("Show Grid", "Ctrl+'", Stage(Toggle::Grid)), Do("Edit Grid...", "Ctrl+Alt+G", Todo)];
+const GRID: &[Item] = &[
+    Do("Show Grid", "Ctrl+'", Stage(Toggle::Grid)),
+    Do("Edit Grid...", "Ctrl+Alt+G", Todo),
+];
 
 const GUIDES: &[Item] = &[
     Do("Show Guides", "Ctrl+;", Stage(Toggle::Guides)),
@@ -201,16 +234,19 @@ const INSERT: &[Item] = &[
     Do("Shape Tween", "", CreateShapeTween),
     Do("Classic Tween", "", CreateClassicTween),
     Sep,
-    Sub("Timeline", &[
-        Do("Layer", "", NewLayer),
-        Do("Layer Folder", "", NewFolder),
-        Do("Classic Motion Guide", "", AddMotionGuide),
-        Sep,
-        Do("Frame", "F5", InsertFrame),
-        // F6 and F7 turn every selected frame into a keyframe, as Animate does.
-        Do("Keyframe", "F6", ConvertToKeyframes),
-        Do("Blank Keyframe", "F7", ConvertToBlankKeyframes),
-    ]),
+    Sub(
+        "Timeline",
+        &[
+            Do("Layer", "", NewLayer),
+            Do("Layer Folder", "", NewFolder),
+            Do("Classic Motion Guide", "", AddMotionGuide),
+            Sep,
+            Do("Frame", "F5", InsertFrame),
+            // F6 and F7 turn every selected frame into a keyframe, as Animate does.
+            Do("Keyframe", "F6", ConvertToKeyframes),
+            Do("Blank Keyframe", "F7", ConvertToBlankKeyframes),
+        ],
+    ),
     Do("Scene", "", InsertScene),
 ];
 
@@ -221,67 +257,124 @@ const MODIFY: &[Item] = &[
     Do("Convert to Bitmap", "", Todo),
     Do("Break Apart", "Ctrl+B", BreakApart),
     Sep,
-    Sub("Bitmap", &[Do("Swap Bitmap...", "", Todo), Do("Trace Bitmap...", "", TraceBitmap)]),
-    Sub("Symbol", &[Do("Swap Symbol...", "", SwapSymbol), Do("Duplicate Symbol...", "", DuplicateSymbol)]),
-    Sub("Shape", &[
-        Do("Smooth", "", Todo),
-        Do("Straighten", "", Todo),
-        Do("Advanced Smooth...", "Ctrl+Alt+Shift+M", Todo),
-        Do("Advanced Straighten...", "Ctrl+Alt+Shift+N", Todo),
-        Do("Optimize...", "Ctrl+Alt+Shift+C", Todo),
-        Sep,
-        Do("Convert Lines to Fills", "", Todo),
-        Do("Expand Fill...", "", Todo),
-        Do("Soften Fill Edges...", "", Todo),
-        Sep,
-        Do("Add Shape Hint", "Ctrl+Shift+H", AddShapeHint),
-        Do("Remove All Hints", "", RemoveAllHints),
-    ]),
-    Sub("Combine Objects", &[
-        Do("Delete Envelope", "", Todo),
-        Sep,
-        Do("Union", "", Todo),
-        Do("Intersect", "", Todo),
-        Do("Punch", "", Todo),
-        Do("Crop", "", Todo),
-    ]),
-    Sub("Timeline", &[
-        Do("Distribute to Layers", "Ctrl+Shift+D", Todo),
-        Do("Distribute to Keyframes", "", Todo),
-        Do("Layer Properties...", "", LayerProperties),
-        Do("Reverse Frames", "", ReverseFrames),
-        Do("Synchronize Symbols", "", Todo),
-        Sep,
-        Do("Convert to Keyframes", "", ConvertToKeyframes),
-        Do("Clear Keyframe", "Shift+F6", ClearKeyframe),
-        Do("Convert to Blank Keyframes", "", ConvertToBlankKeyframes),
-    ]),
-    Sub("Convert to Frame-by-Frame Animation", &[
-        Do("Keyframe every frame", "", Todo),
-        Do("Keyframe every other frame", "", Todo),
-        Do("Keyframe every third frame", "", Todo),
-        Do("Keyframe every fourth frame", "", Todo),
-        Do("Custom...", "", Todo),
-    ]),
+    Sub(
+        "Bitmap",
+        &[
+            Do("Swap Bitmap...", "", Todo),
+            Do("Trace Bitmap...", "", TraceBitmap),
+        ],
+    ),
+    Sub(
+        "Symbol",
+        &[
+            Do("Swap Symbol...", "", SwapSymbol),
+            Do("Duplicate Symbol...", "", DuplicateSymbol),
+        ],
+    ),
+    Sub(
+        "Shape",
+        &[
+            Do("Smooth", "", Todo),
+            Do("Straighten", "", Todo),
+            Do("Advanced Smooth...", "Ctrl+Alt+Shift+M", Todo),
+            Do("Advanced Straighten...", "Ctrl+Alt+Shift+N", Todo),
+            Do("Optimize...", "Ctrl+Alt+Shift+C", Todo),
+            Sep,
+            Do("Convert Lines to Fills", "", Todo),
+            Do("Expand Fill...", "", Todo),
+            Do("Soften Fill Edges...", "", Todo),
+            Sep,
+            Do("Add Shape Hint", "Ctrl+Shift+H", AddShapeHint),
+            Do("Remove All Hints", "", RemoveAllHints),
+        ],
+    ),
+    Sub(
+        "Combine Objects",
+        &[
+            Do("Delete Envelope", "", Todo),
+            Sep,
+            Do("Union", "", Todo),
+            Do("Intersect", "", Todo),
+            Do("Punch", "", Todo),
+            Do("Crop", "", Todo),
+        ],
+    ),
+    Sub(
+        "Timeline",
+        &[
+            Do("Distribute to Layers", "Ctrl+Shift+D", Todo),
+            Do("Distribute to Keyframes", "", Todo),
+            Do("Layer Properties...", "", LayerProperties),
+            Do("Reverse Frames", "", ReverseFrames),
+            Do("Synchronize Symbols", "", Todo),
+            Sep,
+            Do("Convert to Keyframes", "", ConvertToKeyframes),
+            Do("Clear Keyframe", "Shift+F6", ClearKeyframe),
+            Do("Convert to Blank Keyframes", "", ConvertToBlankKeyframes),
+        ],
+    ),
+    Sub(
+        "Convert to Frame-by-Frame Animation",
+        &[
+            Do("Keyframe every frame", "", Todo),
+            Do("Keyframe every other frame", "", Todo),
+            Do("Keyframe every third frame", "", Todo),
+            Do("Keyframe every fourth frame", "", Todo),
+            Do("Custom...", "", Todo),
+        ],
+    ),
     Sep,
     Sub("Transform", TRANSFORM),
     Sub("Arrange", ARRANGE),
-    Sub("Align", &[
-        Do("Left", "Ctrl+Alt+1", Align(Edges { y: false, at: 0.0 })),
-        Do("Horizontal Center", "Ctrl+Alt+2", Align(Edges { y: false, at: 0.5 })),
-        Do("Right", "Ctrl+Alt+3", Align(Edges { y: false, at: 1.0 })),
-        Do("Top", "Ctrl+Alt+4", Align(Edges { y: true, at: 0.0 })),
-        Do("Vertical Center", "Ctrl+Alt+5", Align(Edges { y: true, at: 0.5 })),
-        Do("Bottom", "Ctrl+Alt+6", Align(Edges { y: true, at: 1.0 })),
-        Sep,
-        Do("Distribute Widths Evenly", "Ctrl+Alt+7", Align(Space { y: false })),
-        Do("Distribute Heights Evenly", "Ctrl+Alt+9", Align(Space { y: true })),
-        Sep,
-        Do("Make Same Width", "Ctrl+Alt+Shift+7", Align(Match { width: true, height: false })),
-        Do("Make Same Height", "Ctrl+Alt+Shift+9", Align(Match { width: false, height: true })),
-        Sep,
-        Do("Align to Stage", "Ctrl+Alt+8", AlignToStage),
-    ]),
+    Sub(
+        "Align",
+        &[
+            Do("Left", "Ctrl+Alt+1", Align(Edges { y: false, at: 0.0 })),
+            Do(
+                "Horizontal Center",
+                "Ctrl+Alt+2",
+                Align(Edges { y: false, at: 0.5 }),
+            ),
+            Do("Right", "Ctrl+Alt+3", Align(Edges { y: false, at: 1.0 })),
+            Do("Top", "Ctrl+Alt+4", Align(Edges { y: true, at: 0.0 })),
+            Do(
+                "Vertical Center",
+                "Ctrl+Alt+5",
+                Align(Edges { y: true, at: 0.5 }),
+            ),
+            Do("Bottom", "Ctrl+Alt+6", Align(Edges { y: true, at: 1.0 })),
+            Sep,
+            Do(
+                "Distribute Widths Evenly",
+                "Ctrl+Alt+7",
+                Align(Space { y: false }),
+            ),
+            Do(
+                "Distribute Heights Evenly",
+                "Ctrl+Alt+9",
+                Align(Space { y: true }),
+            ),
+            Sep,
+            Do(
+                "Make Same Width",
+                "Ctrl+Alt+Shift+7",
+                Align(Match {
+                    width: true,
+                    height: false,
+                }),
+            ),
+            Do(
+                "Make Same Height",
+                "Ctrl+Alt+Shift+9",
+                Align(Match {
+                    width: false,
+                    height: true,
+                }),
+            ),
+            Sep,
+            Do("Align to Stage", "Ctrl+Alt+8", AlignToStage),
+        ],
+    ),
     Sep,
     Do("Group", "Ctrl+G", Group),
     Do("Ungroup", "Ctrl+Shift+G", Ungroup),
@@ -388,7 +481,11 @@ pub(crate) fn stage_menu(ui: &mut Ui, ed: &Editor) -> Option<Action> {
         return picked;
     }
     items(ui, STAGE_SELECTION, ed, &mut picked);
-    if ed.selection.iter().any(|&r| matches!(ed.element(r), Some(Element::Instance(_)))) {
+    if ed
+        .selection
+        .iter()
+        .any(|&r| matches!(ed.element(r), Some(Element::Instance(_))))
+    {
         items(ui, STAGE_INSTANCE, ed, &mut picked);
     }
     items(ui, STAGE_CONVERT, ed, &mut picked);
@@ -398,26 +495,35 @@ pub(crate) fn stage_menu(ui: &mut Ui, ed: &Editor) -> Option<Action> {
 const TEXT: &[Item] = &[
     Sub("Font", &[]),
     Sub("Size", &[]),
-    Sub("Style", &[
-        Do("Plain", "Ctrl+Shift+P", Todo),
-        Do("Bold", "Ctrl+Shift+B", Todo),
-        Do("Italic", "Ctrl+Shift+I", Todo),
-        Do("Faux Bold", "", Todo),
-        Do("Faux Italic", "", Todo),
-        Do("Subscript", "", Todo),
-        Do("Superscript", "", Todo),
-    ]),
-    Sub("Align", &[
-        Do("Align Left", "Ctrl+Shift+L", Todo),
-        Do("Align Center", "Ctrl+Shift+C", Todo),
-        Do("Align Right", "Ctrl+Shift+R", Todo),
-        Do("Justify", "Ctrl+Shift+J", Todo),
-    ]),
-    Sub("Letter Spacing", &[
-        Do("Increase", "Ctrl+Alt+Right", Todo),
-        Do("Decrease", "Ctrl+Alt+Left", Todo),
-        Do("Reset", "Ctrl+Alt+Up", Todo),
-    ]),
+    Sub(
+        "Style",
+        &[
+            Do("Plain", "Ctrl+Shift+P", Todo),
+            Do("Bold", "Ctrl+Shift+B", Todo),
+            Do("Italic", "Ctrl+Shift+I", Todo),
+            Do("Faux Bold", "", Todo),
+            Do("Faux Italic", "", Todo),
+            Do("Subscript", "", Todo),
+            Do("Superscript", "", Todo),
+        ],
+    ),
+    Sub(
+        "Align",
+        &[
+            Do("Align Left", "Ctrl+Shift+L", Todo),
+            Do("Align Center", "Ctrl+Shift+C", Todo),
+            Do("Align Right", "Ctrl+Shift+R", Todo),
+            Do("Justify", "Ctrl+Shift+J", Todo),
+        ],
+    ),
+    Sub(
+        "Letter Spacing",
+        &[
+            Do("Increase", "Ctrl+Alt+Right", Todo),
+            Do("Decrease", "Ctrl+Alt+Left", Todo),
+            Do("Reset", "Ctrl+Alt+Up", Todo),
+        ],
+    ),
     Do("Scrollable", "", Todo),
     Sep,
     Do("Check Spelling...", "", Todo),
@@ -448,7 +554,10 @@ const CONTROL: &[Item] = &[
     Do("Step Backward To Previous Keyframe", "Alt+,", PrevKeyframe),
     Sep,
     Do("Test", "Ctrl+Enter", TestMovie),
-    Sub("Test Movie", &[Do("In animx", "", TestMovie), Do("In Browser", "", Todo)]),
+    Sub(
+        "Test Movie",
+        &[Do("In animx", "", TestMovie), Do("In Browser", "", Todo)],
+    ),
     Do("Test Scene", "Ctrl+Alt+Enter", Todo),
     Sep,
     Do("Clear Publish Cache", "", Todo),
@@ -458,7 +567,11 @@ const CONTROL: &[Item] = &[
     Do("Loop Playback", "", LoopPlayback),
     Do("Play All Scenes", "", Todo),
     Sep,
-    Do("Enable Simple Frame Actions", "Ctrl+Alt+F", SimpleFrameActions),
+    Do(
+        "Enable Simple Frame Actions",
+        "Ctrl+Alt+F",
+        SimpleFrameActions,
+    ),
     Do("Enable Simple Buttons", "Ctrl+Alt+B", SimpleButtons),
     Do("Enable Live Preview", "", Todo),
     Do("Mute Sounds", "Ctrl+Alt+M", Todo),
@@ -466,12 +579,15 @@ const CONTROL: &[Item] = &[
 
 const DEBUG: &[Item] = &[
     Do("Debug", "Ctrl+Shift+Enter", Todo),
-    Sub("Debug Movie", &[
-        Do("In animx", "", Todo),
-        Do("AIR Debug Launcher (Desktop)", "", Todo),
-        Do("AIR Debug Launcher (Mobile)", "", Todo),
-        Do("On Device via USB", "", Todo),
-    ]),
+    Sub(
+        "Debug Movie",
+        &[
+            Do("In animx", "", Todo),
+            Do("AIR Debug Launcher (Desktop)", "", Todo),
+            Do("AIR Debug Launcher (Mobile)", "", Todo),
+            Do("On Device via USB", "", Todo),
+        ],
+    ),
     Sep,
     Do("Continue", "Alt+F5", Todo),
     Do("End Debug Session", "Alt+F12", Todo),
@@ -482,11 +598,23 @@ const DEBUG: &[Item] = &[
     Sep,
     Do("Remove All Breakpoints", "Ctrl+Shift+B", Todo),
     Sep,
-    Sub("Begin Remote Debug Session", &[Do("ActionScript 3.0", "", Todo)]),
+    Sub(
+        "Begin Remote Debug Session",
+        &[Do("ActionScript 3.0", "", Todo)],
+    ),
 ];
 
 /// Window > Workspaces and the app bar's switcher. Only Essentials is built.
-const WORKSPACES: [&str; 8] = ["Animator", "Basic", "Classic", "Debug", "Designer", "Developer", "Essentials", "Small Screen"];
+const WORKSPACES: [&str; 8] = [
+    "Animator",
+    "Basic",
+    "Classic",
+    "Debug",
+    "Designer",
+    "Developer",
+    "Essentials",
+    "Small Screen",
+];
 
 // CC Libraries is an Adobe service, so it's left out.
 const WINDOW: &[Item] = &[
@@ -524,19 +652,22 @@ const WINDOW: &[Item] = &[
     Sep,
     Sub("Extensions", &[]),
     Sep,
-    Sub("Workspaces", &[
-        Do("Animator", "", Todo),
-        Do("Basic", "", Todo),
-        Do("Classic", "", Todo),
-        Do("Debug", "", Todo),
-        Do("Designer", "", Todo),
-        Do("Developer", "", Todo),
-        Do("Essentials", "", Workspace),
-        Do("Small Screen", "", Todo),
-        Sep,
-        Do("Manage Workspaces...", "", Todo),
-        Do("Reset 'Essentials'", "", ResetWorkspace),
-    ]),
+    Sub(
+        "Workspaces",
+        &[
+            Do("Animator", "", Todo),
+            Do("Basic", "", Todo),
+            Do("Classic", "", Todo),
+            Do("Debug", "", Todo),
+            Do("Designer", "", Todo),
+            Do("Developer", "", Todo),
+            Do("Essentials", "", Workspace),
+            Do("Small Screen", "", Todo),
+            Sep,
+            Do("Manage Workspaces...", "", Todo),
+            Do("Reset 'Essentials'", "", ResetWorkspace),
+        ],
+    ),
     Do("Hide Panels", "F4", HidePanels),
     Sep,
     Documents,
@@ -569,7 +700,8 @@ const MENUS: &[(&str, &[Item])] = &[
 /// Whether `action` can run now; menus grey out the rest, as Animate does.
 pub(crate) fn enabled(ed: &Editor, action: Action) -> bool {
     let picked = !ed.selection.is_empty();
-    let lone_instance = matches!(ed.selection[..], [r] if matches!(ed.element(r), Some(Element::Instance(_))));
+    let lone_instance =
+        matches!(ed.selection[..], [r] if matches!(ed.element(r), Some(Element::Instance(_))));
     ed.home.allows(action)
         && crate::timeline::available(ed, action)
         && match action {
@@ -577,21 +709,35 @@ pub(crate) fn enabled(ed: &Editor, action: Action) -> bool {
             Undo => ed.can_undo(),
             Redo => ed.can_redo(),
             PasteInCenter | PasteInPlace => !ed.clipboard.is_empty() && ed.drawable(),
-            Cut | Copy | DeleteSelection | Duplicate | Group | Arrange(_) | Align(_) | RemoveTransform | ScaleAndRotate
-            | FlipHorizontal | FlipVertical | Rotate90Cw | Rotate90Ccw => picked,
+            Cut | Copy | DeleteSelection | Duplicate | Group | Arrange(_) | Align(_)
+            | RemoveTransform | ScaleAndRotate | FlipHorizontal | FlipVertical | Rotate90Cw
+            | Rotate90Ccw => picked,
             ConvertToSymbol => picked,
-            Ungroup => ed.selection.iter().any(|&r| matches!(ed.element(r), Some(Element::Group(_)))),
+            Ungroup => ed
+                .selection
+                .iter()
+                .any(|&r| matches!(ed.element(r), Some(Element::Group(_)))),
             // Shapes and text are as far apart as they go (arrange::broken_apart).
-            BreakApart => ed.selection.iter().any(|&r| matches!(ed.element(r), Some(Element::Group(_) | Element::Instance(_) | Element::Bitmap(_)))),
+            BreakApart => ed.selection.iter().any(|&r| {
+                matches!(
+                    ed.element(r),
+                    Some(Element::Group(_) | Element::Instance(_) | Element::Bitmap(_))
+                )
+            }),
             TraceBitmap => crate::bitmaps::traceable(ed),
             EditInPlace => lone_instance,
             AddShapeHint | RemoveAllHints => crate::tweens::hint_available(ed, action),
             EditSymbol => !ed.editing.is_empty() || lone_instance,
             // Swap Symbol swaps every selected instance; Duplicate Symbol copies one.
-            SwapSymbol => ed.selection.iter().any(|&r| matches!(ed.element(r), Some(Element::Instance(_)))),
+            SwapSymbol => ed
+                .selection
+                .iter()
+                .any(|&r| matches!(ed.element(r), Some(Element::Instance(_)))),
             DuplicateSymbol | ShowInLibrary => lone_instance,
             // First, Previous, Next and Last need another scene to go to, or a symbol to leave.
-            GoToScene(go) => matches!(go, Go::To(_)) || ed.scene_at(go) != ed.scene || !ed.editing.is_empty(),
+            GoToScene(go) => {
+                matches!(go, Go::To(_)) || ed.scene_at(go) != ed.scene || !ed.editing.is_empty()
+            }
             _ => true,
         }
 }
@@ -656,14 +802,23 @@ fn items(ui: &mut Ui, list: &[Item], ed: &Editor, picked: &mut Option<Action>) {
             }
             Scenes => {
                 for (i, scene) in ed.doc.scenes.iter().enumerate() {
-                    if check_item(ui, enabled(ed, GoToScene(Go::To(i))), &scene.name, i == ed.scene) {
+                    if check_item(
+                        ui,
+                        enabled(ed, GoToScene(Go::To(i))),
+                        &scene.name,
+                        i == ed.scene,
+                    ) {
                         *picked = Some(GoToScene(Go::To(i)));
                     }
                 }
             }
             Documents => {
                 for (i, (title, dirty)) in ed.documents().into_iter().enumerate() {
-                    let title = if dirty { format!("{title}*") } else { title.to_string() };
+                    let title = if dirty {
+                        format!("{title}*")
+                    } else {
+                        title.to_string()
+                    };
                     if check_item(ui, true, &title, i == ed.active_document()) {
                         *picked = Some(ShowDocument(i));
                     }
@@ -672,8 +827,14 @@ fn items(ui: &mut Ui, list: &[Item], ed: &Editor, picked: &mut Option<Action>) {
             Do(text, keys, action) => {
                 // While a field has the keyboard, what its keys leave to the field is greyed here too.
                 // ponytail: Animate's menus send Select All, Copy, Undo... on to the field; add that if missed.
-                let the_fields = ui.ctx().egui_wants_keyboard_input() && !crate::app::runs_while_typing(*action);
-                let resp = theme::menu_item(ui, enabled(ed, *action) && !the_fields, label(ed, text, *action), keys);
+                let the_fields =
+                    ui.ctx().egui_wants_keyboard_input() && !crate::app::runs_while_typing(*action);
+                let resp = theme::menu_item(
+                    ui,
+                    enabled(ed, *action) && !the_fields,
+                    label(ed, text, *action),
+                    keys,
+                );
                 if checked(ed, *action) {
                     theme::menu_check(ui, &resp);
                 }
@@ -687,10 +848,13 @@ fn items(ui: &mut Ui, list: &[Item], ed: &Editor, picked: &mut Option<Action>) {
 
 /// A menu item's shortcut, "Ctrl+Shift+Up" say, as modifiers and a key.
 fn parse(keys: &str) -> Option<(Modifiers, Key)> {
-    let (mods, key) = keys.rsplit_once('+').filter(|(_, key)| !key.is_empty()).unwrap_or(("", keys));
+    let (mods, key) = keys
+        .rsplit_once('+')
+        .filter(|(_, key)| !key.is_empty())
+        .unwrap_or(("", keys));
     let mut m = Modifiers::NONE;
     for part in mods.split('+').filter(|p| !p.is_empty()) {
-        m = m | match part {
+        m |= match part {
             "Ctrl" => Modifiers::COMMAND,
             "Shift" => Modifiers::SHIFT,
             "Alt" => Modifiers::ALT,
@@ -706,7 +870,9 @@ pub fn shortcuts() -> Vec<(Modifiers, Key, Action)> {
     fn walk(list: &[Item], out: &mut Vec<(Modifiers, Key, Action)>) {
         for item in list {
             match item {
-                Do(_, keys, action) if *action != Todo => out.extend(parse(keys).map(|(m, k)| (m, k, *action))),
+                Do(_, keys, action) if *action != Todo => {
+                    out.extend(parse(keys).map(|(m, k)| (m, k, *action)))
+                }
                 Sub(_, sub) => walk(sub, out),
                 _ => {}
             }
@@ -722,7 +888,11 @@ pub fn app_bar(ui: &mut Ui, ed: &mut Editor) {
     let ctx = ui.ctx().clone();
     // Empty bar space moves the window, and double-clicking it maximizes.
     let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-    let title = ui.interact(ui.max_rect(), ui.id().with("title-bar"), Sense::click_and_drag());
+    let title = ui.interact(
+        ui.max_rect(),
+        ui.id().with("title-bar"),
+        Sense::click_and_drag(),
+    );
     if title.drag_started() {
         ctx.send_viewport_cmd(ViewportCommand::StartDrag);
     }
@@ -735,7 +905,11 @@ pub fn app_bar(ui: &mut Ui, ed: &mut Editor) {
         if let Some(logo) = &ed.logo {
             ui.add(egui::Image::new((logo.id(), vec2(16.0, 16.0))).corner_radius(3));
         }
-        if theme::icon_button(ui, 24.0, ed.home.shown, true, "Home", |p, r, c| icons::paint(p, r.shrink(4.0), Icon::Home, c)).clicked() {
+        if theme::icon_button(ui, 24.0, ed.home.shown, true, "Home", |p, r, c| {
+            icons::paint(p, r.shrink(4.0), Icon::Home, c)
+        })
+        .clicked()
+        {
             crate::home::toggle(ed);
         }
         theme::menu_bar().ui(ui, |ui| {
@@ -751,15 +925,31 @@ pub fn app_bar(ui: &mut Ui, ed: &mut Editor) {
             window_buttons(ui, maximized);
             ui.add_space(12.0);
             ui.spacing_mut().item_spacing.x = 4.0;
-            let workspace = theme::icon_button(ui, 28.0, false, true, "Workspaces", |p, r, c| icons::paint(p, r.shrink(6.0), Icon::Workspace, c));
+            let workspace = theme::icon_button(ui, 28.0, false, true, "Workspaces", |p, r, c| {
+                icons::paint(p, r.shrink(6.0), Icon::Workspace, c)
+            });
             theme::dark_popup(&workspace).show(|ui| workspaces(ui, &mut picked));
-            let share = theme::icon_button(ui, 28.0, false, true, "Quick Share and Publish", |p, r, c| icons::paint(p, r.shrink(6.0), Icon::Publish, c));
+            let share = theme::icon_button(
+                ui,
+                28.0,
+                false,
+                true,
+                "Quick Share and Publish",
+                |p, r, c| icons::paint(p, r.shrink(6.0), Icon::Publish, c),
+            );
             if share.clicked() {
                 ui.data_mut(|d| d.remove::<bool>(egui::Id::new("share-publish")));
             }
             let canvas = ed.doc.is_canvas();
             theme::dark_popup(&share).show(|ui| share_and_publish(ui, &mut picked, canvas));
-            let test = theme::icon_button(ui, 28.0, false, true, "Test Movie (Ctrl+Enter)", |p, r, c| icons::paint(p, r.shrink(6.0), Icon::TestMovie, c));
+            let test = theme::icon_button(
+                ui,
+                28.0,
+                false,
+                true,
+                "Test Movie (Ctrl+Enter)",
+                |p, r, c| icons::paint(p, r.shrink(6.0), Icon::TestMovie, c),
+            );
             if test.clicked() {
                 picked = Some(TestMovie);
             }
@@ -778,9 +968,24 @@ fn workspaces(ui: &mut Ui, picked: &mut Option<Action>) {
     for name in WORKSPACES {
         let current = name == "Essentials";
         let row = theme::popup_row(ui, name, current, current);
-        let reset = Rect::from_center_size(row.rect.right_center() - vec2(16.0, 0.0), vec2(20.0, 20.0));
-        let resp = ui.interact(reset, ui.id().with(("reset", name)), if current { Sense::click() } else { Sense::hover() });
-        let color = if !current { theme::TEXT_DISABLED } else if resp.hovered() { Color32::WHITE } else { theme::TEXT_DIM };
+        let reset =
+            Rect::from_center_size(row.rect.right_center() - vec2(16.0, 0.0), vec2(20.0, 20.0));
+        let resp = ui.interact(
+            reset,
+            ui.id().with(("reset", name)),
+            if current {
+                Sense::click()
+            } else {
+                Sense::hover()
+            },
+        );
+        let color = if !current {
+            theme::TEXT_DISABLED
+        } else if resp.hovered() {
+            Color32::WHITE
+        } else {
+            theme::TEXT_DIM
+        };
         icons::paint(ui.painter(), reset.shrink(3.0), Icon::Reset, color);
         if resp.on_hover_text(format!("Reset '{name}'")).clicked() {
             *picked = Some(ResetWorkspace);
@@ -794,11 +999,19 @@ fn workspaces(ui: &mut Ui, picked: &mut Option<Action>) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         let id = ui.id().with("new-workspace");
-        let mut name = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_default();
-        ui.add(egui::TextEdit::singleline(&mut name).hint_text("Name").desired_width(176.0));
+        let mut name = ui
+            .data_mut(|d| d.get_temp::<String>(id))
+            .unwrap_or_default();
+        ui.add(
+            egui::TextEdit::singleline(&mut name)
+                .hint_text("Name")
+                .desired_width(176.0),
+        );
         ui.data_mut(|d| d.insert_temp(id, name));
         // ponytail: layouts can't be saved yet, so the button stays off.
-        theme::icon_button(ui, 24.0, false, false, "Save Workspace", |p, r, c| icons::paint(p, r.shrink(4.0), Icon::NewLayer, c));
+        theme::icon_button(ui, 24.0, false, false, "Save Workspace", |p, r, c| {
+            icons::paint(p, r.shrink(4.0), Icon::NewLayer, c)
+        });
     });
     ui.add_space(4.0);
 }
@@ -810,8 +1023,17 @@ fn share_and_publish(ui: &mut Ui, picked: &mut Option<Action>, canvas: bool) {
     ui.spacing_mut().item_spacing.y = 0.0;
     let page = egui::Id::new("share-publish");
     let chevron = |ui: &Ui, row: &egui::Response, icon: Icon, left: bool| {
-        let at = if left { row.rect.left_center() + vec2(12.0, 0.0) } else { row.rect.right_center() - vec2(14.0, 0.0) };
-        icons::paint(ui.painter(), Rect::from_center_size(at, vec2(12.0, 12.0)), icon, theme::TEXT_DIM);
+        let at = if left {
+            row.rect.left_center() + vec2(12.0, 0.0)
+        } else {
+            row.rect.right_center() - vec2(14.0, 0.0)
+        };
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(at, vec2(12.0, 12.0)),
+            icon,
+            theme::TEXT_DIM,
+        );
     };
     if !ui.data(|d| d.get_temp::<bool>(page).unwrap_or(false)) {
         let social = theme::popup_row(ui, "Social Share", false, false);
@@ -829,13 +1051,20 @@ fn share_and_publish(ui: &mut Ui, picked: &mut Option<Action>, canvas: bool) {
         ui.data_mut(|d| d.insert_temp(page, false));
     }
     ui.separator();
-    theme::popup_row(ui, if canvas { "HTML5 Canvas" } else { "SWF movie" }, true, true);
+    theme::popup_row(
+        ui,
+        if canvas { "HTML5 Canvas" } else { "SWF movie" },
+        true,
+        true,
+    );
     theme::popup_row(ui, "Video (MP4)", false, false);
     theme::popup_row(ui, "Animated GIF", false, false);
     ui.add_space(8.0);
     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
         ui.add_space(8.0);
-        let button = egui::Button::new(RichText::new("Publish").color(Color32::WHITE)).fill(theme::CTA).stroke(egui::Stroke::NONE);
+        let button = egui::Button::new(RichText::new("Publish").color(Color32::WHITE))
+            .fill(theme::CTA)
+            .stroke(egui::Stroke::NONE);
         if ui.add(button.min_size(vec2(72.0, 24.0))).clicked() {
             *picked = Some(Publish);
             ui.close();
@@ -848,19 +1077,49 @@ fn share_and_publish(ui: &mut Ui, picked: &mut Option<Action>, canvas: bool) {
 fn window_buttons(ui: &mut Ui, maximized: bool) {
     let buttons = [
         (Icon::WinClose, "Close", ViewportCommand::Close),
-        (if maximized { Icon::WinRestore } else { Icon::WinMaximize }, if maximized { "Restore Down" } else { "Maximize" }, ViewportCommand::Maximized(!maximized)),
-        (Icon::WinMinimize, "Minimize", ViewportCommand::Minimized(true)),
+        (
+            if maximized {
+                Icon::WinRestore
+            } else {
+                Icon::WinMaximize
+            },
+            if maximized {
+                "Restore Down"
+            } else {
+                "Maximize"
+            },
+            ViewportCommand::Maximized(!maximized),
+        ),
+        (
+            Icon::WinMinimize,
+            "Minimize",
+            ViewportCommand::Minimized(true),
+        ),
     ];
     for (icon, tip, command) in buttons {
-        let (rect, resp) = ui.allocate_exact_size(vec2(46.0, ui.available_height()), Sense::click());
+        let (rect, resp) =
+            ui.allocate_exact_size(vec2(46.0, ui.available_height()), Sense::click());
         let close = icon == Icon::WinClose;
         if resp.hovered() {
-            let hover = if close { theme::CLOSE_HOVER } else { Color32::from_white_alpha(20) };
+            let hover = if close {
+                theme::CLOSE_HOVER
+            } else {
+                Color32::from_white_alpha(20)
+            };
             ui.painter().rect_filled(rect, 0.0, hover);
         }
-        let color = if close && resp.hovered() { Color32::WHITE } else { theme::TEXT };
+        let color = if close && resp.hovered() {
+            Color32::WHITE
+        } else {
+            theme::TEXT
+        };
         // At 18 px the glyphs are on whole pixels: 10 px, in 1 px lines.
-        icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), icon, color);
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(rect.center(), vec2(18.0, 18.0)),
+            icon,
+            color,
+        );
         if resp.on_hover_text(tip).clicked() {
             ui.ctx().send_viewport_cmd(command);
         }
@@ -871,10 +1130,14 @@ fn window_buttons(ui: &mut Ui, maximized: bool) {
 /// within a few pixels of an edge shows a resize cursor, and pressing starts
 /// the resize.
 pub fn window_resize(ctx: &egui::Context) {
-    if ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)) {
+    if ctx.input(|i| {
+        i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)
+    }) {
         return;
     }
-    let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) else { return };
+    let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) else {
+        return;
+    };
     let r = ctx.viewport_rect();
     let edge = 4.0;
     let (west, east) = (pos.x < r.left() + edge, pos.x > r.right() - edge);
@@ -919,27 +1182,53 @@ mod tests {
         MENUS.iter().for_each(|(_, menu)| all(menu, &mut list));
         let mut seen = std::collections::HashMap::new();
         for item in list {
-            let Do(label, keys, action) = item else { continue };
+            let Do(label, keys, action) = item else {
+                continue;
+            };
             if keys.is_empty() {
                 continue;
             }
             let (mods, key) = parse(keys).unwrap_or_else(|| panic!("{label}: can't read {keys:?}"));
-            if let Some((other, other_action)) = seen.insert((mods.command, mods.shift, mods.alt, key), (*label, *action)) {
+            if let Some((other, other_action)) =
+                seen.insert((mods.command, mods.shift, mods.alt, key), (*label, *action))
+            {
                 assert_eq!(other_action, *action, "{keys} is both {other} and {label}");
             }
         }
-        assert_eq!(parse("Ctrl+Shift+Up"), Some((Modifiers::COMMAND | Modifiers::SHIFT, Key::ArrowUp)));
+        assert_eq!(
+            parse("Ctrl+Shift+Up"),
+            Some((Modifiers::COMMAND | Modifiers::SHIFT, Key::ArrowUp))
+        );
         assert_eq!(parse("Ctrl+-"), Some((Modifiers::COMMAND, Key::Minus)));
         assert_eq!(parse("Page Down"), Some((Modifiers::NONE, Key::PageDown)));
         assert_eq!(parse("Shift+,"), Some((Modifiers::SHIFT, Key::Comma)));
-        assert!(shortcuts().contains(&(Modifiers::COMMAND | Modifiers::ALT, Key::Num8, AlignToStage)));
-        assert!(!shortcuts().iter().any(|&(_, _, a)| a == Todo), "greyed items have no working key");
+        assert!(shortcuts().contains(&(
+            Modifiers::COMMAND | Modifiers::ALT,
+            Key::Num8,
+            AlignToStage
+        )));
+        assert!(
+            !shortcuts().iter().any(|&(_, _, a)| a == Todo),
+            "greyed items have no working key"
+        );
     }
 
     // Elements of the tween fixture's frame 1.
-    const BLINK: ElementRef = ElementRef { layer: 0, keyframe: 0, element: 0 };
-    const BALL: ElementRef = ElementRef { layer: 1, keyframe: 0, element: 0 };
-    const BACKGROUND: ElementRef = ElementRef { layer: 2, keyframe: 0, element: 0 };
+    const BLINK: ElementRef = ElementRef {
+        layer: 0,
+        keyframe: 0,
+        element: 0,
+    };
+    const BALL: ElementRef = ElementRef {
+        layer: 1,
+        keyframe: 0,
+        element: 0,
+    };
+    const BACKGROUND: ElementRef = ElementRef {
+        layer: 2,
+        keyframe: 0,
+        element: 0,
+    };
 
     #[test]
     fn right_clicking_the_stage_opens_its_menu_on_what_was_clicked() {
@@ -954,7 +1243,12 @@ mod tests {
             h.hover_at(at);
             h.step();
             for pressed in [true, false] {
-                h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+                h.event(egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Secondary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                });
                 h.step();
             }
             h.run();
@@ -963,7 +1257,10 @@ mod tests {
         // On the shape: it's selected, and the menu is the selection's, without the symbol items.
         right_click(&mut h, (150.0, 125.0));
         assert_eq!(h.state().selection.len(), 1);
-        assert!(h.query_by_label("Delete Delete").is_some() && h.query_by_label("Edit in Place").is_none());
+        assert!(
+            h.query_by_label("Delete Delete").is_some()
+                && h.query_by_label("Edit in Place").is_none()
+        );
         h.get_by_label("Convert to Symbol... F8").click();
         h.run();
         assert!(h.state().convert.is_some());
@@ -984,7 +1281,10 @@ mod tests {
 
         // On empty stage: the stage's own menu.
         right_click(&mut h, (400.0, 300.0));
-        assert!(h.query_by_label("Document... Ctrl+J").is_some() && h.query_by_label("Cut Ctrl+X").is_none());
+        assert!(
+            h.query_by_label("Document... Ctrl+J").is_some()
+                && h.query_by_label("Cut Ctrl+X").is_none()
+        );
     }
 
     /// stage_menu.png: the stage's context menu on a symbol instance, its Arrange submenu open.
@@ -1000,7 +1300,12 @@ mod tests {
         h.hover_at(at);
         h.step();
         for pressed in [true, false] {
-            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
             h.step();
         }
         h.run();
@@ -1078,7 +1383,10 @@ mod tests {
         h.get_by_label("Go To ⏵").hover();
         // The submenu opens after a hover delay, repainting meanwhile.
         h.run_steps(10);
-        assert!(h.get_by_label("Scene 1").accesskit_node().is_disabled(), "Home hides the scenes");
+        assert!(
+            h.get_by_label("Scene 1").accesskit_node().is_disabled(),
+            "Home hides the scenes"
+        );
         h.key_press(egui::Key::Escape);
         h.run();
         h.get_by_label("Window").click();

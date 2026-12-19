@@ -3,12 +3,12 @@
 //! sweeps and erases on release, on every layer unless "Erase on active layer"
 //! is on.
 
-use eframe::egui::{
-    self, Color32, CursorIcon, Painter, PointerButton, Rect, Response, Stroke, StrokeKind, Ui, Vec2,
-};
 use animx_core::doc::{Element, LayerKind, Point, Shape};
 use animx_core::erase::{self, Area, Target, Tip};
 use animx_core::hit::ElementRef;
+use eframe::egui::{
+    self, Color32, CursorIcon, Painter, PointerButton, Rect, Response, Stroke, StrokeKind, Ui, Vec2,
+};
 
 use crate::app::Editor;
 use crate::stage::{local_point, screen_point};
@@ -26,7 +26,13 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub(crate) const ALL: [Mode; 5] = [Mode::Normal, Mode::Fills, Mode::Lines, Mode::SelectedFills, Mode::Inside];
+    pub(crate) const ALL: [Mode; 5] = [
+        Mode::Normal,
+        Mode::Fills,
+        Mode::Lines,
+        Mode::SelectedFills,
+        Mode::Inside,
+    ];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
@@ -56,14 +62,23 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        State { mode: Mode::Normal, tip: Tip::Round, size: 10.0, faucet: false, active_layer: false, points: Vec::new() }
+        State {
+            mode: Mode::Normal,
+            tip: Tip::Round,
+            size: 10.0,
+            faucet: false,
+            active_layer: false,
+            points: Vec::new(),
+        }
     }
 }
 
 /// Pointer input on the stage while this tool is active. `stage` is the
 /// stage's screen rectangle.
 pub fn input(ui: &Ui, ed: &mut Editor, resp: &Response, stage: Rect) {
-    let pointer = resp.interact_pointer_pos().map(|pos| local_point(ed, stage, pos));
+    let pointer = resp
+        .interact_pointer_pos()
+        .map(|pos| local_point(ed, stage, pos));
     // A drag that another tool took over leaves no sweep behind.
     if !resp.dragged() && !resp.drag_stopped() {
         ed.eraser.points.clear();
@@ -115,22 +130,42 @@ pub fn overlay(p: &Painter, ed: &Editor, stage: Rect) {
     // What the drag has swept so far takes the stage color until it's erased on release.
     if p.ctx().input(|i| i.pointer.primary_down()) {
         let [r, g, b, a] = ed.doc.background.map(|c| (c * 255.0).round() as u8);
-        let (color, on_stage) = (Color32::from_rgba_unmultiplied(r, g, b, a), p.with_clip_rect(stage));
+        let (color, on_stage) = (
+            Color32::from_rgba_unmultiplied(r, g, b, a),
+            p.with_clip_rect(stage),
+        );
         for poly in swept(ed, &s.points) {
-            let corners = poly.into_iter().map(|q| screen_point(ed, stage, q)).collect();
+            let corners = poly
+                .into_iter()
+                .map(|q| screen_point(ed, stage, q))
+                .collect();
             on_stage.add(egui::Shape::convex_polygon(corners, color, Stroke::NONE));
         }
     }
-    let Some(pos) = p.ctx().pointer_hover_pos().filter(|&q| p.clip_rect().contains(q)) else { return };
+    let Some(pos) = p
+        .ctx()
+        .pointer_hover_pos()
+        .filter(|&q| p.clip_rect().contains(q))
+    else {
+        return;
+    };
     if s.faucet {
         return;
     }
     // A black outline with a white halo, to show on any color.
     let radius = s.size * ed.zoom / 2.0;
-    for stroke in [Stroke::new(3.0, Color32::from_white_alpha(160)), Stroke::new(1.0, Color32::BLACK)] {
+    for stroke in [
+        Stroke::new(3.0, Color32::from_white_alpha(160)),
+        Stroke::new(1.0, Color32::BLACK),
+    ] {
         match s.tip {
             Tip::Round => p.circle_stroke(pos, radius, stroke),
-            Tip::Square => p.rect_stroke(Rect::from_center_size(pos, Vec2::splat(2.0 * radius)), 0.0, stroke, StrokeKind::Middle),
+            Tip::Square => p.rect_stroke(
+                Rect::from_center_size(pos, Vec2::splat(2.0 * radius)),
+                0.0,
+                stroke,
+                StrokeKind::Middle,
+            ),
         };
     }
 }
@@ -142,18 +177,38 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
         widgets::row(ui, |ui| {
             widgets::label(ui, "Mode", widgets::WORD_W);
             let modes: Vec<_> = Mode::ALL.iter().map(|&m| (m, m.name(), true)).collect();
-            if let Some(mode) = widgets::pick(ui, "Eraser mode", s.mode, &modes, ui.available_width() - 4.0) {
+            if let Some(mode) = widgets::pick(
+                ui,
+                "Eraser mode",
+                s.mode,
+                &modes,
+                ui.available_width() - 4.0,
+            ) {
                 s.mode = mode;
             }
         });
         widgets::row(ui, |ui| {
             widgets::label(ui, "Shape", widgets::WORD_W);
-            let round = theme::icon_button(ui, theme::ICON_BUTTON, s.tip == Tip::Round, true, "Round", |p, r, c| {
-                p.circle_filled(r.center(), 5.0, c);
-            });
-            let square = theme::icon_button(ui, theme::ICON_BUTTON, s.tip == Tip::Square, true, "Square", |p, r, c| {
-                p.rect_filled(Rect::from_center_size(r.center(), Vec2::splat(9.0)), 0.0, c);
-            });
+            let round = theme::icon_button(
+                ui,
+                theme::ICON_BUTTON,
+                s.tip == Tip::Round,
+                true,
+                "Round",
+                |p, r, c| {
+                    p.circle_filled(r.center(), 5.0, c);
+                },
+            );
+            let square = theme::icon_button(
+                ui,
+                theme::ICON_BUTTON,
+                s.tip == Tip::Square,
+                true,
+                "Square",
+                |p, r, c| {
+                    p.rect_filled(Rect::from_center_size(r.center(), Vec2::splat(9.0)), 0.0, c);
+                },
+            );
             if round.clicked() {
                 s.tip = Tip::Round;
             }
@@ -168,8 +223,13 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
         if widgets::slider(ui, "Size slider", &mut s.size, 1.0..=200.0).changed() {
             s.size = s.size.round();
         }
-        widgets::row(ui, |ui| widgets::checkbox(ui, &mut s.faucet, "Faucet").on_hover_text("Click a stroke or fill to delete all of it"));
-        widgets::row(ui, |ui| widgets::checkbox(ui, &mut s.active_layer, "Erase on active layer"));
+        widgets::row(ui, |ui| {
+            widgets::checkbox(ui, &mut s.faucet, "Faucet")
+                .on_hover_text("Click a stroke or fill to delete all of it")
+        });
+        widgets::row(ui, |ui| {
+            widgets::checkbox(ui, &mut s.active_layer, "Erase on active layer")
+        });
     });
 }
 
@@ -179,7 +239,10 @@ pub fn options(ui: &mut Ui, ed: &mut Editor) {
 fn swept(ed: &Editor, points: &[Point]) -> Vec<Vec<Point>> {
     let on_stage: Vec<Point> = points.iter().map(|&p| ed.to_scene(p)).collect();
     let mut polys = erase::sweep(&on_stage, ed.eraser.tip, ed.eraser.size);
-    polys.iter_mut().flatten().for_each(|p| *p = ed.to_local(*p));
+    polys
+        .iter_mut()
+        .flatten()
+        .for_each(|p| *p = ed.to_local(*p));
     polys
 }
 
@@ -211,7 +274,9 @@ fn faucet(ed: &mut Editor, p: Point) {
     // A few screen pixels of slack, measured in the edited timeline, which may be a scaled symbol.
     let (a, b) = (ed.to_local((0.0, 0.0)), ed.to_local((3.0 / ed.zoom, 0.0)));
     let tolerance = (b.0 - a.0).hypot(b.1 - a.1);
-    let hit = targets(ed, false).into_iter().find_map(|(r, mut s)| erase::faucet(&mut s, p, tolerance).then_some((r, s)));
+    let hit = targets(ed, false)
+        .into_iter()
+        .find_map(|(r, mut s)| erase::faucet(&mut s, p, tolerance).then_some((r, s)));
     commit(ed, hit.into_iter().collect());
 }
 
@@ -221,14 +286,19 @@ fn targets(ed: &Editor, selected_only: bool) -> Vec<(ElementRef, Shape)> {
     // Shown, unlocked normal layers: guides and masks don't show on stage.
     let reached = |l: usize| {
         let layer = &layers[l];
-        layer.kind == LayerKind::Normal && layer.visible() && !layer.locked() && (l == ed.layer || !ed.eraser.active_layer)
+        layer.kind == LayerKind::Normal
+            && layer.visible()
+            && !layer.locked()
+            && (l == ed.layer || !ed.eraser.active_layer)
     };
     let shape = |r: &ElementRef| match &layers[r.layer].frames[r.keyframe].elements[r.element] {
         Element::Shape(s) => Some(s.clone()),
         _ => None,
     };
     let all = ed.all_elements().into_iter().rev();
-    all.filter(|r| reached(r.layer) && (!selected_only || ed.selection.contains(r))).filter_map(|r| Some((r, shape(&r)?))).collect()
+    all.filter(|r| reached(r.layer) && (!selected_only || ed.selection.contains(r)))
+        .filter_map(|r| Some((r, shape(&r)?)))
+        .collect()
 }
 
 /// Writes erased shapes back as one undo step, deleting those erased away.
@@ -249,11 +319,16 @@ fn commit(ed: &mut Editor, erased: Vec<(ElementRef, Shape)>) {
     // Highest index first, so earlier removals don't shift later ones. The selection follows.
     gone.sort_by_key(|r| std::cmp::Reverse(r.element));
     for r in &gone {
-        ed.timeline_mut().layers[r.layer].frames[r.keyframe].elements.remove(r.element);
+        ed.timeline_mut().layers[r.layer].frames[r.keyframe]
+            .elements
+            .remove(r.element);
     }
     ed.selection.retain(|r| !gone.contains(r));
     for r in &mut ed.selection {
-        r.element -= gone.iter().filter(|g| (g.layer, g.keyframe) == (r.layer, r.keyframe) && g.element < r.element).count();
+        r.element -= gone
+            .iter()
+            .filter(|g| (g.layer, g.keyframe) == (r.layer, r.keyframe) && g.element < r.element)
+            .count();
     }
 }
 
@@ -289,8 +364,14 @@ mod tests {
 
         // Down through the middle: a 20 px stripe, outline and fill.
         mouse_drag(&mut h, (150.0, 80.0), (150.0, 170.0));
-        assert!(!ink_at(&h, (150.0, 125.0)) && !ink_at(&h, (150.0, 100.0)), "erased");
-        assert!(ink_at(&h, (130.0, 125.0)) && ink_at(&h, (170.0, 100.0)), "either side stays");
+        assert!(
+            !ink_at(&h, (150.0, 125.0)) && !ink_at(&h, (150.0, 100.0)),
+            "erased"
+        );
+        assert!(
+            ink_at(&h, (130.0, 125.0)) && ink_at(&h, (170.0, 100.0)),
+            "either side stays"
+        );
         assert_eq!(h.state().all_elements().len(), 1);
         undo(&mut h);
         assert!(ink_at(&h, (150.0, 125.0)), "one undo step puts it back");
@@ -303,9 +384,15 @@ mod tests {
         // The faucet deletes the fill around the dot, then the whole outline.
         h.state_mut().eraser.faucet = true;
         mouse_click(&mut h, (120.0, 125.0));
-        assert!(!ink_at(&h, (120.0, 125.0)) && ink_at(&h, (100.0, 125.0)), "the fill goes, the outline stays");
+        assert!(
+            !ink_at(&h, (120.0, 125.0)) && ink_at(&h, (100.0, 125.0)),
+            "the fill goes, the outline stays"
+        );
         mouse_click(&mut h, (100.0, 125.0));
-        assert!(h.state().all_elements().is_empty(), "nothing left: the shape is gone");
+        assert!(
+            h.state().all_elements().is_empty(),
+            "nothing left: the shape is gone"
+        );
     }
 
     #[test]
@@ -321,12 +408,18 @@ mod tests {
         let across = |h: &mut Harness<'_, Editor>| mouse_drag(h, (150.0, 80.0), (150.0, 270.0));
 
         across(&mut h);
-        assert!(!ink_at(&h, (150.0, 125.0)) && !ink_at(&h, (150.0, 225.0)), "every layer, as in Animate");
+        assert!(
+            !ink_at(&h, (150.0, 125.0)) && !ink_at(&h, (150.0, 225.0)),
+            "every layer, as in Animate"
+        );
         undo(&mut h);
 
         h.state_mut().eraser.active_layer = true;
         across(&mut h);
-        assert!(ink_at(&h, (150.0, 125.0)) && !ink_at(&h, (150.0, 225.0)), "only the active layer");
+        assert!(
+            ink_at(&h, (150.0, 125.0)) && !ink_at(&h, (150.0, 225.0)),
+            "only the active layer"
+        );
         undo(&mut h);
         h.state_mut().eraser.active_layer = false;
 
@@ -337,7 +430,10 @@ mod tests {
         h.state_mut().tool = Tool::Eraser;
         h.state_mut().eraser.mode = Mode::SelectedFills;
         across(&mut h);
-        assert!(!ink_at(&h, (150.0, 125.0)) && ink_at(&h, (150.0, 100.0)), "its fill, not its outline");
+        assert!(
+            !ink_at(&h, (150.0, 125.0)) && ink_at(&h, (150.0, 100.0)),
+            "its fill, not its outline"
+        );
         assert!(ink_at(&h, (150.0, 225.0)), "not the other rectangle");
 
         // Erasing a whole shape deletes it, and the selection follows what it held.
@@ -345,15 +441,32 @@ mod tests {
         mouse_drag(&mut h, (100.0, 300.0), (200.0, 330.0));
         h.state_mut().tool = Tool::Selection;
         mouse_click(&mut h, (150.0, 315.0));
-        assert_eq!(h.state().selection, [ElementRef { layer: 1, keyframe: 0, element: 1 }]);
+        assert_eq!(
+            h.state().selection,
+            [ElementRef {
+                layer: 1,
+                keyframe: 0,
+                element: 1
+            }]
+        );
         h.state_mut().tool = Tool::Eraser;
         h.state_mut().eraser.mode = Mode::Normal;
         h.state_mut().eraser.size = 120.0;
         mouse_click(&mut h, (150.0, 125.0));
         let ed = h.state();
         assert_eq!(ed.all_elements().len(), 2, "the lower rectangle is gone");
-        assert_eq!(ed.selection, [ElementRef { layer: 1, keyframe: 0, element: 0 }]);
-        assert_eq!(hit::hit_test(&ed.doc, ed.timeline(), ed.frame, (150.0, 315.0), 0.0), Some(ed.selection[0]));
+        assert_eq!(
+            ed.selection,
+            [ElementRef {
+                layer: 1,
+                keyframe: 0,
+                element: 0
+            }]
+        );
+        assert_eq!(
+            hit::hit_test(&ed.doc, ed.timeline(), ed.frame, (150.0, 315.0), 0.0),
+            Some(ed.selection[0])
+        );
     }
 
     #[test]
@@ -363,7 +476,11 @@ mod tests {
         mouse_drag(&mut h, (100.0, 100.0), (300.0, 150.0));
         h.state_mut().tool = Tool::Eraser;
         // The last stretch of a fast drag arrives in the same frame as the release.
-        let (a, b, c) = (on_stage(&h, (80.0, 125.0)), on_stage(&h, (150.0, 125.0)), on_stage(&h, (280.0, 125.0)));
+        let (a, b, c) = (
+            on_stage(&h, (80.0, 125.0)),
+            on_stage(&h, (150.0, 125.0)),
+            on_stage(&h, (280.0, 125.0)),
+        );
         h.hover_at(a);
         h.step();
         h.drag_at(a);
@@ -383,8 +500,11 @@ mod tests {
         mouse_drag(&mut h, (100.0, 100.0), (200.0, 150.0));
         h.state_mut().tool = Tool::Eraser;
         let (a, b) = (on_stage(&h, (150.0, 80.0)), on_stage(&h, (150.0, 170.0)));
-        let right = |pos, pressed| {
-            egui::Event::PointerButton { pos, button: PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE }
+        let right = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
         };
         h.hover_at(a);
         h.step();
@@ -404,7 +524,16 @@ mod tests {
         let line = animx_core::draw::line((100.0, 100.0), (300.0, 100.0), ed.stroke());
         ed.add_shape(line);
         let all = ed.all_elements();
-        let r = symbols::convert_to_symbol(&mut ed.doc, 0, 0, &all, "Line", SymbolKind::Graphic, (100.0, 100.0)).unwrap();
+        let r = symbols::convert_to_symbol(
+            &mut ed.doc,
+            0,
+            0,
+            &all,
+            "Line",
+            SymbolKind::Graphic,
+            (100.0, 100.0),
+        )
+        .unwrap();
         // A quarter size: on stage the line runs from (100, 100) to (150, 100).
         if let Some(Element::Instance(i)) = ed.element_mut(r) {
             (i.matrix.a, i.matrix.d) = (0.25, 0.25);
@@ -415,7 +544,10 @@ mod tests {
         // Two and a half screen pixels below it, within the usual few pixels of slack.
         let below = 100.0 + 2.5 / h.state().zoom;
         mouse_click(&mut h, (125.0, below));
-        assert!(h.state().all_elements().is_empty(), "the faucet took the line");
+        assert!(
+            h.state().all_elements().is_empty(),
+            "the faucet took the line"
+        );
     }
 
     #[test]
@@ -454,7 +586,16 @@ mod tests {
         mouse_drag(&mut h, (100.0, 100.0), (200.0, 150.0));
         let ed = h.state_mut();
         let all = ed.all_elements();
-        let r = symbols::convert_to_symbol(&mut ed.doc, 0, 0, &all, "Box", SymbolKind::Graphic, (100.0, 100.0)).unwrap();
+        let r = symbols::convert_to_symbol(
+            &mut ed.doc,
+            0,
+            0,
+            &all,
+            "Box",
+            SymbolKind::Graphic,
+            (100.0, 100.0),
+        )
+        .unwrap();
         // Doubled from its registration point: on stage the box covers 100..300 × 100..200.
         if let Some(Element::Instance(i)) = ed.element_mut(r) {
             (i.matrix.a, i.matrix.d) = (2.0, 2.0);
@@ -465,8 +606,14 @@ mod tests {
 
         // 20 px across on stage is 10 px across in the symbol, around its (50, 25).
         mouse_click(&mut h, (200.0, 150.0));
-        assert!(!ink_at(&h, (50.0, 25.0)) && !ink_at(&h, (50.0, 21.0)), "erased");
-        assert!(ink_at(&h, (50.0, 18.0)) && ink_at(&h, (40.0, 25.0)), "only within the eraser's outline");
+        assert!(
+            !ink_at(&h, (50.0, 25.0)) && !ink_at(&h, (50.0, 21.0)),
+            "erased"
+        );
+        assert!(
+            ink_at(&h, (50.0, 18.0)) && ink_at(&h, (40.0, 25.0)),
+            "only within the eraser's outline"
+        );
 
         // The faucet takes the fill, then the outline: the emptied shape leaves the symbol, not the scene.
         h.state_mut().eraser.faucet = true;
@@ -475,14 +622,21 @@ mod tests {
         mouse_click(&mut h, (100.0, 150.0));
         let ed = h.state();
         assert!(ed.all_elements().is_empty());
-        assert_eq!(ed.doc.scenes[0].layers[0].frames[0].elements.len(), 1, "the instance stays");
+        assert_eq!(
+            ed.doc.scenes[0].layers[0].frames[0].elements.len(),
+            1,
+            "the instance stays"
+        );
     }
 
     /// Writes target/screenshots/eraser.png: a stripe erased, another being dragged.
     #[test]
     #[ignore = "needs a GPU adapter; run with --ignored"]
     fn eraser_screenshot() {
-        let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).wgpu().build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1600.0, 900.0))
+            .wgpu()
+            .build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.state_mut().new_document(550.0, 400.0, 24.0);
         h.run();
         h.state_mut().tool = Tool::Rectangle;

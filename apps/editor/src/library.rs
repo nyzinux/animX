@@ -4,8 +4,11 @@
 
 use std::collections::HashMap;
 
-use eframe::egui::{self, Align2, Color32, FontId, Id, Margin, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2};
 use animx_core::doc::{Document, Element, Extra, SymbolKind};
+use eframe::egui::{
+    self, Align2, Color32, FontId, Id, Margin, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui,
+    WidgetInfo, WidgetType, pos2, vec2,
+};
 
 use crate::app::Editor;
 use crate::icons::{self, Icon};
@@ -23,7 +26,9 @@ pub fn kind_icon(kind: SymbolKind) -> Icon {
 /// item clicked last.
 pub(crate) fn selected(ed: &Editor) -> Vec<String> {
     match &ed.library_selection {
-        Some(last) if ed.library_selected.contains(last) => ed.library_selected.iter().cloned().collect(),
+        Some(last) if ed.library_selected.contains(last) => {
+            ed.library_selected.iter().cloned().collect()
+        }
         Some(last) => vec![last.clone()],
         None => Vec::new(),
     }
@@ -45,7 +50,10 @@ fn click(ed: &mut Editor, path: &str, mods: egui::Modifiers, order: &[String]) {
     if mods.shift
         && let Some(anchor) = anchor
     {
-        let (a, b) = (order.iter().position(|p| *p == anchor), order.iter().position(|p| p == path));
+        let (a, b) = (
+            order.iter().position(|p| *p == anchor),
+            order.iter().position(|p| p == path),
+        );
         if let (Some(a), Some(b)) = (a, b) {
             let range = &order[a.min(b)..=a.max(b)];
             if !mods.command {
@@ -103,7 +111,11 @@ fn split(path: &str) -> (&str, &str) {
 
 /// What the model doesn't read of the item at `path`: its linkage, dates...
 fn item_extra<'a>(doc: &'a Document, path: &str) -> Option<&'a Extra> {
-    doc.library.get(path).map(|s| &s.extra).or_else(|| doc.bitmap(path).map(|b| &b.extra)).or_else(|| doc.sounds.get(path).map(|s| &s.extra))
+    doc.library
+        .get(path)
+        .map(|s| &s.extra)
+        .or_else(|| doc.bitmap(path).map(|b| &b.extra))
+        .or_else(|| doc.sounds.get(path).map(|s| &s.extra))
 }
 
 /// When the item at `path` changed, in seconds: a symbol's edit, a bitmap's import.
@@ -119,7 +131,13 @@ struct Row {
 }
 
 /// The columns, and how wide each is (Name takes what's left, at least 120).
-const COLUMNS: [(&str, f32); 5] = [("Name", 0.0), ("Linkage", 90.0), ("Use Count", 70.0), ("Date Modified", 120.0), ("Type", 80.0)];
+const COLUMNS: [(&str, f32); 5] = [
+    ("Name", 0.0),
+    ("Linkage", 90.0),
+    ("Use Count", 70.0),
+    ("Date Modified", 120.0),
+    ("Type", 80.0),
+];
 
 /// How the list is sorted: a column, and whether it runs backwards.
 #[derive(Clone, Copy, Default)]
@@ -147,7 +165,11 @@ fn use_counts(doc: &Document) -> HashMap<String, usize> {
         }
     }
     let mut counts = HashMap::new();
-    for tl in doc.scenes.iter().chain(doc.library.values().map(|s| &s.timeline)) {
+    for tl in doc
+        .scenes
+        .iter()
+        .chain(doc.library.values().map(|s| &s.timeline))
+    {
         for key in tl.layers.iter().flat_map(|l| &l.frames) {
             walk(&key.elements, &mut counts);
             if let Some(s) = key.sound() {
@@ -160,7 +182,9 @@ fn use_counts(doc: &Document) -> HashMap<String, usize> {
 
 /// "MM/DD/YYYY hh:mm" (UTC) for XFL's lastModified seconds.
 fn date(seconds: &str) -> String {
-    let Ok(s) = seconds.parse::<i64>() else { return String::new() };
+    let Ok(s) = seconds.parse::<i64>() else {
+        return String::new();
+    };
     // Days since 1970 to a civil date (Howard Hinnant's algorithm).
     let (days, rest) = (s.div_euclid(86400), s.rem_euclid(86400));
     let z = days + 719468;
@@ -182,32 +206,78 @@ fn rows(ed: &Editor, sort: Sort, uses: &HashMap<String, usize>) -> Vec<Row> {
     let folders = folders(doc);
     let cell = |path: &str, kind: Option<Kind>| -> String {
         match sort.column {
-            1 => item_extra(doc, path).and_then(|e| e.get("linkageClassName")).unwrap_or_default().to_lowercase(),
+            1 => item_extra(doc, path)
+                .and_then(|e| e.get("linkageClassName"))
+                .unwrap_or_default()
+                .to_lowercase(),
             2 => format!("{:010}", uses.get(path).copied().unwrap_or(0)),
-            3 => format!("{:020}", modified(doc, path).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0)),
+            3 => format!(
+                "{:020}",
+                modified(doc, path)
+                    .and_then(|v| v.parse::<i64>().ok())
+                    .unwrap_or(0)
+            ),
             4 => kind_name(kind).to_string(),
             _ => split(path).1.to_lowercase(),
         }
     };
-    let mut items: Vec<(String, Option<Kind>)> = folders.iter().map(|f| (f.clone(), None)).collect();
-    items.extend(doc.library.iter().map(|(name, s)| (name.clone(), Some(Kind::Symbol(s.kind)))));
+    let mut items: Vec<(String, Option<Kind>)> =
+        folders.iter().map(|f| (f.clone(), None)).collect();
+    items.extend(
+        doc.library
+            .iter()
+            .map(|(name, s)| (name.clone(), Some(Kind::Symbol(s.kind)))),
+    );
     items.extend(doc.bitmaps().map(|b| (b.name.clone(), Some(Kind::Bitmap))));
-    items.extend(doc.sounds.keys().map(|name| (name.clone(), Some(Kind::Sound))));
+    items.extend(
+        doc.sounds
+            .keys()
+            .map(|name| (name.clone(), Some(Kind::Sound))),
+    );
     let order = |a: &(String, Option<Kind>), b: &(String, Option<Kind>)| {
-        let o = (cell(&a.0, a.1), split(&a.0).1.to_lowercase()).cmp(&(cell(&b.0, b.1), split(&b.0).1.to_lowercase()));
+        let o = (cell(&a.0, a.1), split(&a.0).1.to_lowercase())
+            .cmp(&(cell(&b.0, b.1), split(&b.0).1.to_lowercase()));
         if sort.descending { o.reverse() } else { o }
     };
     let search = ed.library_search.trim().to_lowercase();
     if !search.is_empty() {
-        let linkage = |p: &str| item_extra(doc, p).and_then(|e| e.get("linkageClassName")).unwrap_or_default().to_lowercase();
-        let mut found: Vec<_> = items.into_iter().filter(|(p, k)| k.is_some() && (split(p).1.to_lowercase().contains(&search) || linkage(p).contains(&search))).collect();
+        let linkage = |p: &str| {
+            item_extra(doc, p)
+                .and_then(|e| e.get("linkageClassName"))
+                .unwrap_or_default()
+                .to_lowercase()
+        };
+        let mut found: Vec<_> = items
+            .into_iter()
+            .filter(|(p, k)| {
+                k.is_some()
+                    && (split(p).1.to_lowercase().contains(&search) || linkage(p).contains(&search))
+            })
+            .collect();
         found.sort_by(order);
-        return found.into_iter().map(|(path, kind)| Row { path, depth: 0, kind }).collect();
+        return found
+            .into_iter()
+            .map(|(path, kind)| Row {
+                path,
+                depth: 0,
+                kind,
+            })
+            .collect();
     }
     items.sort_by(order);
-    fn add(items: &[(String, Option<Kind>)], parent: &str, depth: usize, ed: &Editor, out: &mut Vec<Row>) {
+    fn add(
+        items: &[(String, Option<Kind>)],
+        parent: &str,
+        depth: usize,
+        ed: &Editor,
+        out: &mut Vec<Row>,
+    ) {
         for (path, kind) in items.iter().filter(|(p, _)| split(p).0 == parent) {
-            out.push(Row { path: path.clone(), depth, kind: *kind });
+            out.push(Row {
+                path: path.clone(),
+                depth,
+                kind: *kind,
+            });
             if kind.is_none() && ed.library_open.contains(path) {
                 add(items, path, depth + 1, ed, out);
             }
@@ -221,29 +291,69 @@ fn rows(ed: &Editor, sort: Sort, uses: &HashMap<String, usize>) -> Vec<Row> {
 pub fn panel(ui: &mut Ui, ed: &mut Editor) {
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     let uses = use_counts(&ed.doc);
-    let item_count = ed.doc.library.len() + ed.doc.bitmaps().count() + ed.doc.sounds.len() + folders(&ed.doc).len();
+    let item_count = ed.doc.library.len()
+        + ed.doc.bitmaps().count()
+        + ed.doc.sounds.len()
+        + folders(&ed.doc).len();
 
     // Document row: the library shown (this document's), Pin and New Library Panel.
-    egui::Frame::NONE.inner_margin(Margin { left: 8, right: 4, top: 3, bottom: 3 }).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let title = ed.title.clone();
-            crate::widgets::pick(ui, "Library document", 0, &[(0, title.as_str(), true)], ui.available_width() - 52.0);
-            // ponytail: it shows the document in front's library only; Animate's lists the other
-            // open documents' too, to show one of those without switching, and Pin keeps one shown.
-            theme::icon_button(ui, theme::ICON_BUTTON, false, false, "Pin current library", |p, r, c| icons::paint(p, r.shrink(3.0), Icon::Pin, c));
-            theme::icon_button(ui, theme::ICON_BUTTON, false, false, "New library panel", |p, r, c| icons::paint(p, r.shrink(3.0), Icon::NewLibrary, c));
+    egui::Frame::NONE
+        .inner_margin(Margin {
+            left: 8,
+            right: 4,
+            top: 3,
+            bottom: 3,
+        })
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let title = ed.title.clone();
+                crate::widgets::pick(
+                    ui,
+                    "Library document",
+                    0,
+                    &[(0, title.as_str(), true)],
+                    ui.available_width() - 52.0,
+                );
+                // ponytail: it shows the document in front's library only; Animate's lists the other
+                // open documents' too, to show one of those without switching, and Pin keeps one shown.
+                theme::icon_button(
+                    ui,
+                    theme::ICON_BUTTON,
+                    false,
+                    false,
+                    "Pin current library",
+                    |p, r, c| icons::paint(p, r.shrink(3.0), Icon::Pin, c),
+                );
+                theme::icon_button(
+                    ui,
+                    theme::ICON_BUTTON,
+                    false,
+                    false,
+                    "New library panel",
+                    |p, r, c| icons::paint(p, r.shrink(3.0), Icon::NewLibrary, c),
+                );
+            });
         });
-    });
 
     // Preview: the selected symbol's first frame (or bitmap), fitted, on the stage colour.
     let (preview, _) = ui.allocate_exact_size(vec2(ui.available_width(), 140.0), Sense::hover());
     let [r, g, b, _] = ed.doc.background.map(|c| (c.clamp(0.0, 1.0) * 255.0) as u8);
-    ui.painter().rect_filled(preview, 0.0, Color32::from_rgb(r, g, b));
-    if let Some(name) = ed.library_selection.clone().filter(|n| ed.doc.library.contains_key(n)) {
+    ui.painter()
+        .rect_filled(preview, 0.0, Color32::from_rgb(r, g, b));
+    if let Some(name) = ed
+        .library_selection
+        .clone()
+        .filter(|n| ed.doc.library.contains_key(n))
+    {
         let ppp = ui.ctx().pixels_per_point();
         if let Some(tex) = ed.library_preview(ui.ctx(), &name, preview.size() * ppp) {
-            ui.painter().image(tex, preview, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ui.painter().image(
+                tex,
+                preview,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
         }
     } else if let Some(name) = &ed.library_selection {
         crate::bitmaps::preview(ui, ed, name, preview);
@@ -253,12 +363,37 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
 
     // Info row: the count, then the search box.
     let (info, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
-    let count = if item_count == 1 { "1 item".to_string() } else { format!("{item_count} items") };
-    ui.painter().text(info.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, count, FontId::proportional(12.0), theme::TEXT_DIM);
-    let field = Rect::from_min_size(pos2(info.right() - 146.0, info.center().y - 10.0), vec2(140.0, 20.0));
-    let search = TextEdit::singleline(&mut ed.library_search).margin(Margin { left: 20, right: 4, top: 2, bottom: 2 }).min_size(field.size());
+    let count = if item_count == 1 {
+        "1 item".to_string()
+    } else {
+        format!("{item_count} items")
+    };
+    ui.painter().text(
+        info.left_center() + vec2(8.0, 0.0),
+        Align2::LEFT_CENTER,
+        count,
+        FontId::proportional(12.0),
+        theme::TEXT_DIM,
+    );
+    let field = Rect::from_min_size(
+        pos2(info.right() - 146.0, info.center().y - 10.0),
+        vec2(140.0, 20.0),
+    );
+    let search = TextEdit::singleline(&mut ed.library_search)
+        .margin(Margin {
+            left: 20,
+            right: 4,
+            top: 2,
+            bottom: 2,
+        })
+        .min_size(field.size());
     ui.put(field, search);
-    icons::paint(ui.painter(), Rect::from_center_size(field.left_center() + vec2(10.0, 0.0), vec2(12.0, 12.0)), Icon::Zoom, theme::TEXT_DIM);
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(field.left_center() + vec2(10.0, 0.0), vec2(12.0, 12.0)),
+        Icon::Zoom,
+        theme::TEXT_DIM,
+    );
 
     // Column headers; a click sorts by one, the triangle at the end reverses.
     let sort_id = Id::new("library-sort");
@@ -269,19 +404,37 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
     {
         let p = ui.painter_at(head);
         p.rect_filled(head, 0.0, theme::PANEL_HEADER);
-        p.hline(head.x_range(), head.bottom() - 0.5, Stroke::new(1.0, theme::BORDER));
+        p.hline(
+            head.x_range(),
+            head.bottom() - 0.5,
+            Stroke::new(1.0, theme::BORDER),
+        );
     }
     for (i, &(label, _)) in COLUMNS.iter().enumerate() {
         let x = columns[i];
-        let end = columns.get(i + 1).copied().unwrap_or(head.right()).min(head.right() - 16.0);
+        let end = columns
+            .get(i + 1)
+            .copied()
+            .unwrap_or(head.right())
+            .min(head.right() - 16.0);
         if x >= end {
             continue;
         }
         let cell = Rect::from_x_y_ranges(x..=end, head.y_range());
         let resp = ui.interact(cell, ui.id().with(("library-column", i)), Sense::click());
         let p = ui.painter_at(cell);
-        let color = if sort.column == i || resp.hovered() { theme::TEXT } else { theme::TEXT_DIM };
-        p.text(cell.left_center() + vec2(if i == 0 { 26.0 } else { 6.0 }, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(11.0), color);
+        let color = if sort.column == i || resp.hovered() {
+            theme::TEXT
+        } else {
+            theme::TEXT_DIM
+        };
+        p.text(
+            cell.left_center() + vec2(if i == 0 { 26.0 } else { 6.0 }, 0.0),
+            Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(11.0),
+            color,
+        );
         if i > 0 {
             p.vline(x, head.y_range(), Stroke::new(1.0, theme::BORDER));
         }
@@ -290,10 +443,20 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
         }
     }
     let flip = Rect::from_min_max(pos2(head.right() - 16.0, head.top()), head.max);
-    let flip_resp = ui.interact(flip, ui.id().with("library-sort-order"), Sense::click()).on_hover_text("Toggle sort order");
-    let tri = if sort.descending { [pos2(-4.0, -2.0), pos2(4.0, -2.0), pos2(0.0, 3.0)] } else { [pos2(-4.0, 2.0), pos2(4.0, 2.0), pos2(0.0, -3.0)] };
+    let flip_resp = ui
+        .interact(flip, ui.id().with("library-sort-order"), Sense::click())
+        .on_hover_text("Toggle sort order");
+    let tri = if sort.descending {
+        [pos2(-4.0, -2.0), pos2(4.0, -2.0), pos2(0.0, 3.0)]
+    } else {
+        [pos2(-4.0, 2.0), pos2(4.0, 2.0), pos2(0.0, -3.0)]
+    };
     let c = flip.center();
-    ui.painter().add(egui::Shape::convex_polygon(tri.iter().map(|p| c + p.to_vec2()).collect(), theme::TEXT_DIM, Stroke::NONE));
+    ui.painter().add(egui::Shape::convex_polygon(
+        tri.iter().map(|p| c + p.to_vec2()).collect(),
+        theme::TEXT_DIM,
+        Stroke::NONE,
+    ));
     if flip_resp.clicked() {
         sort.descending = !sort.descending;
     }
@@ -304,25 +467,31 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
     let mut action = None;
     let list_h = ui.available_height() - 25.0;
     let order: Vec<String> = rows.iter().map(|r| r.path.clone()).collect();
-    egui::ScrollArea::vertical().max_height(list_h).auto_shrink(false).show(ui, |ui| {
-        for row in &rows {
-            if let Some(a) = list_row(ui, ed, row, &columns, &uses, &order) {
-                action = Some(a);
+    egui::ScrollArea::vertical()
+        .max_height(list_h)
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            for row in &rows {
+                if let Some(a) = list_row(ui, ed, row, &columns, &uses, &order) {
+                    action = Some(a);
+                }
             }
-        }
-        // A click below the rows selects nothing; an item dropped there goes to the root.
-        let rest = ui.allocate_response(vec2(ui.available_width(), ui.available_height().max(0.0)), Sense::click());
-        if rest.clicked() {
-            ed.library_selection = None;
-        }
-        if let Some(from) = ui.data(|d| d.get_temp::<String>(Id::new(DRAG)))
-            && ui.rect_contains_pointer(rest.rect)
-            && ui.input(|i| i.pointer.any_released())
-        {
-            action = Some(Command::Move(from, String::new()));
-        }
-        theme::context_menu(&rest, |ui| commands(ui, ed, None, true));
-    });
+            // A click below the rows selects nothing; an item dropped there goes to the root.
+            let rest = ui.allocate_response(
+                vec2(ui.available_width(), ui.available_height().max(0.0)),
+                Sense::click(),
+            );
+            if rest.clicked() {
+                ed.library_selection = None;
+            }
+            if let Some(from) = ui.data(|d| d.get_temp::<String>(Id::new(DRAG)))
+                && ui.rect_contains_pointer(rest.rect)
+                && ui.input(|i| i.pointer.any_released())
+            {
+                action = Some(Command::Move(from, String::new()));
+            }
+            theme::context_menu(&rest, |ui| commands(ui, ed, None, true));
+        });
     if ui.input(|i| i.pointer.any_released()) {
         ui.data_mut(|d| d.remove::<String>(Id::new(DRAG)));
     }
@@ -332,20 +501,48 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
 
     // Bottom toolbar: New Symbol, New Folder, Properties, Delete.
     let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 25.0), Sense::hover());
-    ui.painter().hline(bar.x_range(), bar.top() + 0.5, Stroke::new(1.0, theme::BORDER));
+    ui.painter().hline(
+        bar.x_range(),
+        bar.top() + 0.5,
+        Stroke::new(1.0, theme::BORDER),
+    );
     let mut x = bar.left() + 6.0;
     let selected = ed.library_selection.clone();
     // Properties: a symbol's Symbol Properties, a bitmap's Bitmap Properties.
-    let properties = selected.clone().filter(|n| ed.doc.library.contains_key(n) || ed.doc.bitmap(n).is_some());
+    let properties = selected
+        .clone()
+        .filter(|n| ed.doc.library.contains_key(n) || ed.doc.bitmap(n).is_some());
     let buttons = [
         (Icon::Layer, "New Symbol", true, Some(Command::NewSymbol)),
-        (Icon::NewFolder, "New Folder", true, Some(Command::NewFolder)),
-        (Icon::Info, "Properties", properties.is_some(), properties.map(Command::Properties)),
-        (Icon::Delete, "Delete", selected.is_some(), selected.clone().map(Command::Delete)),
+        (
+            Icon::NewFolder,
+            "New Folder",
+            true,
+            Some(Command::NewFolder),
+        ),
+        (
+            Icon::Info,
+            "Properties",
+            properties.is_some(),
+            properties.map(Command::Properties),
+        ),
+        (
+            Icon::Delete,
+            "Delete",
+            selected.is_some(),
+            selected.clone().map(Command::Delete),
+        ),
     ];
     for (icon, tip, enabled, command) in buttons {
-        let rect = Rect::from_min_size(pos2(x, bar.top() + 1.5), vec2(theme::ICON_BUTTON, theme::ICON_BUTTON));
-        let resp = ui.put(rect, |ui: &mut Ui| theme::icon_button(ui, theme::ICON_BUTTON, false, enabled, tip, |p, r, c| icons::paint(p, r.shrink(3.0), icon, c)));
+        let rect = Rect::from_min_size(
+            pos2(x, bar.top() + 1.5),
+            vec2(theme::ICON_BUTTON, theme::ICON_BUTTON),
+        );
+        let resp = ui.put(rect, |ui: &mut Ui| {
+            theme::icon_button(ui, theme::ICON_BUTTON, false, enabled, tip, |p, r, c| {
+                icons::paint(p, r.shrink(3.0), icon, c)
+            })
+        });
         resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, tip));
         if resp.clicked()
             && let Some(command) = command
@@ -359,11 +556,14 @@ pub fn panel(ui: &mut Ui, ed: &mut Editor) {
 /// Where each column starts, Name first.
 fn column_x(left: f32, name_w: f32) -> Vec<f32> {
     let mut x = left;
-    COLUMNS.iter().map(|&(_, w)| {
-        let at = x;
-        x += if w == 0.0 { name_w } else { w };
-        at
-    }).collect()
+    COLUMNS
+        .iter()
+        .map(|&(_, w)| {
+            let at = x;
+            x += if w == 0.0 { name_w } else { w };
+            at
+        })
+        .collect()
 }
 
 /// What a row, the toolbar or a menu asks the Library to do.
@@ -395,8 +595,16 @@ enum Command {
 
 /// One line of the list: indent, disclosure triangle for a folder, glyph and
 /// name, then the other columns. Returns what it asks for. `order` is every row's path, as listed.
-fn list_row(ui: &mut Ui, ed: &mut Editor, row: &Row, columns: &[f32], uses: &HashMap<String, usize>, order: &[String]) -> Option<Command> {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::click_and_drag());
+fn list_row(
+    ui: &mut Ui,
+    ed: &mut Editor,
+    row: &Row,
+    columns: &[f32],
+    uses: &HashMap<String, usize>,
+    order: &[String],
+) -> Option<Command> {
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::click_and_drag());
     if row.kind.is_some() {
         resp.dnd_set_drag_payload(Dragged(row.path.clone()));
     }
@@ -414,28 +622,68 @@ fn list_row(ui: &mut Ui, ed: &mut Editor, row: &Row, columns: &[f32], uses: &Has
     let triangle = Rect::from_min_size(pos2(x0, rect.top()), vec2(12.0, rect.height()));
     let glyph = Rect::from_min_size(pos2(x0 + 12.0, rect.top() + 2.0), vec2(16.0, 16.0));
     let name_x = glyph.right() + 4.0;
-    let color = if selected { Color32::WHITE } else { theme::TEXT };
+    let color = if selected {
+        Color32::WHITE
+    } else {
+        theme::TEXT
+    };
     let icon = match row.kind {
         Some(Kind::Symbol(kind)) => kind_icon(kind),
         Some(Kind::Bitmap) => Icon::Bitmap,
         Some(Kind::Sound) => Icon::Sound,
         None => {
             let c = triangle.center();
-            let pts = if open { vec![c + vec2(-3.5, -2.0), c + vec2(3.5, -2.0), c + vec2(0.0, 2.5)] } else { vec![c + vec2(-2.0, -3.5), c + vec2(2.5, 0.0), c + vec2(-2.0, 3.5)] };
-            p.add(egui::Shape::convex_polygon(pts, theme::TEXT_DIM, Stroke::NONE));
+            let pts = if open {
+                vec![
+                    c + vec2(-3.5, -2.0),
+                    c + vec2(3.5, -2.0),
+                    c + vec2(0.0, 2.5),
+                ]
+            } else {
+                vec![
+                    c + vec2(-2.0, -3.5),
+                    c + vec2(2.5, 0.0),
+                    c + vec2(-2.0, 3.5),
+                ]
+            };
+            p.add(egui::Shape::convex_polygon(
+                pts,
+                theme::TEXT_DIM,
+                Stroke::NONE,
+            ));
             if open { Icon::FolderOpen } else { Icon::Folder }
         }
     };
     icons::paint(&p, glyph, icon, color);
-    let renaming = ed.library_rename.as_ref().is_some_and(|(path, _)| *path == row.path);
+    let renaming = ed
+        .library_rename
+        .as_ref()
+        .is_some_and(|(path, _)| *path == row.path);
     let name_end = columns.get(1).copied().unwrap_or(rect.right()) - 4.0;
     if !renaming {
-        p.with_clip_rect(Rect::from_x_y_ranges(rect.left()..=name_end, rect.y_range())).text(pos2(name_x, rect.center().y), Align2::LEFT_CENTER, &leaf, FontId::proportional(12.0), color);
+        p.with_clip_rect(Rect::from_x_y_ranges(
+            rect.left()..=name_end,
+            rect.y_range(),
+        ))
+        .text(
+            pos2(name_x, rect.center().y),
+            Align2::LEFT_CENTER,
+            &leaf,
+            FontId::proportional(12.0),
+            color,
+        );
     }
     let item = row.kind.is_some();
     let cells = [
-        item_extra(&ed.doc, &row.path).and_then(|e| e.get("linkageClassName")).unwrap_or_default().to_string(),
-        if item { uses.get(&row.path).copied().unwrap_or(0).to_string() } else { String::new() },
+        item_extra(&ed.doc, &row.path)
+            .and_then(|e| e.get("linkageClassName"))
+            .unwrap_or_default()
+            .to_string(),
+        if item {
+            uses.get(&row.path).copied().unwrap_or(0).to_string()
+        } else {
+            String::new()
+        },
         modified(&ed.doc, &row.path).map(date).unwrap_or_default(),
         kind_name(row.kind).to_string(),
     ];
@@ -443,15 +691,30 @@ fn list_row(ui: &mut Ui, ed: &mut Editor, row: &Row, columns: &[f32], uses: &Has
         let x = columns[i + 1];
         let end = columns.get(i + 2).copied().unwrap_or(rect.right());
         if x < rect.right() {
-            p.with_clip_rect(Rect::from_x_y_ranges(x..=end - 4.0, rect.y_range())).text(pos2(x + 6.0, rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(12.0), theme::TEXT_DIM);
+            p.with_clip_rect(Rect::from_x_y_ranges(x..=end - 4.0, rect.y_range()))
+                .text(
+                    pos2(x + 6.0, rect.center().y),
+                    Align2::LEFT_CENTER,
+                    text,
+                    FontId::proportional(12.0),
+                    theme::TEXT_DIM,
+                );
         }
     }
 
     if renaming {
-        let field = Rect::from_x_y_ranges(name_x - 3.0..=name_end, rect.top() + 1.0..=rect.bottom() - 1.0);
+        let field = Rect::from_x_y_ranges(
+            name_x - 3.0..=name_end,
+            rect.top() + 1.0..=rect.bottom() - 1.0,
+        );
         let id = ui.id().with("library-rename");
         let (path, mut text) = ed.library_rename.clone().unwrap_or_default();
-        let edit = ui.put(field, TextEdit::singleline(&mut text).id(id).margin(Margin::symmetric(2, 1)));
+        let edit = ui.put(
+            field,
+            TextEdit::singleline(&mut text)
+                .id(id)
+                .margin(Margin::symmetric(2, 1)),
+        );
         if !edit.has_focus() && !edit.lost_focus() {
             edit.request_focus();
         }
@@ -467,7 +730,9 @@ fn list_row(ui: &mut Ui, ed: &mut Editor, row: &Row, columns: &[f32], uses: &Has
     }
 
     let mut command = None;
-    let on_triangle = resp.interact_pointer_pos().is_some_and(|p| triangle.contains(p));
+    let on_triangle = resp
+        .interact_pointer_pos()
+        .is_some_and(|p| triangle.contains(p));
     if resp.clicked() || resp.secondary_clicked() || resp.drag_started() {
         let mods = ui.input(|i| i.modifiers);
         if resp.clicked() && !(on_triangle && row.kind.is_none()) {
@@ -501,11 +766,22 @@ fn list_row(ui: &mut Ui, ed: &mut Editor, row: &Row, columns: &[f32], uses: &Has
     if resp.drag_started() {
         ui.data_mut(|d| d.insert_temp(Id::new(DRAG), row.path.clone()));
     }
-    if let Some(from) = ui.data(|d| d.get_temp::<String>(Id::new(DRAG))).filter(|f| *f != row.path)
+    if let Some(from) = ui
+        .data(|d| d.get_temp::<String>(Id::new(DRAG)))
+        .filter(|f| *f != row.path)
         && ui.rect_contains_pointer(rect)
     {
-        let into = if row.kind.is_none() { row.path.clone() } else { split(&row.path).0.to_string() };
-        ui.painter().rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);
+        let into = if row.kind.is_none() {
+            row.path.clone()
+        } else {
+            split(&row.path).0.to_string()
+        };
+        ui.painter().rect_stroke(
+            rect.shrink(0.5),
+            0.0,
+            Stroke::new(1.0, theme::ACCENT),
+            StrokeKind::Inside,
+        );
         if ui.input(|i| i.pointer.any_released()) {
             command = Some(Command::Move(from, into));
         }
@@ -520,11 +796,15 @@ const DRAG: &str = "library-drag";
 /// The commands on `target` (or the selection), as the panel menu lists them,
 /// or with `context` as an item's context menu does; greyed ones aren't built.
 fn commands(ui: &mut Ui, ed: &mut Editor, target: Option<&str>, context: bool) {
-    let target = target.map(str::to_string).or_else(|| ed.library_selection.clone());
+    let target = target
+        .map(str::to_string)
+        .or_else(|| ed.library_selection.clone());
     let symbol = target.clone().filter(|t| ed.doc.library.contains_key(t));
     let bitmap = target.clone().filter(|t| ed.doc.bitmap(t).is_some());
     let sound = target.clone().filter(|t| ed.doc.sounds.contains_key(t));
-    let folder = target.clone().filter(|t| item_extra(&ed.doc, t).is_none() && !t.is_empty());
+    let folder = target
+        .clone()
+        .filter(|t| item_extra(&ed.doc, t).is_none() && !t.is_empty());
     let mut picked = None;
     let mut item = |ui: &mut Ui, label: &str, command: Option<Command>| {
         if theme::menu_item(ui, command.is_some(), label, "").clicked() {
@@ -532,11 +812,12 @@ fn commands(ui: &mut Ui, ed: &mut Editor, target: Option<&str>, context: bool) {
             ui.close();
         }
     };
-    let greyed = |item: &mut dyn FnMut(&mut Ui, &str, Option<Command>), ui: &mut Ui, labels: &[&str]| {
-        for label in labels {
-            item(ui, label, None);
-        }
-    };
+    let greyed =
+        |item: &mut dyn FnMut(&mut Ui, &str, Option<Command>), ui: &mut Ui, labels: &[&str]| {
+            for label in labels {
+                item(ui, label, None);
+            }
+        };
     item(ui, "New Symbol...", Some(Command::NewSymbol));
     item(ui, "New Folder", Some(Command::NewFolder));
     if !context {
@@ -554,7 +835,11 @@ fn commands(ui: &mut Ui, ed: &mut Editor, target: Option<&str>, context: bool) {
     item(ui, "Play", sound.map(Command::Play));
     ui.separator();
     if context {
-        item(ui, "Properties...", symbol.clone().or(bitmap.clone()).map(Command::Properties));
+        item(
+            ui,
+            "Properties...",
+            symbol.clone().or(bitmap.clone()).map(Command::Properties),
+        );
         ui.separator();
         // On a selected item, every item selected; symbols, and folders holding some.
         let picked_items = match &target {
@@ -562,21 +847,53 @@ fn commands(ui: &mut Ui, ed: &mut Editor, target: Option<&str>, context: bool) {
             Some(t) => vec![t.clone()],
             None => Vec::new(),
         };
-        let sheet: Vec<String> = picked_items.into_iter().filter(|i| !animx_core::spritesheet::symbols_in(&ed.doc, i).is_empty()).collect();
-        item(ui, "Generate Sprite Sheet...", (!sheet.is_empty()).then_some(Command::SpriteSheet(sheet)));
-        greyed(&mut item, ui, &["Generate Texture Atlas...", "Export PNG Sequence..."]);
+        let sheet: Vec<String> = picked_items
+            .into_iter()
+            .filter(|i| !animx_core::spritesheet::symbols_in(&ed.doc, i).is_empty())
+            .collect();
+        item(
+            ui,
+            "Generate Sprite Sheet...",
+            (!sheet.is_empty()).then_some(Command::SpriteSheet(sheet)),
+        );
+        greyed(
+            &mut item,
+            ui,
+            &["Generate Texture Atlas...", "Export PNG Sequence..."],
+        );
         ui.separator();
         greyed(&mut item, ui, &["Export Asset...", "Save As Asset..."]);
     } else {
         item(ui, "Update...", bitmap.clone().map(Command::Update));
-        item(ui, "Properties...", symbol.clone().or(bitmap.clone()).map(Command::Properties));
-        greyed(&mut item, ui, &["Component Definition...", "Runtime Shared Library URL..."]);
+        item(
+            ui,
+            "Properties...",
+            symbol.clone().or(bitmap.clone()).map(Command::Properties),
+        );
+        greyed(
+            &mut item,
+            ui,
+            &["Component Definition...", "Runtime Shared Library URL..."],
+        );
     }
     ui.separator();
     greyed(&mut item, ui, &["Select Unused Items"]);
     ui.separator();
-    item(ui, "Expand Folder", folder.clone().filter(|f| !ed.library_open.contains(f)).map(|f| Command::Fold(f, true)));
-    item(ui, "Collapse Folder", folder.filter(|f| ed.library_open.contains(f)).map(|f| Command::Fold(f, false)));
+    item(
+        ui,
+        "Expand Folder",
+        folder
+            .clone()
+            .filter(|f| !ed.library_open.contains(f))
+            .map(|f| Command::Fold(f, true)),
+    );
+    item(
+        ui,
+        "Collapse Folder",
+        folder
+            .filter(|f| ed.library_open.contains(f))
+            .map(|f| Command::Fold(f, false)),
+    );
     item(ui, "Expand All Folders", Some(Command::FoldAll(true)));
     item(ui, "Collapse All Folders", Some(Command::FoldAll(false)));
     if let Some(c) = picked {
@@ -596,7 +913,9 @@ fn run(ed: &mut Editor, command: Command) {
         // The Create New Symbol dialog, as Insert > New Symbol opens it.
         Command::NewSymbol => crate::convert_symbol::open_new(ed),
         Command::Edit(name) => ed.edit_library_symbol(&name),
-        Command::Rename(path) => ed.library_rename = Some((path.clone(), split(&path).1.to_string())),
+        Command::Rename(path) => {
+            ed.library_rename = Some((path.clone(), split(&path).1.to_string()))
+        }
         Command::Renamed(old, new) => rename(ed, &old, &new),
         Command::Delete(path) => delete(ed, &path),
         Command::Duplicate(name) => crate::symbol_dialogs::duplicate(ed, &name, false),
@@ -619,7 +938,11 @@ fn run(ed: &mut Editor, command: Command) {
         }
         Command::Move(path, folder) => {
             let leaf = split(&path).1;
-            let to = if folder.is_empty() { leaf.to_string() } else { format!("{folder}/{leaf}") };
+            let to = if folder.is_empty() {
+                leaf.to_string()
+            } else {
+                format!("{folder}/{leaf}")
+            };
             // Dropped where it is, or into itself: nothing to do.
             if to != path && folder != path && !folder.starts_with(&format!("{path}/")) {
                 rename_to(ed, &path, &to);
@@ -636,9 +959,15 @@ fn run(ed: &mut Editor, command: Command) {
             }
         }
         Command::FoldAll(open) => {
-            ed.library_open = if open { folders(&ed.doc).into_iter().collect() } else { Default::default() };
+            ed.library_open = if open {
+                folders(&ed.doc).into_iter().collect()
+            } else {
+                Default::default()
+            };
         }
-        Command::Properties(name) if ed.doc.bitmap(&name).is_some() => crate::bitmaps::open_properties(ed, &name),
+        Command::Properties(name) if ed.doc.bitmap(&name).is_some() => {
+            crate::bitmaps::open_properties(ed, &name)
+        }
         Command::Properties(name) => crate::symbol_dialogs::properties(ed, &name),
         Command::Update(name) => crate::bitmaps::update(ed, &name),
     }
@@ -648,7 +977,11 @@ fn run(ed: &mut Editor, command: Command) {
 /// same folder, and every instance, keyframe sound and folder path that names it.
 pub(crate) fn rename(ed: &mut Editor, old: &str, new: &str) {
     let parent = split(old).0;
-    let to = if parent.is_empty() { new.to_string() } else { format!("{parent}/{new}") };
+    let to = if parent.is_empty() {
+        new.to_string()
+    } else {
+        format!("{parent}/{new}")
+    };
     if new.is_empty() || to == old {
         return;
     }
@@ -682,7 +1015,10 @@ pub(crate) fn follow_rename(ed: &mut Editor, old: &str, to: &str) {
             target.symbol = renamed(&target.symbol);
         }
     }
-    ed.library_open = std::mem::take(&mut ed.library_open).into_iter().map(|f| if under(&f) { renamed(&f) } else { f }).collect();
+    ed.library_open = std::mem::take(&mut ed.library_open)
+        .into_iter()
+        .map(|f| if under(&f) { renamed(&f) } else { f })
+        .collect();
     ed.library_selection = Some(to.to_string());
 }
 
@@ -690,10 +1026,17 @@ pub(crate) fn follow_rename(ed: &mut Editor, old: &str, to: &str) {
 /// instance of what's deleted, as Animate's trash does.
 pub(crate) fn delete(ed: &mut Editor, path: &str) {
     let under = |n: &str| n == path || n.starts_with(&format!("{path}/"));
-    let gone: Vec<String> = ed.doc.library.keys().filter(|n| under(n)).cloned().collect();
+    let gone: Vec<String> = ed
+        .doc
+        .library
+        .keys()
+        .filter(|n| under(n))
+        .cloned()
+        .collect();
     let sounds: Vec<String> = ed.doc.sounds.keys().filter(|n| under(n)).cloned().collect();
     let folder = folders(&ed.doc).iter().any(|f| f == path);
-    if gone.is_empty() && sounds.is_empty() && !folder && !ed.doc.bitmaps().any(|b| under(&b.name)) {
+    if gone.is_empty() && sounds.is_empty() && !folder && !ed.doc.bitmaps().any(|b| under(&b.name))
+    {
         return;
     }
     ed.checkpoint();
@@ -714,17 +1057,28 @@ pub(crate) fn delete(ed: &mut Editor, path: &str) {
         }
     }
     let doc = &mut ed.doc;
-    let timelines = doc.scenes.iter_mut().chain(doc.library.values_mut().map(|s| &mut s.timeline));
-    for key in timelines.flat_map(|tl| &mut tl.layers).flat_map(|l| &mut l.frames) {
+    let timelines = doc
+        .scenes
+        .iter_mut()
+        .chain(doc.library.values_mut().map(|s| &mut s.timeline));
+    for key in timelines
+        .flat_map(|tl| &mut tl.layers)
+        .flat_map(|l| &mut l.frames)
+    {
         strip(&mut key.elements, &gone);
     }
     // Leave any symbol being edited that went with it.
-    while ed.editing.iter().any(|t| !ed.doc.library.contains_key(&t.symbol)) {
+    while ed
+        .editing
+        .iter()
+        .any(|t| !ed.doc.library.contains_key(&t.symbol))
+    {
         ed.exit_symbol();
     }
     ed.selection.clear();
     ed.library_selection = None;
-    ed.library_open.retain(|f| f != path && !f.starts_with(&format!("{path}/")));
+    ed.library_open
+        .retain(|f| f != path && !f.starts_with(&format!("{path}/")));
 }
 
 #[cfg(test)]
@@ -740,7 +1094,11 @@ mod tests {
         let symbol = |name: &str| {
             let mut timeline = Document::new(1.0, 1.0, 1.0).scenes.remove(0);
             timeline.name = name.into();
-            Symbol { kind: SymbolKind::MovieClip, timeline, extra: Default::default() }
+            Symbol {
+                kind: SymbolKind::MovieClip,
+                timeline,
+                extra: Default::default(),
+            }
         };
         doc.library.insert("Star".into(), symbol("Star"));
         doc.library.insert("Folder/Ball".into(), symbol("Ball"));
@@ -754,7 +1112,9 @@ mod tests {
             first_frame: 0,
             extra: Default::default(),
         };
-        doc.scenes[0].layers[0].frames[0].elements.push(Element::Instance(instance));
+        doc.scenes[0].layers[0].frames[0]
+            .elements
+            .push(Element::Instance(instance));
         doc
     }
 
@@ -772,19 +1132,28 @@ mod tests {
         h.state_mut().right_tab = 1;
         h.state_mut().library_open.insert("Anims".into());
         h.run();
-        let click = |h: &mut egui_kittest::Harness<'_, Editor>, label: &str, mods: egui::Modifiers| {
-            let row = h.get_by_label(label).rect();
-            screen_click(h, pos2(row.center().x, row.center().y), mods);
-            h.run();
-        };
+        let click =
+            |h: &mut egui_kittest::Harness<'_, Editor>, label: &str, mods: egui::Modifiers| {
+                let row = h.get_by_label(label).rect();
+                screen_click(h, pos2(row.center().x, row.center().y), mods);
+                h.run();
+            };
         let selection = |h: &egui_kittest::Harness<'_, Editor>| selected(h.state());
 
         click(&mut h, "Down", egui::Modifiers::NONE);
         click(&mut h, "Left", egui::Modifiers::SHIFT);
-        assert_eq!(selection(&h), ["Anims/Down", "Anims/Idle", "Anims/Left"], "Shift selects the rows between");
+        assert_eq!(
+            selection(&h),
+            ["Anims/Down", "Anims/Idle", "Anims/Left"],
+            "Shift selects the rows between"
+        );
         click(&mut h, "Idle", egui::Modifiers::COMMAND);
         click(&mut h, "Up", egui::Modifiers::COMMAND);
-        assert_eq!(selection(&h), ["Anims/Down", "Anims/Left", "Anims/Up"], "Ctrl takes one out, puts another in");
+        assert_eq!(
+            selection(&h),
+            ["Anims/Down", "Anims/Left", "Anims/Up"],
+            "Ctrl takes one out, puts another in"
+        );
         let picked = selection(&h);
         run(h.state_mut(), Command::SpriteSheet(picked));
         let d = h.state().spritesheet.as_ref().expect("the dialog opens");
@@ -811,7 +1180,10 @@ mod tests {
         let row = h.get_by_label("Folder").rect();
         click_at(&mut h, pos2(row.left() + 12.0, row.center().y));
         h.run();
-        assert!(h.query_by_label("Ball").is_some(), "the disclosure triangle opens the folder");
+        assert!(
+            h.query_by_label("Ball").is_some(),
+            "the disclosure triangle opens the folder"
+        );
         assert_eq!(h.state().library_selection.as_deref(), Some("Folder"));
         h.state_mut().library_open.clear();
         h.run();
@@ -830,7 +1202,9 @@ mod tests {
     fn double_click_renames_by_the_name_and_edits_by_the_glyph() {
         use egui_kittest::kittest::Queryable;
         // Short frames, so two clicks in a row are a double-click.
-        let builder = Harness::builder().with_size(eframe::egui::vec2(1600.0, 900.0)).with_step_dt(0.05);
+        let builder = Harness::builder()
+            .with_size(eframe::egui::vec2(1600.0, 900.0))
+            .with_step_dt(0.05);
         let mut h = builder.build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.state_mut().load(library_doc(), "lib".into(), None);
         h.state_mut().right_tab = 1;
@@ -840,7 +1214,11 @@ mod tests {
         click_at(&mut h, name);
         click_at(&mut h, name);
         h.run();
-        assert_eq!(h.state().library_rename.as_ref().map(|r| r.0.as_str()), Some("Star"), "the name turns into a field");
+        assert_eq!(
+            h.state().library_rename.as_ref().map(|r| r.0.as_str()),
+            Some("Star"),
+            "the name turns into a field"
+        );
         h.event(eframe::egui::Event::Text("s".into()));
         h.key_press(eframe::egui::Key::Enter);
         h.run();
@@ -851,16 +1229,27 @@ mod tests {
         click_at(&mut h, glyph);
         click_at(&mut h, glyph);
         h.run();
-        assert_eq!(h.state().editing.last().map(|t| t.symbol.as_str()), Some("Stars"), "the glyph opens the symbol");
+        assert_eq!(
+            h.state().editing.last().map(|t| t.symbol.as_str()),
+            Some("Stars"),
+            "the glyph opens the symbol"
+        );
     }
 
     #[test]
     fn a_symbol_dragged_onto_the_stage_lands_centred_there() {
-        use egui_kittest::kittest::Queryable;
         use animx_core::doc::{Matrix, Paint};
+        use egui_kittest::kittest::Queryable;
         let mut doc = library_doc();
-        let square = animx_core::draw::rectangle([(0.0, 0.0), (40.0, 20.0)], 0.0, None, Some(Paint::Solid([1.0, 0.0, 0.0, 1.0])));
-        doc.library.get_mut("Star").unwrap().timeline.layers[0].frames[0].elements.push(Element::Shape(square));
+        let square = animx_core::draw::rectangle(
+            [(0.0, 0.0), (40.0, 20.0)],
+            0.0,
+            None,
+            Some(Paint::Solid([1.0, 0.0, 0.0, 1.0])),
+        );
+        doc.library.get_mut("Star").unwrap().timeline.layers[0].frames[0]
+            .elements
+            .push(Element::Shape(square));
         let mut h = blank();
         h.state_mut().load(doc, "lib".into(), None);
         h.state_mut().right_tab = 1;
@@ -870,10 +1259,20 @@ mod tests {
         screen_drag(&mut h, row.center(), target, eframe::egui::Modifiers::NONE);
         h.run();
         let ed = h.state();
-        let at = animx_core::hit::ElementRef { layer: 0, keyframe: 0, element: 1 };
-        let Some(Element::Instance(i)) = ed.element(at) else { panic!("no instance placed") };
+        let at = animx_core::hit::ElementRef {
+            layer: 0,
+            keyframe: 0,
+            element: 1,
+        };
+        let Some(Element::Instance(i)) = ed.element(at) else {
+            panic!("no instance placed")
+        };
         assert_eq!(i.symbol, "Star");
-        assert!((i.matrix.tx - 180.0).abs() < 0.5 && (i.matrix.ty - 90.0).abs() < 0.5, "its box centred on the drop: {:?}", i.matrix);
+        assert!(
+            (i.matrix.tx - 180.0).abs() < 0.5 && (i.matrix.ty - 90.0).abs() < 0.5,
+            "its box centred on the drop: {:?}",
+            i.matrix
+        );
         assert_eq!(ed.selection, [at], "and selected");
         assert_ne!(i.matrix, Matrix::IDENTITY);
         let ctx = h.ctx.clone();
@@ -887,17 +1286,31 @@ mod tests {
         h.state_mut().load(library_doc(), "lib".into(), None);
         let ed = h.state_mut();
         rename(ed, "Folder", "Props");
-        assert!(ed.doc.library.contains_key("Props/Ball") && !ed.doc.library.contains_key("Folder/Ball"));
-        let Element::Instance(i) = &ed.doc.scenes[0].layers[0].frames[0].elements[0] else { panic!() };
+        assert!(
+            ed.doc.library.contains_key("Props/Ball")
+                && !ed.doc.library.contains_key("Folder/Ball")
+        );
+        let Element::Instance(i) = &ed.doc.scenes[0].layers[0].frames[0].elements[0] else {
+            panic!()
+        };
         assert_eq!(i.symbol, "Props/Ball", "instances follow the rename");
         rename(ed, "Star", "Ball");
-        assert!(ed.doc.library.contains_key("Ball"), "a name taken only in another folder is free");
+        assert!(
+            ed.doc.library.contains_key("Ball"),
+            "a name taken only in another folder is free"
+        );
         delete(ed, "Props");
-        assert!(ed.doc.scenes[0].layers[0].frames[0].elements.is_empty(), "deleting removes the instances too");
+        assert!(
+            ed.doc.scenes[0].layers[0].frames[0].elements.is_empty(),
+            "deleting removes the instances too"
+        );
         assert_eq!(ed.doc.library.len(), 1);
         let ctx = h.ctx.clone();
         h.state_mut().run(crate::app::Action::Undo, &ctx);
-        assert!(h.state().doc.library.contains_key("Props/Ball"), "one undo step");
+        assert!(
+            h.state().doc.library.contains_key("Props/Ball"),
+            "one undo step"
+        );
         assert_eq!(date("0"), "01/01/1970 00:00");
         assert_eq!(date("1700000000"), "11/14/2023 22:13");
     }
@@ -911,19 +1324,39 @@ mod tests {
         h.state_mut().right_tab = 1;
         h.run();
         // The Library's New Folder, not the Timeline's (a layer folder): the one at the right.
-        let button = h.query_all_by_label("New Folder").max_by(|a, b| a.rect().left().total_cmp(&b.rect().left())).unwrap();
+        let button = h
+            .query_all_by_label("New Folder")
+            .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+            .unwrap();
         button.click();
         h.run();
-        assert_eq!(h.state().library_rename.as_ref().map(|r| r.0.as_str()), Some("untitled folder 1"), "named as it's made");
+        assert_eq!(
+            h.state().library_rename.as_ref().map(|r| r.0.as_str()),
+            Some("untitled folder 1"),
+            "named as it's made"
+        );
         h.key_press(Key::Escape);
         h.run();
-        assert!(h.state().library_rename.is_none() && folders(&h.state().doc).contains(&"untitled folder 1".to_string()), "empty, it stays");
-        let (star, folder) = (h.get_by_label("Star").rect().center(), h.get_by_label("untitled folder 1").rect().center());
+        assert!(
+            h.state().library_rename.is_none()
+                && folders(&h.state().doc).contains(&"untitled folder 1".to_string()),
+            "empty, it stays"
+        );
+        let (star, folder) = (
+            h.get_by_label("Star").rect().center(),
+            h.get_by_label("untitled folder 1").rect().center(),
+        );
         screen_drag(&mut h, star, folder, Modifiers::NONE);
         let ed = h.state();
-        assert!(ed.doc.library.contains_key("untitled folder 1/Star") && ed.library_open.contains("untitled folder 1"));
+        assert!(
+            ed.doc.library.contains_key("untitled folder 1/Star")
+                && ed.library_open.contains("untitled folder 1")
+        );
         // Dropped below the rows, it goes back to the root; each move is an undo step.
-        let (star, below) = (h.get_by_label("Star").rect().center(), h.get_by_label("New Symbol").rect().center() - vec2(0.0, 40.0));
+        let (star, below) = (
+            h.get_by_label("Star").rect().center(),
+            h.get_by_label("New Symbol").rect().center() - vec2(0.0, 40.0),
+        );
         screen_drag(&mut h, star, below, Modifiers::NONE);
         assert!(h.state().doc.library.contains_key("Star"));
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
@@ -938,7 +1371,9 @@ mod tests {
         let mut h = harness(true);
         h.run();
         let ed = h.state_mut();
-        ed.doc.library.insert("Props/Star".into(), ed.doc.library["Ball"].clone());
+        ed.doc
+            .library
+            .insert("Props/Star".into(), ed.doc.library["Ball"].clone());
         ed.library_open.insert("Props".into());
         ed.library_selection = Some("Ball".into());
         ed.right_tab = 1;

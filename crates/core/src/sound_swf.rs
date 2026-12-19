@@ -4,7 +4,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use swf::{AudioCompression, CharacterId, SoundEnvelopePoint, SoundEvent, SoundFormat, SoundInfo, SoundStreamHead, StartSound, Tag};
+use swf::{
+    AudioCompression, CharacterId, SoundEnvelopePoint, SoundEvent, SoundFormat, SoundInfo,
+    SoundStreamHead, StartSound, Tag,
+};
 
 use crate::Result;
 use crate::doc::{Document, Frame, Timeline};
@@ -35,11 +38,19 @@ impl Sounds {
     /// Codes the sounds the document's timelines play: the main one (its scenes one after
     /// another) and each symbol's. What can't be coded is added to `skipped`.
     pub(crate) fn new(doc: &Document, skipped: &mut BTreeSet<String>) -> Sounds {
-        let symbols = doc.library.values().map(|s| std::slice::from_ref(&s.timeline));
+        let symbols = doc
+            .library
+            .values()
+            .map(|s| std::slice::from_ref(&s.timeline));
         let (mut used, mut streams) = (BTreeSet::new(), HashMap::new());
         for tls in std::iter::once(&doc.scenes[..]).chain(symbols) {
             let sounds = sound::sounds(tls);
-            used.extend(sounds.iter().filter(|(.., s)| s.sync != Sync::Stream).map(|(.., s)| s.name.clone()));
+            used.extend(
+                sounds
+                    .iter()
+                    .filter(|(.., s)| s.sync != Sync::Stream)
+                    .map(|(.., s)| s.name.clone()),
+            );
             if let Some(stream) = stream(doc, &sounds, skipped) {
                 streams.insert(tls.as_ptr() as usize, stream);
             }
@@ -54,7 +65,15 @@ impl Sounds {
             };
             match coded {
                 Ok((format, samples, data)) => {
-                    defs.insert(name, Def { id: u16::MAX - i as u16, format, samples, data });
+                    defs.insert(
+                        name,
+                        Def {
+                            id: u16::MAX - i as u16,
+                            format,
+                            samples,
+                            data,
+                        },
+                    );
                 }
                 Err(e) => {
                     skipped.insert(e);
@@ -67,7 +86,15 @@ impl Sounds {
     /// The DefineSound tags, to go before anything that plays them.
     pub(crate) fn defines(&self) -> Vec<Tag<'_>> {
         let defs = self.defs.values();
-        defs.map(|d| Tag::DefineSound(swf::Sound { id: d.id, format: d.format.clone(), num_samples: d.samples, data: &d.data })).collect()
+        defs.map(|d| {
+            Tag::DefineSound(swf::Sound {
+                id: d.id,
+                format: d.format.clone(),
+                num_samples: d.samples,
+                data: &d.data,
+            })
+        })
+        .collect()
     }
 
     /// `tags`, the control tags playing `tls` (a ShowFrame ending each frame), with the
@@ -85,10 +112,17 @@ impl Sounds {
             if matches!(tag, Tag::ShowFrame) {
                 for (_, _, s) in sounds.iter().filter(|(f, ..)| *f == frame) {
                     if let Some(def) = self.defs.get(&s.name).filter(|_| s.sync != Sync::Stream) {
-                        out.push(Tag::StartSound(StartSound { id: def.id, sound_info: Box::new(info(s, def)) }));
+                        out.push(Tag::StartSound(StartSound {
+                            id: def.id,
+                            sound_info: Box::new(info(s, def)),
+                        }));
                     }
                 }
-                out.extend(stream.and_then(|s| s.blocks.get(&frame)).map(|b| Tag::SoundStreamBlock(b)));
+                out.extend(
+                    stream
+                        .and_then(|s| s.blocks.get(&frame))
+                        .map(|b| Tag::SoundStreamBlock(b)),
+                );
                 frame += 1;
             }
             out.push(tag);
@@ -101,7 +135,14 @@ impl Sounds {
 fn info(s: &FrameSound, def: &Def) -> SoundInfo {
     let length = (def.samples as u64 * 44100 / def.format.sample_rate.max(1) as u64) as u32;
     let points = s.volumes(length);
-    let envelope = points.iter().take(255).map(|&(sample, l, r)| SoundEnvelopePoint { sample, left_volume: l, right_volume: r });
+    let envelope = points
+        .iter()
+        .take(255)
+        .map(|&(sample, l, r)| SoundEnvelopePoint {
+            sample,
+            left_volume: l,
+            right_volume: r,
+        });
     SoundInfo {
         event: match s.sync {
             Sync::Start => SoundEvent::Start,
@@ -111,7 +152,11 @@ fn info(s: &FrameSound, def: &Def) -> SoundInfo {
         in_sample: (s.in_point != 0).then_some(s.in_point),
         out_sample: s.out_point,
         // Looping goes on as long as SWF counts.
-        num_loops: if s.looping { u16::MAX } else { s.repeat.clamp(1, u16::MAX as u32) as u16 },
+        num_loops: if s.looping {
+            u16::MAX
+        } else {
+            s.repeat.clamp(1, u16::MAX as u32) as u16
+        },
         envelope: (!points.is_empty()).then(|| envelope.collect()),
     }
 }
@@ -127,30 +172,59 @@ fn define(s: &Sound) -> Result<(SoundFormat, u32, Vec<u8>)> {
     }
     let pcm = s.decode()?;
     let pcm = pcm.resampled(swf_rate(pcm.rate));
-    let format = |compression| SoundFormat { compression, sample_rate: pcm.rate as u16, is_stereo: pcm.channels == 2, is_16_bit: true };
+    let format = |compression| SoundFormat {
+        compression,
+        sample_rate: pcm.rate as u16,
+        is_stereo: pcm.channels == 2,
+        is_16_bit: true,
+    };
     Ok(match c {
-        Compression::Raw => (format(AudioCompression::Uncompressed), pcm.len() as u32, pcm.samples.iter().flat_map(|v| v.to_le_bytes()).collect()),
-        Compression::Adpcm(bits) => (format(AudioCompression::Adpcm), pcm.len() as u32, adpcm(&pcm.samples, pcm.channels, bits, &mut [0; 2])),
-        Compression::Default | Compression::Mp3 => (format(AudioCompression::Adpcm), pcm.len() as u32, adpcm(&pcm.samples, pcm.channels, 4, &mut [0; 2])),
+        Compression::Raw => (
+            format(AudioCompression::Uncompressed),
+            pcm.len() as u32,
+            pcm.samples.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        ),
+        Compression::Adpcm(bits) => (
+            format(AudioCompression::Adpcm),
+            pcm.len() as u32,
+            adpcm(&pcm.samples, pcm.channels, bits, &mut [0; 2]),
+        ),
+        Compression::Default | Compression::Mp3 => (
+            format(AudioCompression::Adpcm),
+            pcm.len() as u32,
+            adpcm(&pcm.samples, pcm.channels, 4, &mut [0; 2]),
+        ),
     })
 }
 
 /// The SWF rate (5.5, 11, 22 or 44 kHz) nearest at or above `rate`.
 fn swf_rate(rate: u32) -> u32 {
-    [5512, 11025, 22050, 44100].into_iter().find(|&r| r >= rate).unwrap_or(44100)
+    [5512, 11025, 22050, 44100]
+        .into_iter()
+        .find(|&r| r >= rate)
+        .unwrap_or(44100)
 }
 
 /// An MP3 as DefineSound holds it, if all its frames are at a rate SWF has: no seek, then the frames.
 fn mp3(data: &[u8]) -> Option<(SoundFormat, u32, Vec<u8>)> {
     let frames: Vec<_> = sound::mp3_frames(data).collect();
     let first = frames.first()?;
-    let alike = |f: &nanomp3::Frame| f.layer == 3 && f.sample_rate == first.sample_rate && f.channels.num() == first.channels.num();
+    let alike = |f: &nanomp3::Frame| {
+        f.layer == 3
+            && f.sample_rate == first.sample_rate
+            && f.channels.num() == first.channels.num()
+    };
     if !frames.iter().all(alike) || !matches!(first.sample_rate, 11025 | 22050 | 44100) {
         return None;
     }
     let mut out = vec![0, 0];
     frames.iter().for_each(|f| out.extend_from_slice(f.data));
-    let format = SoundFormat { compression: AudioCompression::Mp3, sample_rate: first.sample_rate as u16, is_stereo: first.channels.num() == 2, is_16_bit: true };
+    let format = SoundFormat {
+        compression: AudioCompression::Mp3,
+        sample_rate: first.sample_rate as u16,
+        is_stereo: first.channels.num() == 2,
+        is_16_bit: true,
+    };
     Some((format, frames.iter().map(|f| f.samples as u32).sum(), out))
 }
 
@@ -158,12 +232,18 @@ fn mp3(data: &[u8]) -> Option<(SoundFormat, u32, Vec<u8>)> {
 /// into one stereo stream, each over its keyframe's frames, coded as ADPCM a frame a block.
 // ponytail: an MP3 streams as ADPCM too; MP3 blocks (frames cut at frame boundaries, with a
 // seek) would keep its own coding and size. The whole mix is held in memory, as floats.
-fn stream(doc: &Document, sounds: &[(u32, &Frame, FrameSound)], skipped: &mut BTreeSet<String>) -> Option<Stream> {
+fn stream(
+    doc: &Document,
+    sounds: &[(u32, &Frame, FrameSound)],
+    skipped: &mut BTreeSet<String>,
+) -> Option<Stream> {
     let fps = doc.frame_rate.max(0.01) as f64;
     let mut parts = Vec::new();
     for (start, key, s) in sounds.iter().filter(|(.., s)| s.sync == Sync::Stream) {
         let decoded = match doc.sounds.get(&s.name) {
-            Some(sound) => sound.decode().map_err(|e| format!("sound {:?} ({e})", s.name)),
+            Some(sound) => sound
+                .decode()
+                .map_err(|e| format!("sound {:?} ({e})", s.name)),
             None => Err(format!("missing sound {:?}", s.name)),
         };
         match decoded {
@@ -175,32 +255,56 @@ fn stream(doc: &Document, sounds: &[(u32, &Frame, FrameSound)], skipped: &mut BT
     }
     let rate = parts.iter().map(|p| swf_rate(p.2.rate)).max()?;
     let at = |f: u32| (f as f64 * rate as f64 / fps).round() as usize;
-    let (first, end) = (parts.iter().map(|p| p.0).min()?, parts.iter().map(|p| p.1).max()?);
+    let (first, end) = (
+        parts.iter().map(|p| p.0).min()?,
+        parts.iter().map(|p| p.1).max()?,
+    );
     let mut mix = vec![0.0; at(end) * 2];
     for (start, stop, pcm, s) in &parts {
-        sound::mix(&pcm.resampled(rate), s, &mut mix[at(*start) * 2..at(*stop) * 2]);
+        sound::mix(
+            &pcm.resampled(rate),
+            s,
+            &mut mix[at(*start) * 2..at(*stop) * 2],
+        );
     }
     // Each block opens at the step sizes the one before reached, or its first samples would
     // lag the sound, a click a frame.
     let mut index = [0; 2];
     let mut block = |f: u32| -> Vec<u8> {
-        let samples: Vec<i16> = mix[at(f) * 2..at(f + 1) * 2].iter().map(|&v| (v.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
+        let samples: Vec<i16> = mix[at(f) * 2..at(f + 1) * 2]
+            .iter()
+            .map(|&v| (v.clamp(-1.0, 1.0) * 32767.0) as i16)
+            .collect();
         adpcm(&samples, 2, 4, &mut index)
     };
-    let format = SoundFormat { compression: AudioCompression::Adpcm, sample_rate: rate as u16, is_stereo: true, is_16_bit: true };
+    let format = SoundFormat {
+        compression: AudioCompression::Adpcm,
+        sample_rate: rate as u16,
+        is_stereo: true,
+        is_16_bit: true,
+    };
     let per_frame = (rate as f64 / fps).round() as u16;
-    let head = SoundStreamHead { stream_format: format.clone(), playback_format: format, num_samples_per_block: per_frame, latency_seek: 0 };
-    Some(Stream { head, blocks: (first..end).map(|f| (f, block(f))).collect() })
+    let head = SoundStreamHead {
+        stream_format: format.clone(),
+        playback_format: format,
+        num_samples_per_block: per_frame,
+        latency_seek: 0,
+    };
+    Some(Stream {
+        head,
+        blocks: (first..end).map(|f| (f, block(f))).collect(),
+    })
 }
 
 // ---- ADPCM ------------------------------------------------------------------------------------
 
 /// IMA ADPCM's step sizes, which SWF's ADPCM uses.
 const STEPS: [i32; 89] = [
-    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
-    157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552,
-    1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487,
-    12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
+    73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449,
+    494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272,
+    2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493,
+    10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
 ];
 
 /// How each code's magnitude moves the step index, by code size (SWF File Format Specification, ADPCM).
@@ -220,7 +324,9 @@ fn adpcm(samples: &[i16], channels: u16, bits: u8, index: &mut [i32]) -> Vec<u8>
     let mut w = Bits::default();
     w.put(bits - 2, 2);
     // Each channel's predicted sample and step index.
-    let mut state: Vec<(i32, i32)> = (0..n).map(|c| (0, index.get(c).copied().unwrap_or(0))).collect();
+    let mut state: Vec<(i32, i32)> = (0..n)
+        .map(|c| (0, index.get(c).copied().unwrap_or(0)))
+        .collect();
     for packet in samples.chunks(4096 * n) {
         for (c, st) in state.iter_mut().enumerate() {
             let first = packet.get(c).copied().unwrap_or(0);
@@ -308,13 +414,17 @@ mod tests {
         'packets: loop {
             let mut st = Vec::new();
             for _ in 0..channels {
-                let (Some(sample), Some(index)) = (read(16), read(6)) else { break 'packets };
+                let (Some(sample), Some(index)) = (read(16), read(6)) else {
+                    break 'packets;
+                };
                 st.push((sample as u16 as i16 as i32, index as i32));
                 out.push(sample as u16 as i16);
             }
             for _ in 1..4096 {
                 for s in st.iter_mut() {
-                    let Some(code) = read(bits) else { break 'packets };
+                    let Some(code) = read(bits) else {
+                        break 'packets;
+                    };
                     let (step, sign) = (STEPS[s.1 as usize], 1 << (bits - 1));
                     let magnitude = code & !sign;
                     let mut delta = step >> (bits - 1);
@@ -323,7 +433,12 @@ mod tests {
                             delta += step >> (i - 1);
                         }
                     }
-                    s.0 = (if code & sign != 0 { s.0 - delta } else { s.0 + delta }).clamp(-32768, 32767);
+                    s.0 = (if code & sign != 0 {
+                        s.0 - delta
+                    } else {
+                        s.0 + delta
+                    })
+                    .clamp(-32768, 32767);
                     s.1 = (s.1 + INDEX[bits as usize - 2][magnitude as usize]).clamp(0, 88);
                     out.push(s.0 as i16);
                 }
@@ -334,14 +449,26 @@ mod tests {
 
     #[test]
     fn adpcm_follows_the_sound() {
-        let wave: Vec<i16> = (0..10_000).flat_map(|i| {
-            let v = ((i as f32 * 0.05).sin() * 12_000.0) as i16;
-            [v, -v / 2]
-        }).collect();
+        let wave: Vec<i16> = (0..10_000)
+            .flat_map(|i| {
+                let v = ((i as f32 * 0.05).sin() * 12_000.0) as i16;
+                [v, -v / 2]
+            })
+            .collect();
         for bits in 2..=5u8 {
             let decoded = decode(&adpcm(&wave, 2, bits, &mut [0; 2]), 2);
-            assert!(decoded.len() >= wave.len(), "{bits} bits: {} of {} samples", decoded.len(), wave.len());
-            let err = wave.iter().zip(&decoded).map(|(a, b)| (*a as f64 - *b as f64).abs()).sum::<f64>() / wave.len() as f64;
+            assert!(
+                decoded.len() >= wave.len(),
+                "{bits} bits: {} of {} samples",
+                decoded.len(),
+                wave.len()
+            );
+            let err = wave
+                .iter()
+                .zip(&decoded)
+                .map(|(a, b)| (*a as f64 - *b as f64).abs())
+                .sum::<f64>()
+                / wave.len() as f64;
             let limit = [300.0, 150.0, 80.0, 40.0][bits as usize - 2];
             assert!(err < limit, "{bits} bits: mean error {err}");
         }
@@ -352,13 +479,33 @@ mod tests {
     #[test]
     fn stream_blocks_start_at_the_step_size_reached() {
         // A loud 1 kHz tone, as bare samples, streamed over 12 frames.
-        let tone: Vec<i16> = (0..22050).map(|i| ((i as f32 * 1000.0 * std::f32::consts::TAU / 22050.0).sin() * 12_000.0) as i16).collect();
-        let format = crate::doc::Extra { attrs: vec![("format".into(), "22kHz 16bit Mono".into())], ..Default::default() };
+        let tone: Vec<i16> = (0..22050)
+            .map(|i| {
+                ((i as f32 * 1000.0 * std::f32::consts::TAU / 22050.0).sin() * 12_000.0) as i16
+            })
+            .collect();
+        let format = crate::doc::Extra {
+            attrs: vec![("format".into(), "22kHz 16bit Mono".into())],
+            ..Default::default()
+        };
         let mut doc = Document::new(550.0, 400.0, 24.0);
-        doc.sounds.insert("tone".into(), Sound { data: tone.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>().into(), extra: format });
+        doc.sounds.insert(
+            "tone".into(),
+            Sound {
+                data: tone
+                    .iter()
+                    .flat_map(|s| s.to_le_bytes())
+                    .collect::<Vec<u8>>()
+                    .into(),
+                extra: format,
+            },
+        );
         let key = &mut doc.scenes[0].layers[0].frames[0];
         key.duration = 12;
-        key.set_sound(Some(&FrameSound { sync: Sync::Stream, ..FrameSound::new("tone") }));
+        key.set_sound(Some(&FrameSound {
+            sync: Sync::Stream,
+            ..FrameSound::new("tone")
+        }));
         let sounds = Sounds::new(&doc, &mut BTreeSet::new());
         let blocks = &sounds.streams[&(doc.scenes.as_ptr() as usize)].blocks;
         assert_eq!(blocks.len(), 12);
@@ -366,7 +513,13 @@ mod tests {
         let mut at = 0;
         for (f, block) in blocks {
             let decoded = decode(block, 2);
-            let worst = decoded.chunks(2).take(32).enumerate().map(|(i, s)| (s[0] as i32 - tone[at + i] as i32).abs()).max().unwrap();
+            let worst = decoded
+                .chunks(2)
+                .take(32)
+                .enumerate()
+                .map(|(i, s)| (s[0] as i32 - tone[at + i] as i32).abs())
+                .max()
+                .unwrap();
             assert!(*f == 0 || worst < 1500, "frame {f} opens {worst} off");
             at += decoded.len() / 2;
         }

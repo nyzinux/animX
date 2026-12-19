@@ -35,19 +35,32 @@ pub enum Item<'a> {
     /// A mask layer at work: `content`, the items of the layers it masks, shows only where
     /// `mask`, its own items, covers. The mask itself isn't drawn. Placed at the identity: the
     /// items carry their own transforms.
-    Masked { mask: Vec<Placed<'a>>, content: Vec<Placed<'a>> },
+    Masked {
+        mask: Vec<Placed<'a>>,
+        content: Vec<Placed<'a>>,
+    },
 }
 
 /// Bottom-to-top contents of `frame` of `tl`. Graphic symbols and groups are
 /// flattened in, since they play in step with their parent. Features that
 /// can't be shown yet are added to `skipped`.
-pub fn display_list<'a>(doc: &'a Document, tl: &'a Timeline, frame: u32, skipped: &mut BTreeSet<String>) -> Vec<Placed<'a>> {
+pub fn display_list<'a>(
+    doc: &'a Document,
+    tl: &'a Timeline,
+    frame: u32,
+    skipped: &mut BTreeSet<String>,
+) -> Vec<Placed<'a>> {
     list(doc, tl, frame, skipped, false)
 }
 
 /// `display_list` without the layers hidden in the timeline (their eye turned
 /// off), as the editor's stage shows them. Publishing still includes them.
-pub fn display_list_shown<'a>(doc: &'a Document, tl: &'a Timeline, frame: u32, skipped: &mut BTreeSet<String>) -> Vec<Placed<'a>> {
+pub fn display_list_shown<'a>(
+    doc: &'a Document,
+    tl: &'a Timeline,
+    frame: u32,
+    skipped: &mut BTreeSet<String>,
+) -> Vec<Placed<'a>> {
     list(doc, tl, frame, skipped, true)
 }
 
@@ -71,9 +84,18 @@ pub fn layer_items(list: Vec<Placed<'_>>, l: usize) -> Vec<Placed<'_>> {
     for p in list {
         match p.item {
             Item::Masked { mask, content } => {
-                let content: Vec<_> = content.into_iter().filter(|q| q.source.layer == l).collect();
+                let content: Vec<_> = content
+                    .into_iter()
+                    .filter(|q| q.source.layer == l)
+                    .collect();
                 if !content.is_empty() {
-                    out.push(Placed { item: Item::Masked { mask, content }, matrix: p.matrix, color: p.color, source: p.source, effects: p.effects });
+                    out.push(Placed {
+                        item: Item::Masked { mask, content },
+                        matrix: p.matrix,
+                        color: p.color,
+                        source: p.source,
+                        effects: p.effects,
+                    });
                 }
             }
             _ if p.source.layer == l => out.push(p),
@@ -83,9 +105,25 @@ pub fn layer_items(list: Vec<Placed<'_>>, l: usize) -> Vec<Placed<'_>> {
     out
 }
 
-fn list<'a>(doc: &'a Document, tl: &'a Timeline, frame: u32, skipped: &mut BTreeSet<String>, shown_only: bool) -> Vec<Placed<'a>> {
-    let source = ElementRef { layer: 0, keyframe: 0, element: 0 };
-    let mut lister = Lister { doc, skipped, out: Vec::new(), source, shown_only };
+fn list<'a>(
+    doc: &'a Document,
+    tl: &'a Timeline,
+    frame: u32,
+    skipped: &mut BTreeSet<String>,
+    shown_only: bool,
+) -> Vec<Placed<'a>> {
+    let source = ElementRef {
+        layer: 0,
+        keyframe: 0,
+        element: 0,
+    };
+    let mut lister = Lister {
+        doc,
+        skipped,
+        out: Vec::new(),
+        source,
+        shown_only,
+    };
     lister.timeline(tl, frame, Matrix::IDENTITY, ColorTransform::IDENTITY, 0);
     lister.out
 }
@@ -101,7 +139,14 @@ struct Lister<'a, 's> {
 }
 
 impl<'a> Lister<'a, '_> {
-    fn timeline(&mut self, tl: &'a Timeline, frame: u32, m: Matrix, cx: ColorTransform, depth: u32) {
+    fn timeline(
+        &mut self,
+        tl: &'a Timeline,
+        frame: u32,
+        m: Matrix,
+        cx: ColorTransform,
+        depth: u32,
+    ) {
         if depth > 32 {
             self.skipped.insert("graphics nested over 32 deep".into());
             return;
@@ -147,21 +192,39 @@ impl<'a> Lister<'a, '_> {
             // A shape tween shows an in-between of its own; a motion tween moves its text too.
             if let Some(shape) = crate::shape_tween::at(key, layer.frames.get(i + 1), offset) {
                 if depth == 0 {
-                    self.source = ElementRef { layer: l, keyframe: i, element: 0 };
+                    self.source = ElementRef {
+                        layer: l,
+                        keyframe: i,
+                        element: 0,
+                    };
                 }
-                self.out.push(Placed { item: Item::Morph(Box::new(shape)), matrix: m, color: cx, source: self.source, effects: Effects::default() });
+                self.out.push(Placed {
+                    item: Item::Morph(Box::new(shape)),
+                    matrix: m,
+                    color: cx,
+                    source: self.source,
+                    effects: Effects::default(),
+                });
             } else {
                 let moved = crate::motion::text_at(key, offset);
                 for (e, el) in key.elements.iter().enumerate() {
                     if depth == 0 {
-                        self.source = ElementRef { layer: l, keyframe: i, element: e };
+                        self.source = ElementRef {
+                            layer: l,
+                            keyframe: i,
+                            element: e,
+                        };
                     }
                     // A tween only starts from a keyframe holding one instance, and replaces it.
                     match (&tweened, el) {
                         (Some(inst), _) => self.instance(inst, offset, m, cx, depth),
-                        (None, Element::Text(t)) if let Some(at) = moved => {
-                            self.out.push(Placed { item: Item::Text(t), matrix: m * at, color: cx, source: self.source, effects: Effects::of(&t.extra) })
-                        }
+                        (None, Element::Text(t)) if let Some(at) = moved => self.out.push(Placed {
+                            item: Item::Text(t),
+                            matrix: m * at,
+                            color: cx,
+                            source: self.source,
+                            effects: Effects::of(&t.extra),
+                        }),
                         (None, _) => self.element(el, offset, m, cx, depth),
                     }
                 }
@@ -175,7 +238,14 @@ impl<'a> Lister<'a, '_> {
     /// Mask layer `l`'s items, listed from `start` on, become a masked group with
     /// the items its masked layers listed before them. On the stage, a masked layer
     /// that isn't `at_work` (unlocked) over ones that are shows as it is, between groups.
-    fn mask(&mut self, l: usize, start: usize, masked: &mut Option<(usize, usize)>, depth: u32, at_work: &dyn Fn(usize) -> bool) {
+    fn mask(
+        &mut self,
+        l: usize,
+        start: usize,
+        masked: &mut Option<(usize, usize)>,
+        depth: u32,
+        at_work: &dyn Fn(usize) -> bool,
+    ) {
         let mask = self.out.split_off(start);
         let content = match masked.take() {
             Some((by, from)) if by == l => self.out.split_off(from),
@@ -184,7 +254,15 @@ impl<'a> Lister<'a, '_> {
                 Vec::new()
             }
         };
-        let source = if depth == 0 { ElementRef { layer: l, keyframe: 0, element: 0 } } else { self.source };
+        let source = if depth == 0 {
+            ElementRef {
+                layer: l,
+                keyframe: 0,
+                element: 0,
+            }
+        } else {
+            self.source
+        };
         let clipped = |p: &Placed| depth > 0 || at_work(p.source.layer);
         let mut content = content.into_iter().peekable();
         while let Some(p) = content.next() {
@@ -196,8 +274,17 @@ impl<'a> Lister<'a, '_> {
             while let Some(q) = content.next_if(clipped) {
                 run.push(q);
             }
-            let item = Item::Masked { mask: mask.clone(), content: run };
-            self.out.push(Placed { item, matrix: Matrix::IDENTITY, color: ColorTransform::IDENTITY, source, effects: Effects::default() });
+            let item = Item::Masked {
+                mask: mask.clone(),
+                content: run,
+            };
+            self.out.push(Placed {
+                item,
+                matrix: Matrix::IDENTITY,
+                color: ColorTransform::IDENTITY,
+                source,
+                effects: Effects::default(),
+            });
         }
     }
 
@@ -218,9 +305,17 @@ impl<'a> Lister<'a, '_> {
                 effects: Effects::of(&t.extra),
             }),
             Element::Instance(i) => self.instance(i, offset, m, cx, depth),
-            Element::Group(members) => members.iter().for_each(|el| self.element(el, offset, m, cx, depth)),
+            Element::Group(members) => members
+                .iter()
+                .for_each(|el| self.element(el, offset, m, cx, depth)),
             Element::Bitmap(b) => match self.doc.bitmap(&b.name) {
-                Some(item) => self.out.push(Placed { item: Item::Bitmap(item), matrix: m * b.matrix, color: cx, source: self.source, effects: Effects::default() }),
+                Some(item) => self.out.push(Placed {
+                    item: Item::Bitmap(item),
+                    matrix: m * b.matrix,
+                    color: cx,
+                    source: self.source,
+                    effects: Effects::default(),
+                }),
                 None => {
                     self.skipped.insert(format!("missing bitmap {:?}", b.name));
                 }
@@ -232,18 +327,38 @@ impl<'a> Lister<'a, '_> {
     }
 
     /// `offset` is how many frames ago the instance's keyframe started.
-    fn instance(&mut self, inst: &Instance, offset: u32, m: Matrix, cx: ColorTransform, depth: u32) {
+    fn instance(
+        &mut self,
+        inst: &Instance,
+        offset: u32,
+        m: Matrix,
+        cx: ColorTransform,
+        depth: u32,
+    ) {
         let Some(sym) = self.doc.library.get(&inst.symbol) else {
-            self.skipped.insert(format!("missing symbol {:?}", inst.symbol));
+            self.skipped
+                .insert(format!("missing symbol {:?}", inst.symbol));
             return;
         };
         let (m, cx) = (m * inst.matrix, cx * inst.color);
         if inst.kind != SymbolKind::Graphic {
             let effects = Effects::of(&inst.extra);
-            self.out.push(Placed { item: Item::Clip(sym, inst.kind), matrix: m, color: cx, source: self.source, effects });
+            self.out.push(Placed {
+                item: Item::Clip(sym, inst.kind),
+                matrix: m,
+                color: cx,
+                source: self.source,
+                effects,
+            });
             return;
         }
-        self.timeline(&sym.timeline, graphic_frame(inst, offset, &sym.timeline), m, cx, depth + 1);
+        self.timeline(
+            &sym.timeline,
+            graphic_frame(inst, offset, &sym.timeline),
+            m,
+            cx,
+            depth + 1,
+        );
     }
 }
 
@@ -263,10 +378,13 @@ pub fn tween_at(key: &Frame, next: Option<&Frame>, offset: u32) -> Option<Instan
     if let Some(Element::Instance(inst)) = crate::motion::target_at(key, offset) {
         return Some(inst);
     }
-    let Tween::Classic { ease, rotate } = key.tween else { return None };
+    let Tween::Classic { ease, rotate } = key.tween else {
+        return None;
+    };
     // Like Animate, a broken tween (no next keyframe, or not one matching symbol each side) holds.
     let next = next.filter(|n| n.index == key.index + key.duration)?;
-    let ([Element::Instance(a)], [Element::Instance(b)]) = (&key.elements[..], &next.elements[..]) else {
+    let ([Element::Instance(a)], [Element::Instance(b)]) = (&key.elements[..], &next.elements[..])
+    else {
         return None;
     };
     if a.symbol != b.symbol {
@@ -289,14 +407,32 @@ fn lerp_instance(a: &Instance, b: &Instance, t: f32, rotate: Rotate) -> Instance
     let turn = |from: f32, to: f32| {
         let d = (to - from).rem_euclid(TAU);
         from + t * match rotate {
-            Rotate::Auto => if d > PI { d - TAU } else { d },
+            Rotate::Auto => {
+                if d > PI {
+                    d - TAU
+                } else {
+                    d
+                }
+            }
             Rotate::Cw(n) => d + TAU * n as f32,
             Rotate::Ccw(n) => (if d > 0.0 { d - TAU } else { 0.0 }) - TAU * n as f32,
         }
     };
-    let decompose = |m: &Matrix| (m.a.hypot(m.b), m.c.hypot(m.d), (-m.c).atan2(m.d), m.b.atan2(m.a));
+    let decompose = |m: &Matrix| {
+        (
+            m.a.hypot(m.b),
+            m.c.hypot(m.d),
+            (-m.c).atan2(m.d),
+            m.b.atan2(m.a),
+        )
+    };
     let (sa, sb) = (decompose(&a.matrix), decompose(&b.matrix));
-    let (sx, sy, skew_x, skew_y) = (lerp(sa.0, sb.0), lerp(sa.1, sb.1), turn(sa.2, sb.2), turn(sa.3, sb.3));
+    let (sx, sy, skew_x, skew_y) = (
+        lerp(sa.0, sb.0),
+        lerp(sa.1, sb.1),
+        turn(sa.2, sb.2),
+        turn(sa.3, sb.3),
+    );
 
     let pivot = (lerp(a.pivot.0, b.pivot.0), lerp(a.pivot.1, b.pivot.1));
     let (pa, pb) = (a.matrix.apply(a.pivot), b.matrix.apply(b.pivot));
@@ -315,5 +451,10 @@ fn lerp_instance(a: &Instance, b: &Instance, t: f32, rotate: Rotate) -> Instance
         mult: std::array::from_fn(|i| lerp(a.color.mult[i], b.color.mult[i])),
         add: std::array::from_fn(|i| lerp(a.color.add[i], b.color.add[i])),
     };
-    Instance { matrix, pivot, color, ..a.clone() }
+    Instance {
+        matrix,
+        pivot,
+        color,
+        ..a.clone()
+    }
 }

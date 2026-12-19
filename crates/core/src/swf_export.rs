@@ -5,17 +5,19 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use swf::{ButtonRecord, ButtonState};
 use swf::{
-    CharacterId, Color, Compression, Fixed8, Fixed16, FillStyle, Header, LineCapStyle, LineJoinStyle, LineStyle,
-    PlaceObject, PlaceObjectAction, Point, PointDelta, Rectangle, RemoveObject, ShapeFlag, ShapeRecord, ShapeStyles,
-    Sprite, StyleChangeData, Tag, Twips,
+    CharacterId, Color, Compression, FillStyle, Fixed8, Fixed16, Header, LineCapStyle,
+    LineJoinStyle, LineStyle, PlaceObject, PlaceObjectAction, Point, PointDelta, Rectangle,
+    RemoveObject, ShapeFlag, ShapeRecord, ShapeStyles, Sprite, StyleChangeData, Tag, Twips,
 };
 use swf::{GradientInterpolation, GradientRecord, GradientSpread};
-use swf::{ButtonRecord, ButtonState};
 
 use crate::Result;
 use crate::display::{Item, Placed, display_list};
-use crate::doc::{self, BitmapItem, Cap, Document, Join, Paint, Seg, Shape, Symbol, SymbolKind, Text};
+use crate::doc::{
+    self, BitmapItem, Cap, Document, Join, Paint, Seg, Shape, Symbol, SymbolKind, Text,
+};
 use crate::filters::{self, Effects};
 use crate::text;
 
@@ -26,10 +28,21 @@ pub fn export(doc: &Document) -> Result<(Vec<u8>, BTreeSet<String>)> {
 }
 
 /// `export` as Publish Settings ask for it: SWF `version`, compressed or not.
-pub fn export_with(doc: &Document, version: u8, compression: Compression) -> Result<(Vec<u8>, BTreeSet<String>)> {
+pub fn export_with(
+    doc: &Document,
+    version: u8,
+    compression: Compression,
+) -> Result<(Vec<u8>, BTreeSet<String>)> {
     let mut skipped = BTreeSet::new();
     let sounds = crate::sound_swf::Sounds::new(doc, &mut skipped);
-    let mut ex = Exporter { doc, sounds: &sounds, defs: sounds.defines(), ids: HashMap::new(), masks: HashMap::new(), skipped };
+    let mut ex = Exporter {
+        doc,
+        sounds: &sounds,
+        defs: sounds.defines(),
+        ids: HashMap::new(),
+        masks: HashMap::new(),
+        skipped,
+    };
     let mut lists = Vec::new();
     for scene in &doc.scenes {
         for f in 0..scene.frame_count() {
@@ -40,17 +53,28 @@ pub fn export_with(doc: &Document, version: u8, compression: Compression) -> Res
 
     let [r, g, b, _] = rgba(doc.background);
     // FileAttributes first: no ActionScript 3, so frame scripts run as AVM1.
-    let mut tags = vec![Tag::FileAttributes(swf::FileAttributes::empty()), Tag::SetBackgroundColor(Color { r, g, b, a: 255 })];
+    let mut tags = vec![
+        Tag::FileAttributes(swf::FileAttributes::empty()),
+        Tag::SetBackgroundColor(Color { r, g, b, a: 255 }),
+    ];
     tags.extend(ex.defs);
     tags.extend(main);
     // Frame labels and scripts go in before each frame's ShowFrame, the movie's and each movie clip's.
-    let sprites = doc.library.values().filter_map(|sym| Some((*ex.ids.get(&(sym as *const Symbol as usize, false))?, sym)));
+    let sprites = doc
+        .library
+        .values()
+        .filter_map(|sym| Some((*ex.ids.get(&(sym as *const Symbol as usize, false))?, sym)));
     let scripts = crate::script::SwfFrames::new(doc, sprites, &mut ex.skipped);
     let tags = scripts.splice(tags, None);
     let header = Header {
         compression,
         version,
-        stage_size: Rectangle { x_min: Twips::ZERO, x_max: twips(doc.width), y_min: Twips::ZERO, y_max: twips(doc.height) },
+        stage_size: Rectangle {
+            x_min: Twips::ZERO,
+            x_max: twips(doc.width),
+            y_min: Twips::ZERO,
+            y_max: twips(doc.height),
+        },
         frame_rate: Fixed8::from_f32(doc.frame_rate),
         num_frames: lists.len().try_into().map_err(|_| "over 65535 frames")?,
     };
@@ -91,12 +115,17 @@ impl<'a> Exporter<'a> {
             for (i, &slot) in cur.iter().enumerate() {
                 let depth = i as u16 + 1;
                 // Filters, blend mode, caching and visibility go out (PlaceObject3) as they change.
-                let fx_changed = prev_fx.get(i).map_or(fx[i] != Effects::default(), |p| *p != fx[i]);
+                let fx_changed = prev_fx
+                    .get(i)
+                    .map_or(fx[i] != Effects::default(), |p| *p != fx[i]);
                 let action = match prev.get(i) {
                     Some(&old) if old == slot && !fx_changed => continue,
                     // A clip depth can't be taken off again, so a depth changing role starts afresh.
                     Some(&(.., clip)) if clip != slot.3 => {
-                        tags.push(Tag::RemoveObject(RemoveObject { depth, character_id: None }));
+                        tags.push(Tag::RemoveObject(RemoveObject {
+                            depth,
+                            character_id: None,
+                        }));
                         PlaceObjectAction::Place(slot.0)
                     }
                     Some(&(old, ..)) if old == slot.0 => PlaceObjectAction::Modify,
@@ -104,14 +133,18 @@ impl<'a> Exporter<'a> {
                     None => PlaceObjectAction::Place(slot.0),
                 };
                 // A character new at its depth takes them afresh.
-                let send_fx = fx_changed || (action != PlaceObjectAction::Modify && fx[i] != Effects::default());
+                let send_fx = fx_changed
+                    || (action != PlaceObjectAction::Modify && fx[i] != Effects::default());
                 tags.push(place(depth, action, slot));
                 if let (true, Some(Tag::PlaceObject(place))) = (send_fx, tags.last_mut()) {
                     filters::place(place, &fx[i]);
                 }
             }
             for depth in cur.len()..prev.len() {
-                tags.push(Tag::RemoveObject(RemoveObject { depth: depth as u16 + 1, character_id: None }));
+                tags.push(Tag::RemoveObject(RemoveObject {
+                    depth: depth as u16 + 1,
+                    character_id: None,
+                }));
             }
             tags.push(Tag::ShowFrame);
             (prev, prev_fx) = (cur, fx);
@@ -120,12 +153,19 @@ impl<'a> Exporter<'a> {
     }
 
     /// What `list` puts at each depth: a mask, then what it masks, clipped by it.
-    fn slots(&mut self, list: &[Placed<'a>], out: &mut Vec<Slot>, fx: &mut Vec<Effects>) -> Result<()> {
+    fn slots(
+        &mut self,
+        list: &[Placed<'a>],
+        out: &mut Vec<Slot>,
+        fx: &mut Vec<Effects>,
+    ) -> Result<()> {
         for p in list {
             match &p.item {
                 Item::Masked { mask, content } => {
                     // An empty mask hides what it masks.
-                    let Some((id, m)) = self.mask(mask)? else { continue };
+                    let Some((id, m)) = self.mask(mask)? else {
+                        continue;
+                    };
                     let at = out.len();
                     out.push((id, m, color_transform(&doc::ColorTransform::IDENTITY), None));
                     fx.push(Effects::default());
@@ -133,7 +173,12 @@ impl<'a> Exporter<'a> {
                     out[at].3 = Some(u16::try_from(out.len()).map_err(|_| "over 65535 depths")?);
                 }
                 _ => {
-                    out.push((self.character(p)?, matrix(&p.matrix), color_transform(&p.color), None));
+                    out.push((
+                        self.character(p)?,
+                        matrix(&p.matrix),
+                        color_transform(&p.color),
+                        None,
+                    ));
                     fx.push(p.effects.clone());
                 }
             }
@@ -156,14 +201,25 @@ impl<'a> Exporter<'a> {
         if slots.is_empty() {
             return Ok(None);
         }
-        let key: Vec<_> = slots.iter().map(|&(id, m, _, clip)| (id, m, clip)).collect();
+        let key: Vec<_> = slots
+            .iter()
+            .map(|&(id, m, _, clip)| (id, m, clip))
+            .collect();
         let id = match self.masks.get(&key) {
             Some(&id) => id,
             None => {
                 let id = self.new_id()?;
-                let mut tags: Vec<_> = slots.iter().enumerate().map(|(i, &s)| place(i as u16 + 1, PlaceObjectAction::Place(s.0), s)).collect();
+                let mut tags: Vec<_> = slots
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &s)| place(i as u16 + 1, PlaceObjectAction::Place(s.0), s))
+                    .collect();
                 tags.push(Tag::ShowFrame);
-                self.defs.push(Tag::DefineSprite(Sprite { id, num_frames: 1, tags }));
+                self.defs.push(Tag::DefineSprite(Sprite {
+                    id,
+                    num_frames: 1,
+                    tags,
+                }));
                 self.masks.insert(key, id);
                 id
             }
@@ -224,7 +280,8 @@ impl<'a> Exporter<'a> {
 
     /// The next character id.
     fn new_id(&self) -> Result<CharacterId> {
-        Ok(CharacterId::try_from(self.ids.len() + self.masks.len() + 1).map_err(|_| "over 65535 shapes and symbols")?)
+        Ok(CharacterId::try_from(self.ids.len() + self.masks.len() + 1)
+            .map_err(|_| "over 65535 shapes and symbols")?)
     }
 
     fn sprite(&mut self, sym: &'a Symbol, button: bool) -> Result<CharacterId> {
@@ -233,12 +290,22 @@ impl<'a> Exporter<'a> {
             self.button(id, sym)?;
         } else if new {
             let frames = sym.timeline.frame_count().max(1);
-            let lists: Vec<_> = (0..frames).map(|f| display_list(self.doc, &sym.timeline, f, &mut self.skipped)).collect();
+            let lists: Vec<_> = (0..frames)
+                .map(|f| display_list(self.doc, &sym.timeline, f, &mut self.skipped))
+                .collect();
             let tags = self.timeline(&lists)?;
             // ponytail: a button's sounds (DefineButtonSound) aren't exported.
-            let tags = if button { tags } else { self.sounds.add(std::slice::from_ref(&sym.timeline), tags) };
+            let tags = if button {
+                tags
+            } else {
+                self.sounds.add(std::slice::from_ref(&sym.timeline), tags)
+            };
             let num_frames = frames.try_into().map_err(|_| "symbol over 65535 frames")?;
-            self.defs.push(Tag::DefineSprite(Sprite { id, num_frames, tags }));
+            self.defs.push(Tag::DefineSprite(Sprite {
+                id,
+                num_frames,
+                tags,
+            }));
         }
         Ok(id)
     }
@@ -246,7 +313,12 @@ impl<'a> Exporter<'a> {
     /// A button as DefineButton2: each of its Up, Over, Down and Hit frames a one-frame sprite
     /// (masks and all), shown in the states that frame stands for.
     fn button(&mut self, id: CharacterId, sym: &'a Symbol) -> Result<()> {
-        let flags = [ButtonState::UP, ButtonState::OVER, ButtonState::DOWN, ButtonState::HIT_TEST];
+        let flags = [
+            ButtonState::UP,
+            ButtonState::OVER,
+            ButtonState::DOWN,
+            ButtonState::HIT_TEST,
+        ];
         let mut frames: Vec<u32> = Vec::new();
         let mut records: Vec<ButtonRecord> = Vec::new();
         for (state, flag) in flags.into_iter().enumerate() {
@@ -259,13 +331,33 @@ impl<'a> Exporter<'a> {
             let tags = self.timeline(&[list])?;
             // Keyed past any address, as a shape tween's in-betweens are.
             let (sprite, _) = self.id((usize::MAX - self.ids.len(), false))?;
-            self.defs.push(Tag::DefineSprite(Sprite { id: sprite, num_frames: 1, tags }));
+            self.defs.push(Tag::DefineSprite(Sprite {
+                id: sprite,
+                num_frames: 1,
+                tags,
+            }));
             let depth = records.len() as u16 + 1;
-            let (matrix, color_transform) = (matrix(&doc::Matrix::IDENTITY), color_transform(&doc::ColorTransform::IDENTITY));
-            records.push(ButtonRecord { states: flag, id: sprite, depth, matrix, color_transform, filters: Vec::new(), blend_mode: swf::BlendMode::Normal });
+            let (matrix, color_transform) = (
+                matrix(&doc::Matrix::IDENTITY),
+                color_transform(&doc::ColorTransform::IDENTITY),
+            );
+            records.push(ButtonRecord {
+                states: flag,
+                id: sprite,
+                depth,
+                matrix,
+                color_transform,
+                filters: Vec::new(),
+                blend_mode: swf::BlendMode::Normal,
+            });
             frames.push(f);
         }
-        self.defs.push(Tag::DefineButton2(Box::new(swf::Button { id, is_track_as_menu: false, records, actions: Vec::new() })));
+        self.defs.push(Tag::DefineButton2(Box::new(swf::Button {
+            id,
+            is_track_as_menu: false,
+            records,
+            actions: Vec::new(),
+        })));
         Ok(())
     }
 
@@ -328,11 +420,16 @@ impl<'a> Exporter<'a> {
                 for &seg in &path.segs {
                     let to = tw(seg.end());
                     records.push(match seg {
-                        Seg::Line(_) => ShapeRecord::StraightEdge { delta: delta(pen, to) },
+                        Seg::Line(_) => ShapeRecord::StraightEdge {
+                            delta: delta(pen, to),
+                        },
                         Seg::Quad(c, _) => {
                             let c = tw(c);
                             points.push(c);
-                            ShapeRecord::CurvedEdge { control_delta: delta(pen, c), anchor_delta: delta(c, to) }
+                            ShapeRecord::CurvedEdge {
+                                control_delta: delta(pen, c),
+                                anchor_delta: delta(c, to),
+                            }
                         }
                     });
                     points.push(to);
@@ -344,25 +441,48 @@ impl<'a> Exporter<'a> {
         // Control points included: a slightly loose box, never a clipped one.
         let edge_bounds = match points.first() {
             None => Rectangle::default(),
-            Some(&(x, y)) => points.iter().fold(Rectangle { x_min: x, x_max: x, y_min: y, y_max: y }, |r, &(x, y)| {
-                Rectangle { x_min: r.x_min.min(x), x_max: r.x_max.max(x), y_min: r.y_min.min(y), y_max: r.y_max.max(y) }
-            }),
+            Some(&(x, y)) => points.iter().fold(
+                Rectangle {
+                    x_min: x,
+                    x_max: x,
+                    y_min: y,
+                    y_max: y,
+                },
+                |r, &(x, y)| Rectangle {
+                    x_min: r.x_min.min(x),
+                    x_max: r.x_max.max(x),
+                    y_min: r.y_min.min(y),
+                    y_max: r.y_max.max(y),
+                },
+            ),
         };
-        let pad = twips(s.strokes.iter().map(|st| st.width / 2.0).fold(0.0, f32::max));
+        let pad = twips(
+            s.strokes
+                .iter()
+                .map(|st| st.width / 2.0)
+                .fold(0.0, f32::max),
+        );
         let shape_bounds = Rectangle {
             x_min: edge_bounds.x_min - pad,
             x_max: edge_bounds.x_max + pad,
             y_min: edge_bounds.y_min - pad,
             y_max: edge_bounds.y_max + pad,
         };
-        let flags = if s.strokes.is_empty() { ShapeFlag::empty() } else { ShapeFlag::HAS_SCALING_STROKES };
+        let flags = if s.strokes.is_empty() {
+            ShapeFlag::empty()
+        } else {
+            ShapeFlag::HAS_SCALING_STROKES
+        };
         self.defs.push(Tag::DefineShape(Box::new(swf::Shape {
             version: 4,
             id,
             shape_bounds,
             edge_bounds,
             flags,
-            styles: ShapeStyles { fill_styles, line_styles },
+            styles: ShapeStyles {
+                fill_styles,
+                line_styles,
+            },
             shape: records,
         })));
     }
@@ -374,14 +494,27 @@ impl<'a> Exporter<'a> {
             Paint::Bitmap(f) => match self.bitmap(&f.name) {
                 Some((id, smoothed)) => crate::bitmap::swf_fill(f, id, smoothed),
                 None => {
-                    self.skipped.insert(format!("bitmap fill {:?}, whose bitmap is missing or can't be read", f.name));
-                    FillStyle::Color(Color { r: 0, g: 0, b: 0, a: 0 })
+                    self.skipped.insert(format!(
+                        "bitmap fill {:?}, whose bitmap is missing or can't be read",
+                        f.name
+                    ));
+                    FillStyle::Color(Color {
+                        r: 0,
+                        g: 0,
+                        b: 0,
+                        a: 0,
+                    })
                 }
             },
             // Keeps the style's slot, since edges refer to styles by index.
             Paint::Unsupported { name, .. } => {
                 self.skipped.insert(name.clone());
-                FillStyle::Color(Color { r: 0, g: 0, b: 0, a: 0 })
+                FillStyle::Color(Color {
+                    r: 0,
+                    g: 0,
+                    b: 0,
+                    a: 0,
+                })
             }
         }
     }
@@ -403,18 +536,37 @@ fn gradient(g: &doc::Gradient) -> FillStyle {
             doc::Spread::Reflect => GradientSpread::Reflect,
             doc::Spread::Repeat => GradientSpread::Repeat,
         },
-        interpolation: if g.linear_rgb { GradientInterpolation::LinearRgb } else { GradientInterpolation::Rgb },
-        records: g.stops.iter().take(15).map(|&(t, c)| GradientRecord { ratio: (t.clamp(0.0, 1.0) * 255.0).round() as u8, color: color(c) }).collect(),
+        interpolation: if g.linear_rgb {
+            GradientInterpolation::LinearRgb
+        } else {
+            GradientInterpolation::Rgb
+        },
+        records: g
+            .stops
+            .iter()
+            .take(15)
+            .map(|&(t, c)| GradientRecord {
+                ratio: (t.clamp(0.0, 1.0) * 255.0).round() as u8,
+                color: color(c),
+            })
+            .collect(),
     };
     match g.kind {
-        doc::GradientKind::Radial { focal } if focal != 0.0 => FillStyle::FocalGradient { gradient, focal_point: Fixed8::from_f32(focal) },
+        doc::GradientKind::Radial { focal } if focal != 0.0 => FillStyle::FocalGradient {
+            gradient,
+            focal_point: Fixed8::from_f32(focal),
+        },
         doc::GradientKind::Radial { .. } => FillStyle::RadialGradient(gradient),
         doc::GradientKind::Linear => FillStyle::LinearGradient(gradient),
     }
 }
 
 /// PlaceObject2 putting `slot` at `depth`.
-fn place(depth: u16, action: PlaceObjectAction, (_, matrix, color_transform, clip_depth): Slot) -> Tag<'static> {
+fn place(
+    depth: u16,
+    action: PlaceObjectAction,
+    (_, matrix, color_transform, clip_depth): Slot,
+) -> Tag<'static> {
     Tag::PlaceObject(Box::new(PlaceObject {
         version: 2,
         action,

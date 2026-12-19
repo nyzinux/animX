@@ -3,9 +3,12 @@
 //! it floats, as Animate's does. Also Control > Enable Simple Frame Actions, under which
 //! playback on the stage honours stop, play and goto.
 
-use eframe::egui::{self, Align, Align2, Color32, FontId, Id, Layout, Rect, ScrollArea, Sense, Stroke, TextFormat, Ui, pos2, text::LayoutJob, vec2};
 use animx_core::doc::LayerKind;
 use animx_core::script::{self, Command, Dialect, Lex, Step, Stmt, Track};
+use eframe::egui::{
+    self, Align, Align2, Color32, FontId, Id, Layout, Rect, ScrollArea, Sense, Stroke, TextFormat,
+    Ui, pos2, text::LayoutJob, vec2,
+};
 
 use crate::app::Editor;
 use crate::icons::{self, Icon};
@@ -46,17 +49,83 @@ const GUTTER: f32 = 38.0;
 const GUTTER_BG: Color32 = Color32::from_rgb(0x2B, 0x2B, 0x2B);
 
 const KEYWORDS: &[&str] = &[
-    "as", "break", "case", "catch", "class", "const", "continue", "default", "delete", "do", "dynamic", "each", "else",
-    "extends", "false", "final", "finally", "for", "function", "get", "if", "implements", "import", "in", "instanceof",
-    "interface", "internal", "is", "let", "new", "null", "override", "package", "private", "protected", "public",
-    "return", "set", "static", "super", "switch", "this", "throw", "true", "try", "typeof", "undefined", "var", "void",
-    "while", "with",
+    "as",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "default",
+    "delete",
+    "do",
+    "dynamic",
+    "each",
+    "else",
+    "extends",
+    "false",
+    "final",
+    "finally",
+    "for",
+    "function",
+    "get",
+    "if",
+    "implements",
+    "import",
+    "in",
+    "instanceof",
+    "interface",
+    "internal",
+    "is",
+    "let",
+    "new",
+    "null",
+    "override",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "set",
+    "static",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typeof",
+    "undefined",
+    "var",
+    "void",
+    "while",
+    "with",
 ];
 /// What the subset knows by name.
 const BUILTINS: &[&str] = &[
-    "stop", "play", "gotoAndPlay", "gotoAndStop", "nextFrame", "prevFrame", "nextScene", "prevScene", "trace",
-    "navigateToURL", "getURL", "URLRequest", "MovieClip", "parent", "root", "exportRoot", "currentFrame", "totalFrames",
-    "console", "log", "window", "open", "getChildByName",
+    "stop",
+    "play",
+    "gotoAndPlay",
+    "gotoAndStop",
+    "nextFrame",
+    "prevFrame",
+    "nextScene",
+    "prevScene",
+    "trace",
+    "navigateToURL",
+    "getURL",
+    "URLRequest",
+    "MovieClip",
+    "parent",
+    "root",
+    "exportRoot",
+    "currentFrame",
+    "totalFrames",
+    "console",
+    "log",
+    "window",
+    "open",
+    "getChildByName",
 ];
 
 /// Window > Actions: opens the panel, or closes it.
@@ -67,12 +136,22 @@ pub fn toggle(ed: &mut Editor) {
 /// The keyframe the panel shows, as (layer, keyframe): the pinned one, or the one whose span
 /// holds the selected frame. None where there's no keyframe to hold a script.
 fn target(ed: &Editor) -> Option<(usize, usize)> {
-    let here = (ed.scene, ed.editing.iter().map(|t| t.symbol.clone()).collect::<Vec<_>>());
+    let here = (
+        ed.scene,
+        ed.editing
+            .iter()
+            .map(|t| t.symbol.clone())
+            .collect::<Vec<_>>(),
+    );
     let (l, f) = match &ed.actions.pinned {
         Some((scene, symbols, l, f)) if (*scene, symbols) == (here.0, &here.1) => (*l, *f),
         _ => (ed.layer, ed.frame),
     };
-    let layer = ed.timeline().layers.get(l).filter(|l| l.kind != LayerKind::Folder)?;
+    let layer = ed
+        .timeline()
+        .layers
+        .get(l)
+        .filter(|l| l.kind != LayerKind::Folder)?;
     Some((l, layer.keyframe_at(f)?))
 }
 
@@ -88,13 +167,19 @@ pub fn show(ctx: &egui::Context, ed: &mut Editor) {
     if !ed.actions.open || ed.home.shown || !docks {
         return;
     }
-    let frame = egui::Frame::NONE.fill(theme::PANEL_BG).stroke(Stroke::new(1.0, theme::POPUP_BORDER)).shadow(ctx.global_style().visuals.window_shadow);
+    let frame = egui::Frame::NONE
+        .fill(theme::PANEL_BG)
+        .stroke(Stroke::new(1.0, theme::POPUP_BORDER))
+        .shadow(ctx.global_style().visuals.window_shadow);
     let mut open = true;
     egui::Window::new("Actions")
         .id(Id::new("actions-panel"))
         .title_bar(false)
         .frame(frame)
-        .default_rect(Rect::from_center_size(ctx.content_rect().center(), vec2(620.0, 360.0)))
+        .default_rect(Rect::from_center_size(
+            ctx.content_rect().center(),
+            vec2(620.0, 360.0),
+        ))
         .min_size(vec2(360.0, 180.0))
         .resizable(true)
         .show(ctx, |ui| panel(ui, ed, &mut open));
@@ -106,31 +191,55 @@ fn panel(ui: &mut Ui, ed: &mut Editor, open: &mut bool) {
     // The floating group's bar: it moves the panel; its close box closes it.
     let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
     ui.painter().rect_filled(bar, 0.0, theme::BAR);
-    let close = ui.interact(Rect::from_center_size(pos2(bar.right() - 9.0, bar.center().y), vec2(14.0, 14.0)), ui.id().with("close"), Sense::click());
-    icons::paint(ui.painter(), close.rect.shrink(3.5), Icon::WinClose, if close.hovered() { Color32::WHITE } else { theme::TEXT_DIM });
+    let close = ui.interact(
+        Rect::from_center_size(pos2(bar.right() - 9.0, bar.center().y), vec2(14.0, 14.0)),
+        ui.id().with("close"),
+        Sense::click(),
+    );
+    icons::paint(
+        ui.painter(),
+        close.rect.shrink(3.5),
+        Icon::WinClose,
+        if close.hovered() {
+            Color32::WHITE
+        } else {
+            theme::TEXT_DIM
+        },
+    );
     *open &= !close.on_hover_text("Close").clicked();
 
     let target = target(ed);
     let pinned = ed.actions.pinned.is_some();
-    theme::tab_strip_menu(ui, &["Actions"], 0, Some(|ui: &mut Ui| {
-        if theme::menu_toggle(ui, target.is_some() || pinned, pinned, "Pin Script").clicked() {
-            pin(ed, target);
-        }
-        ui.separator();
-        // ponytail: the code editor's own commands aren't built; egui's TextEdit undoes and redoes.
-        for (label, keys) in [("Find and Replace", "Ctrl+F"), ("Go to Line...", ""), ("Auto Format", "Ctrl+Shift+F"), ("Comment Selection", "Ctrl+M"), ("Uncomment Selection", "Ctrl+Shift+M")] {
-            theme::menu_item(ui, false, label, keys);
-        }
-        ui.separator();
-        theme::menu_toggle(ui, false, true, "Line Numbers");
-        theme::menu_toggle(ui, false, true, "Word Wrap");
-        ui.separator();
-        theme::menu_item(ui, false, "Help", "");
-        ui.separator();
-        for label in ["Close", "Close Group"] {
-            *open &= !theme::menu_item(ui, true, label, "").clicked();
-        }
-    }));
+    theme::tab_strip_menu(
+        ui,
+        &["Actions"],
+        0,
+        Some(|ui: &mut Ui| {
+            if theme::menu_toggle(ui, target.is_some() || pinned, pinned, "Pin Script").clicked() {
+                pin(ed, target);
+            }
+            ui.separator();
+            // ponytail: the code editor's own commands aren't built; egui's TextEdit undoes and redoes.
+            for (label, keys) in [
+                ("Find and Replace", "Ctrl+F"),
+                ("Go to Line...", ""),
+                ("Auto Format", "Ctrl+Shift+F"),
+                ("Comment Selection", "Ctrl+M"),
+                ("Uncomment Selection", "Ctrl+Shift+M"),
+            ] {
+                theme::menu_item(ui, false, label, keys);
+            }
+            ui.separator();
+            theme::menu_toggle(ui, false, true, "Line Numbers");
+            theme::menu_toggle(ui, false, true, "Word Wrap");
+            ui.separator();
+            theme::menu_item(ui, false, "Help", "");
+            ui.separator();
+            for label in ["Close", "Close Group"] {
+                *open &= !theme::menu_item(ui, true, label, "").clicked();
+            }
+        }),
+    );
     toolbar(ui, ed, target);
     let status_h = 22.0;
     let height = (ui.available_height() - status_h).max(40.0);
@@ -138,24 +247,52 @@ fn panel(ui: &mut Ui, ed: &mut Editor, open: &mut bool) {
     ui.painter().rect_filled(code, 0.0, theme::INSET);
     let mut cursor = None;
     match target {
-        Some(at) => cursor = editor(&mut ui.new_child(egui::UiBuilder::new().max_rect(code)), ed, at),
+        Some(at) => {
+            cursor = editor(
+                &mut ui.new_child(egui::UiBuilder::new().max_rect(code)),
+                ed,
+                at,
+            )
+        }
         None => {
-            let message = egui::RichText::new("Current selection cannot have actions applied to it.").font(theme::italic(12.0)).color(theme::TEXT_DIM);
+            let message =
+                egui::RichText::new("Current selection cannot have actions applied to it.")
+                    .font(theme::italic(12.0))
+                    .color(theme::TEXT_DIM);
             ui.put(code, egui::Label::new(message));
         }
     }
     // The status bar: the script's place, and where the cursor is in it.
     let (status, _) = ui.allocate_exact_size(vec2(ui.available_width(), status_h), Sense::hover());
     let p = ui.painter();
-    p.hline(status.x_range(), status.top() + 0.5, Stroke::new(1.0, theme::BORDER));
+    p.hline(
+        status.x_range(),
+        status.top() + 0.5,
+        Stroke::new(1.0, theme::BORDER),
+    );
     if let Some(at) = target {
-        let mark = Rect::from_center_size(pos2(status.left() + 14.0, status.center().y), vec2(12.0, 12.0));
+        let mark = Rect::from_center_size(
+            pos2(status.left() + 14.0, status.center().y),
+            vec2(12.0, 12.0),
+        );
         p.circle_filled(mark.center(), 2.75, theme::TEXT_DIM);
-        p.text(pos2(mark.right() + 4.0, status.center().y), Align2::LEFT_CENTER, name(ed, at), FontId::proportional(11.5), theme::TEXT);
+        p.text(
+            pos2(mark.right() + 4.0, status.center().y),
+            Align2::LEFT_CENTER,
+            name(ed, at),
+            FontId::proportional(11.5),
+            theme::TEXT,
+        );
     }
     if let Some((line, lines, col)) = cursor {
         let text = format!("Line {line} of {lines}, Col {col}");
-        p.text(pos2(status.right() - 20.0, status.center().y), Align2::RIGHT_CENTER, text, FontId::proportional(11.5), theme::TEXT_DIM);
+        p.text(
+            pos2(status.right() - 20.0, status.center().y),
+            Align2::RIGHT_CENTER,
+            text,
+            FontId::proportional(11.5),
+            theme::TEXT_DIM,
+        );
     }
 }
 
@@ -164,7 +301,12 @@ fn pin(ed: &mut Editor, target: Option<(usize, usize)>) {
     ed.actions.pinned = match (&ed.actions.pinned, target) {
         (None, Some((l, k))) => {
             let symbols = ed.editing.iter().map(|t| t.symbol.clone()).collect();
-            Some((ed.scene, symbols, l, ed.timeline().layers[l].frames[k].index))
+            Some((
+                ed.scene,
+                symbols,
+                l,
+                ed.timeline().layers[l].frames[k].index,
+            ))
         }
         _ => None,
     };
@@ -174,7 +316,11 @@ fn pin(ed: &mut Editor, target: Option<(usize, usize)>) {
 /// them), then Pin Script and the editor's buttons.
 fn toolbar(ui: &mut Ui, ed: &mut Editor, target: Option<(usize, usize)>) {
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
-    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(row.shrink2(vec2(8.0, 0.0))).layout(Layout::left_to_right(Align::Center)));
+    let mut ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(row.shrink2(vec2(8.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
     ui.spacing_mut().item_spacing.x = 2.0;
     let current = target.map_or_else(|| "No script".to_string(), |at| name(ed, at));
     let scripts: Vec<(usize, u32, String)> = ed
@@ -182,14 +328,24 @@ fn toolbar(ui: &mut Ui, ed: &mut Editor, target: Option<(usize, usize)>) {
         .layers
         .iter()
         .enumerate()
-        .flat_map(|(l, layer)| layer.frames.iter().enumerate().filter(|(_, k)| k.script().is_some()).map(move |(k, key)| (l, k, key.index)))
+        .flat_map(|(l, layer)| {
+            layer
+                .frames
+                .iter()
+                .enumerate()
+                .filter(|(_, k)| k.script().is_some())
+                .map(move |(k, key)| (l, k, key.index))
+        })
         .map(|(l, k, f)| (l, f, name(ed, (l, k))))
         .collect();
     let picked = widgets::dropdown(&mut ui, "Script", &current, 170.0, |ui| {
         if scripts.is_empty() {
             widgets::choice(ui, false, false, "No frame scripts here");
         }
-        scripts.iter().find(|(_, _, label)| widgets::choice(ui, *label == current, true, label).clicked()).map(|&(l, f, _)| (l, f))
+        scripts
+            .iter()
+            .find(|(_, _, label)| widgets::choice(ui, *label == current, true, label).clicked())
+            .map(|&(l, f, _)| (l, f))
     });
     if let Some((l, f)) = picked.flatten() {
         // The script's keyframe becomes the selected frame, as the navigator selects it.
@@ -201,14 +357,36 @@ fn toolbar(ui: &mut Ui, ed: &mut Editor, target: Option<(usize, usize)>) {
     }
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         theme::icon_button(ui, 24.0, false, false, "Help", |p, r, c| {
-            p.text(r.center(), Align2::CENTER_CENTER, "?", FontId::proportional(13.0), c);
+            p.text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                "?",
+                FontId::proportional(13.0),
+                c,
+            );
         });
         // ponytail: Code Snippets, Format Code, Find and Insert Target Path aren't built.
-        for (icon, tip) in [(Icon::Code, "Code Snippets"), (Icon::AlignLeft, "Format code"), (Icon::Zoom, "Find"), (Icon::CenterStage, "Insert instance path and name")] {
-            theme::icon_button(ui, 24.0, false, false, tip, |p, r, c| icons::paint(p, r.shrink(5.0), icon, c));
+        for (icon, tip) in [
+            (Icon::Code, "Code Snippets"),
+            (Icon::AlignLeft, "Format code"),
+            (Icon::Zoom, "Find"),
+            (Icon::CenterStage, "Insert instance path and name"),
+        ] {
+            theme::icon_button(ui, 24.0, false, false, tip, |p, r, c| {
+                icons::paint(p, r.shrink(5.0), icon, c)
+            });
         }
         let pinned = ed.actions.pinned.is_some();
-        if theme::icon_button(ui, 24.0, pinned, target.is_some() || pinned, "Pin script", |p, r, c| icons::paint(p, r.shrink(5.0), Icon::Pin, c)).clicked() {
+        if theme::icon_button(
+            ui,
+            24.0,
+            pinned,
+            target.is_some() || pinned,
+            "Pin script",
+            |p, r, c| icons::paint(p, r.shrink(5.0), Icon::Pin, c),
+        )
+        .clicked()
+        {
             pin(ed, target);
         }
     });
@@ -217,7 +395,9 @@ fn toolbar(ui: &mut Ui, ed: &mut Editor, target: Option<(usize, usize)>) {
 /// The code editor on keyframe `(l, k)`'s script. Returns the cursor's line, the line count
 /// and the cursor's column, for the status bar.
 fn editor(ui: &mut Ui, ed: &mut Editor, (l, k): (usize, usize)) -> Option<(usize, usize, usize)> {
-    let mut text = ed.timeline().layers[l].frames[k].script().unwrap_or_default();
+    let mut text = ed.timeline().layers[l].frames[k]
+        .script()
+        .unwrap_or_default();
     let font = FontId::monospace(12.0);
     let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
         let mut job = colored(buf.as_str(), &font);
@@ -225,32 +405,45 @@ fn editor(ui: &mut Ui, ed: &mut Editor, (l, k): (usize, usize)) -> Option<(usize
         ui.fonts_mut(|f| f.layout_job(job))
     };
     let area = ui.max_rect();
-    ui.painter().rect_filled(Rect::from_min_size(area.min, vec2(GUTTER, area.height())), 0.0, GUTTER_BG);
-    let out = ScrollArea::vertical().id_salt("actions-code").auto_shrink(false).show(ui, |ui| {
-        ui.horizontal_top(|ui| {
-            ui.add_space(GUTTER + 8.0);
-            let edit = egui::TextEdit::multiline(&mut text)
-                .id(Id::new(("actions-code", l, k)))
-                .code_editor()
-                .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 4)))
-                .desired_width(f32::INFINITY)
-                .min_size(vec2(0.0, area.height()))
-                .layouter(&mut layouter)
-                .show(ui);
-            // A number by the first row of each line.
-            let p = ui.painter();
-            let mut line = 0;
-            for (i, row) in edit.galley.rows.iter().enumerate() {
-                if i == 0 || edit.galley.rows[i - 1].ends_with_newline {
-                    line += 1;
-                    let at = pos2(area.left() + GUTTER - 8.0, edit.galley_pos.y + row.pos.y);
-                    p.text(at, Align2::RIGHT_TOP, line.to_string(), font.clone(), LINE_NUMBER);
+    ui.painter().rect_filled(
+        Rect::from_min_size(area.min, vec2(GUTTER, area.height())),
+        0.0,
+        GUTTER_BG,
+    );
+    let out = ScrollArea::vertical()
+        .id_salt("actions-code")
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.add_space(GUTTER + 8.0);
+                let edit = egui::TextEdit::multiline(&mut text)
+                    .id(Id::new(("actions-code", l, k)))
+                    .code_editor()
+                    .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 4)))
+                    .desired_width(f32::INFINITY)
+                    .min_size(vec2(0.0, area.height()))
+                    .layouter(&mut layouter)
+                    .show(ui);
+                // A number by the first row of each line.
+                let p = ui.painter();
+                let mut line = 0;
+                for (i, row) in edit.galley.rows.iter().enumerate() {
+                    if i == 0 || edit.galley.rows[i - 1].ends_with_newline {
+                        line += 1;
+                        let at = pos2(area.left() + GUTTER - 8.0, edit.galley_pos.y + row.pos.y);
+                        p.text(
+                            at,
+                            Align2::RIGHT_TOP,
+                            line.to_string(),
+                            font.clone(),
+                            LINE_NUMBER,
+                        );
+                    }
                 }
-            }
-            edit
-        })
-        .inner
-    });
+                edit
+            })
+            .inner
+        });
     let edit = out.inner;
     if edit.response.changed() {
         // A run of typing is one undo step, until the editor lets go of the keyboard or the
@@ -279,7 +472,9 @@ fn editor(ui: &mut Ui, ed: &mut Editor, (l, k): (usize, usize)) -> Option<(usize
 /// `text` in the editor's font, coloured by what its tokens are.
 fn colored(text: &str, font: &FontId) -> LayoutJob {
     let mut job = LayoutJob::default();
-    let put = |job: &mut LayoutJob, part: &str, color: Color32| job.append(part, 0.0, TextFormat::simple(font.clone(), color));
+    let put = |job: &mut LayoutJob, part: &str, color: Color32| {
+        job.append(part, 0.0, TextFormat::simple(font.clone(), color))
+    };
     let mut at = 0;
     for (kind, range) in script::lex(text) {
         put(&mut job, &text[at..range.start], theme::TEXT);
@@ -323,7 +518,9 @@ pub fn simple_tick(ed: &mut Editor, ctx: &egui::Context, start: f64, from: u32) 
         }
         run_frame(ed, now, 0);
     }
-    ed.actions.played = ed.playing.map(|key| (key, if key == (start, from) { done } else { 0 }));
+    ed.actions.played = ed
+        .playing
+        .map(|key| (key, if key == (start, from) { done } else { 0 }));
     if ed.playing.is_some() {
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(1.0 / fps));
     }
@@ -336,8 +533,16 @@ fn run_frame(ed: &mut Editor, now: f64, depth: u32) {
     let dialect = Dialect::of(&ed.doc);
     let mut commands = Vec::new();
     {
-        let track = if scene { Track::movie(&ed.doc) } else { Track::symbol(ed.timeline()) };
-        let here = if scene { track.scenes[ed.scene].start + ed.frame } else { ed.frame };
+        let track = if scene {
+            Track::movie(&ed.doc)
+        } else {
+            Track::symbol(ed.timeline())
+        };
+        let here = if scene {
+            track.scenes[ed.scene].start + ed.frame
+        } else {
+            ed.frame
+        };
         for (_, script) in track.scripts(here, dialect) {
             for stmt in script.stmts {
                 // This timeline's own commands; a scene's are also the root's.
@@ -357,11 +562,23 @@ fn run_frame(ed: &mut Editor, now: f64, depth: u32) {
             Command::Play | Command::Trace(_) | Command::OpenUrl { .. } => {}
             command => {
                 let went = {
-                    let track = if scene { Track::movie(&ed.doc) } else { Track::symbol(ed.timeline()) };
-                    let here = if scene { track.scenes[ed.scene].start + ed.frame } else { ed.frame };
-                    track.go(here, &command).map(|(frame, play)| (track.at(frame), play))
+                    let track = if scene {
+                        Track::movie(&ed.doc)
+                    } else {
+                        Track::symbol(ed.timeline())
+                    };
+                    let here = if scene {
+                        track.scenes[ed.scene].start + ed.frame
+                    } else {
+                        ed.frame
+                    };
+                    track
+                        .go(here, &command)
+                        .map(|(frame, play)| (track.at(frame), play))
                 };
-                let Some(((s, frame), play)) = went else { continue };
+                let Some(((s, frame), play)) = went else {
+                    continue;
+                };
                 moved |= (scene && s != ed.scene) || frame != ed.frame;
                 if scene && s != ed.scene {
                     ed.go_to_scene(s);
@@ -378,9 +595,9 @@ fn run_frame(ed: &mut Editor, now: f64, depth: u32) {
 
 #[cfg(test)]
 mod tests {
+    use animx_core::doc::Document;
     use eframe::egui::{Key, Modifiers};
     use egui_kittest::kittest::Queryable;
-    use animx_core::doc::Document;
 
     use super::*;
     use crate::app::Action;
@@ -409,12 +626,17 @@ mod tests {
         assert!(h.state().actions.open);
         h.get_by_label("Script").hover();
         let ed = h.state();
-        assert_eq!(target(ed).map(|at| name(ed, at)).as_deref(), Some("Layer_1 : 5"), "frame 6 is in frame 5's span");
+        assert_eq!(
+            target(ed).map(|at| name(ed, at)).as_deref(),
+            Some("Layer_1 : 5"),
+            "frame 6 is in frame 5's span"
+        );
 
         // Typing into the code editor sets the script as it goes.
         let code = h.state().timeline().layers[0].frames[1].script();
         assert_eq!(code.as_deref(), Some("stop();"));
-        h.get_by_role(egui::accesskit::Role::MultilineTextInput).click();
+        h.get_by_role(egui::accesskit::Role::MultilineTextInput)
+            .click();
         h.run();
         h.key_press_modifiers(Modifiers::COMMAND, Key::A);
         h.event(egui::Event::Text("gotoAndPlay(1);".into()));
@@ -423,7 +645,11 @@ mod tests {
         h.key_press(Key::Escape);
         h.run();
         let script = |h: &Harness<'_, Editor>| h.state().timeline().layers[0].frames[1].script();
-        assert_eq!(script(&h).as_deref(), Some("gotoAndPlay(1); // loop"), "Escape leaves what was typed");
+        assert_eq!(
+            script(&h).as_deref(),
+            Some("gotoAndPlay(1); // loop"),
+            "Escape leaves what was typed"
+        );
         // The whole run goes in one step.
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         h.run();
@@ -447,7 +673,12 @@ mod tests {
         h.hover_at(at);
         h.step();
         for pressed in [true, false] {
-            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
             h.step();
         }
         h.run();
@@ -455,7 +686,10 @@ mod tests {
         h.run();
         let ed = h.state();
         assert!(ed.actions.open);
-        assert_eq!(target(ed).map(|at| name(ed, at)).as_deref(), Some("Layer_1 : 8"));
+        assert_eq!(
+            target(ed).map(|at| name(ed, at)).as_deref(),
+            Some("Layer_1 : 8")
+        );
         // Hide Panels (F4) hides it with the rest, and F4 again brings it back.
         h.key_press(Key::F4);
         h.run();
@@ -472,7 +706,8 @@ mod tests {
         h.state_mut().doc.scenes[0].layers[0].frames[0].set_script("stop();");
         h.key_press(Key::F9);
         h.run();
-        h.get_by_role(egui::accesskit::Role::MultilineTextInput).click();
+        h.get_by_role(egui::accesskit::Role::MultilineTextInput)
+            .click();
         h.run();
         h.event(egui::Event::Text("a".into()));
         h.run();
@@ -483,11 +718,19 @@ mod tests {
         h.run();
         h.event(egui::Event::Text("b".into()));
         h.run();
-        assert!(script(&h).is_some_and(|s| s.contains('b') && !s.contains('a')), "{:?}", script(&h));
+        assert!(
+            script(&h).is_some_and(|s| s.contains('b') && !s.contains('a')),
+            "{:?}",
+            script(&h)
+        );
         let ctx = h.ctx.clone();
         h.state_mut().run(Action::Undo, &ctx);
         h.run();
-        assert_eq!(script(&h).as_deref(), Some("stop();"), "what was typed in this document undoes");
+        assert_eq!(
+            script(&h).as_deref(),
+            Some("stop();"),
+            "what was typed in this document undoes"
+        );
     }
 
     #[test]
@@ -522,7 +765,10 @@ mod tests {
     #[test]
     fn test_movie_stops_where_the_script_says() {
         let mut h = blank();
-        scripted(&mut h, ["stop(); trace(\"stopped on \" + currentFrame);", ""]);
+        scripted(
+            &mut h,
+            ["stop(); trace(\"stopped on \" + currentFrame);", ""],
+        );
         let ctx = h.ctx.clone();
         h.state_mut().run(Action::TestMovie, &ctx);
         // At 24 fps, 90 steps of 1/60 s are 36 frames: well past frame 5.
@@ -533,12 +779,17 @@ mod tests {
         let player = &ed.test.as_ref().expect("Test Movie is up").player;
         assert_eq!((player.root.frame, player.root.playing), (4, false));
         assert_eq!(ed.output.last().map(String::as_str), Some("stopped on 5"));
-        assert_eq!(ed.bottom_tab, 1, "the Output panel comes forward with what's traced");
+        assert_eq!(
+            ed.bottom_tab, 1,
+            "the Output panel comes forward with what's traced"
+        );
     }
 
     #[test]
     fn new_document_makes_html5_canvas_documents() {
-        let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1600.0, 900.0))
+            .build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.run();
         // Character Animation makes ActionScript 3.0; the Advanced tab's HTML5 Canvas tile makes Canvas.
         for (tab, canvas) in [(None, false), (Some("Ads"), true), (Some("Advanced"), true)] {
@@ -562,7 +813,9 @@ mod tests {
 
     #[test]
     fn a_canvas_document_leaves_the_next_one_be() {
-        let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1600.0, 900.0))
+            .build_eframe(|cc| Editor::new(&cc.egui_ctx, None));
         h.run();
         h.get_by_label("Full HD").click();
         h.run();
@@ -582,7 +835,14 @@ mod tests {
         h.run();
         assert!(!h.state().dirty, "a new document");
         assert!(!h.state().doc.is_canvas());
-        assert_eq!(h.state().documents(), [("Untitled-1", true), ("Untitled-2", false), ("Untitled-3", false)]);
+        assert_eq!(
+            h.state().documents(),
+            [
+                ("Untitled-1", true),
+                ("Untitled-2", false),
+                ("Untitled-3", false)
+            ]
+        );
     }
 
     #[test]
@@ -591,7 +851,17 @@ mod tests {
         doc.set_canvas(true);
         assert_eq!(Dialect::of(&doc), Dialect::JavaScript);
         let job = colored("this.stop(); // x", &FontId::monospace(12.0));
-        let colors: Vec<_> = job.sections.iter().map(|s| (&job.text[s.byte_range.start.0..s.byte_range.end.0], s.format.color)).filter(|(t, _)| !t.trim().is_empty()).collect();
+        let colors: Vec<_> = job
+            .sections
+            .iter()
+            .map(|s| {
+                (
+                    &job.text[s.byte_range.start.0..s.byte_range.end.0],
+                    s.format.color,
+                )
+            })
+            .filter(|(t, _)| !t.trim().is_empty())
+            .collect();
         assert_eq!(colors[0], ("this", KEYWORD));
         assert_eq!(colors[2], ("stop", BUILTIN));
         assert_eq!(colors.last(), Some(&("// x", COMMENT)));

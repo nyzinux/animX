@@ -3,13 +3,15 @@
 //! layers indented under them, the layer menu's commands for those, and the parenting
 //! view, where a layer's head is dragged onto the layer it should follow.
 
-use eframe::egui::{self, Align, Layout, Painter, Pos2, Rect, Stroke, Ui, pos2, vec2};
 use animx_core::doc::{LayerKind, Timeline};
+use eframe::egui::{self, Align, Layout, Painter, Pos2, Rect, Stroke, Ui, pos2, vec2};
 
 use crate::app::{Action, Editor};
 use crate::icons::{self, Icon};
 use crate::theme;
-use crate::timeline::{Geo, TYPE_ICON_X, keep_selection, layer_color, next_color, pin_colors, selected_layers};
+use crate::timeline::{
+    Geo, TYPE_ICON_X, keep_selection, layer_color, next_color, pin_colors, selected_layers,
+};
 
 /// How far each folder, mask or guide indents the layers in it.
 pub(crate) const INDENT: f32 = 20.0;
@@ -39,12 +41,28 @@ pub(crate) enum Part {
     Strip,
 }
 
-pub(crate) fn part_at(ed: &Editor, geo: &Geo, l: usize, p: Pos2, left: f32, column_right: f32) -> Part {
+pub(crate) fn part_at(
+    ed: &Editor,
+    geo: &Geo,
+    l: usize,
+    p: Pos2,
+    left: f32,
+    column_right: f32,
+) -> Part {
     let tl = ed.timeline();
-    let (kind, indent, strip) = (tl.layers[l].kind, tl.depth(l) as f32 * INDENT, strip_left(column_right));
-    if ed.tl.parenting && kind == LayerKind::Normal && (strip..=strip + PARENTING_W).contains(&p.x) {
+    let (kind, indent, strip) = (
+        tl.layers[l].kind,
+        tl.depth(l) as f32 * INDENT,
+        strip_left(column_right),
+    );
+    if ed.tl.parenting && kind == LayerKind::Normal && (strip..=strip + PARENTING_W).contains(&p.x)
+    {
         let at = head(tl, ed.frame, l, strip, geo.top_of(l), geo.row_h);
-        return if at.expand(3.0).contains(p) { Part::Head } else { Part::Strip };
+        return if at.expand(3.0).contains(p) {
+            Part::Head
+        } else {
+            Part::Strip
+        };
     }
     if kind == LayerKind::Folder && (p.x - (left + indent + TRIANGLE_X)).abs() <= 6.0 {
         Part::Triangle
@@ -63,22 +81,50 @@ pub(crate) fn paint_kind(p: &Painter, tl: &Timeline, l: usize, at: Pos2) {
         LayerKind::Folder => {
             let c = at + vec2(TRIANGLE_X, 0.0);
             let points = if layer.open() {
-                vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)]
+                vec![
+                    c + vec2(-4.0, -2.0),
+                    c + vec2(4.0, -2.0),
+                    c + vec2(0.0, 3.0),
+                ]
             } else {
-                vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)]
+                vec![
+                    c + vec2(-2.0, -4.0),
+                    c + vec2(3.0, 0.0),
+                    c + vec2(-2.0, 4.0),
+                ]
             };
-            p.add(egui::Shape::convex_polygon(points, theme::TEXT_DIM, Stroke::NONE));
-            if layer.open() { Icon::FolderOpen } else { Icon::Folder }
+            p.add(egui::Shape::convex_polygon(
+                points,
+                theme::TEXT_DIM,
+                Stroke::NONE,
+            ));
+            if layer.open() {
+                Icon::FolderOpen
+            } else {
+                Icon::Folder
+            }
         }
         LayerKind::Mask => Icon::LayerMask,
         // A motion guide, once it guides a layer.
         LayerKind::Guide if tl.parent(l + 1) == Some(l) => Icon::LayerMotionGuide,
         LayerKind::Guide => Icon::LayerGuide,
         // A layer with a motion tween is a tween layer.
-        LayerKind::Normal if layer.frames.iter().any(|k| matches!(k.tween, animx_core::doc::Tween::Motion(_))) => Icon::MotionTween,
+        LayerKind::Normal
+            if layer
+                .frames
+                .iter()
+                .any(|k| matches!(k.tween, animx_core::doc::Tween::Motion(_))) =>
+        {
+            Icon::MotionTween
+        }
         LayerKind::Normal => Icon::Layer,
     };
-    icons::paint(p, Rect::from_center_size(at + vec2(TYPE_ICON_X, 0.0), vec2(15.0, 15.0)), icon, theme::TEXT_DIM);
+    icons::paint(
+        p,
+        Rect::from_center_size(at + vec2(TYPE_ICON_X, 0.0), vec2(15.0, 15.0)),
+        icon,
+        theme::TEXT_DIM,
+    );
 }
 
 /// A folder's disclosure triangle: opens or closes it. A layer it hides stops being the active one.
@@ -109,20 +155,37 @@ pub(crate) struct Landing {
 pub(crate) fn drop_at(ed: &Editor, geo: &Geo, y: f32) -> Landing {
     let tl = ed.timeline();
     let r = geo.row_at(y);
-    if let Some(l) = geo.layer_at(y).filter(|&l| tl.layers[l].kind != LayerKind::Normal && (0.25..0.75).contains(&r.fract())) {
-        return Landing { gap: l + 1, parent: Some(l), onto: Some(l), y };
+    if let Some(l) = geo
+        .layer_at(y)
+        .filter(|&l| tl.layers[l].kind != LayerKind::Normal && (0.25..0.75).contains(&r.fract()))
+    {
+        return Landing {
+            gap: l + 1,
+            parent: Some(l),
+            onto: Some(l),
+            y,
+        };
     }
     let g = (r.round().max(0.0) as usize).min(geo.rows.len());
     let (gap, parent) = match geo.rows.get(g) {
         Some(&l) => (l, tl.parent(l)),
         None => (tl.layers.len(), None),
     };
-    Landing { gap, parent, onto: None, y: geo.top_of_row(g) }
+    Landing {
+        gap,
+        parent,
+        onto: None,
+        y: geo.top_of_row(g),
+    }
 }
 
 /// The mask layer `l` is, or is masked by.
 fn masking(tl: &Timeline, l: usize) -> Option<usize> {
-    tl.mask_of(l).or(tl.layers.get(l).filter(|x| x.kind == LayerKind::Mask).map(|_| l))
+    tl.mask_of(l).or(tl
+        .layers
+        .get(l)
+        .filter(|x| x.kind == LayerKind::Mask)
+        .map(|_| l))
 }
 
 /// Whether one of the layer menu's mask, guide and folder commands can run now.
@@ -131,11 +194,22 @@ pub(crate) fn available(ed: &Editor, action: Action) -> bool {
     let kind = tl.layers.get(l).map(|x| x.kind);
     match action {
         // On a normal layer, not one already masked or guided.
-        Action::AddMotionGuide => kind == Some(LayerKind::Normal) && tl.parent(l).is_none_or(|p| tl.layers[p].kind == LayerKind::Folder),
-        Action::ToggleMask => matches!(kind, Some(LayerKind::Normal | LayerKind::Mask)) && tl.mask_of(l).is_none(),
+        Action::AddMotionGuide => {
+            kind == Some(LayerKind::Normal)
+                && tl
+                    .parent(l)
+                    .is_none_or(|p| tl.layers[p].kind == LayerKind::Folder)
+        }
+        Action::ToggleMask => {
+            matches!(kind, Some(LayerKind::Normal | LayerKind::Mask)) && tl.mask_of(l).is_none()
+        }
         Action::ShowMasking => masking(tl, l).is_some(),
-        Action::ExpandFolders | Action::CollapseFolders => selected_layers(ed).iter().any(|&f| tl.layers[f].kind == LayerKind::Folder),
-        Action::ExpandAllFolders | Action::CollapseAllFolders => tl.layers.iter().any(|x| x.kind == LayerKind::Folder),
+        Action::ExpandFolders | Action::CollapseFolders => selected_layers(ed)
+            .iter()
+            .any(|&f| tl.layers[f].kind == LayerKind::Folder),
+        Action::ExpandAllFolders | Action::CollapseAllFolders => {
+            tl.layers.iter().any(|x| x.kind == LayerKind::Folder)
+        }
         _ => true,
     }
 }
@@ -153,7 +227,9 @@ pub(crate) fn command(ed: &mut Editor, action: Action) {
         }
         // Locks the mask and what it masks, so the stage shows the masking.
         Action::ShowMasking => {
-            let Some(mask) = masking(ed.timeline(), l) else { return };
+            let Some(mask) = masking(ed.timeline(), l) else {
+                return;
+            };
             ed.edit_timeline(|_, tl| {
                 for x in [mask].into_iter().chain(tl.descendants(mask)) {
                     tl.layers[x].set_locked(true);
@@ -172,9 +248,15 @@ pub(crate) fn command(ed: &mut Editor, action: Action) {
             ed.layer = at;
             ed.follow_layers(|x| Some(if x < at { x } else { x + 1 }));
         }
-        Action::ExpandFolders | Action::CollapseFolders | Action::ExpandAllFolders | Action::CollapseAllFolders => {
+        Action::ExpandFolders
+        | Action::CollapseFolders
+        | Action::ExpandAllFolders
+        | Action::CollapseAllFolders => {
             let open = matches!(action, Action::ExpandFolders | Action::ExpandAllFolders);
-            let all = matches!(action, Action::ExpandAllFolders | Action::CollapseAllFolders);
+            let all = matches!(
+                action,
+                Action::ExpandAllFolders | Action::CollapseAllFolders
+            );
             let picked = selected_layers(ed);
             ed.edit_timeline(|_, tl| {
                 for (f, layer) in tl.layers.iter_mut().enumerate() {
@@ -199,8 +281,13 @@ fn strip_left(column_right: f32) -> f32 {
 
 /// Layer `l`'s head in the parenting view, in its row at `top`: right of the head of the layer it follows.
 fn head(tl: &Timeline, frame: u32, l: usize, strip: f32, top: f32, row_h: f32) -> Rect {
-    let depth = std::iter::successors(tl.rig_parent_at(l, frame), |&p| tl.rig_parent_at(p, frame)).take(3).count();
-    Rect::from_min_size(pos2(strip + 8.0 + 12.0 * depth as f32, top + (row_h - 8.0) / 2.0), vec2(14.0, 8.0))
+    let depth = std::iter::successors(tl.rig_parent_at(l, frame), |&p| tl.rig_parent_at(p, frame))
+        .take(3)
+        .count();
+    Rect::from_min_size(
+        pos2(strip + 8.0 + 12.0 * depth as f32, top + (row_h - 8.0) / 2.0),
+        vec2(14.0, 8.0),
+    )
 }
 
 /// The parenting view: each normal layer's head in its colour, linked to the head of the
@@ -208,7 +295,12 @@ fn head(tl: &Timeline, frame: u32, l: usize, strip: f32, top: f32, row_h: f32) -
 pub(crate) fn paint_parenting(p: &Painter, ed: &Editor, geo: &Geo, column_right: f32) {
     let (tl, frame, strip) = (ed.timeline(), ed.frame, strip_left(column_right));
     let head_of = |l: usize| head(tl, frame, l, strip, geo.top_of(l), geo.row_h);
-    let heads: Vec<usize> = geo.rows.iter().copied().filter(|&l| tl.layers[l].kind == LayerKind::Normal).collect();
+    let heads: Vec<usize> = geo
+        .rows
+        .iter()
+        .copied()
+        .filter(|&l| tl.layers[l].kind == LayerKind::Normal)
+        .collect();
     for &l in &heads {
         if let Some(parent) = tl.rig_parent_at(l, frame).filter(|&p| tl.listed(p)) {
             let (from, to) = (head_of(parent).center(), head_of(l).left_center());
@@ -222,10 +314,30 @@ pub(crate) fn paint_parenting(p: &Painter, ed: &Editor, geo: &Geo, column_right:
 }
 
 /// While a head is dragged: a dotted line from it to the pointer.
-pub(crate) fn paint_parent_drag(p: &Painter, ed: &Editor, geo: &Geo, column_right: f32, child: usize, pointer: Option<Pos2>) {
+pub(crate) fn paint_parent_drag(
+    p: &Painter,
+    ed: &Editor,
+    geo: &Geo,
+    column_right: f32,
+    child: usize,
+    pointer: Option<Pos2>,
+) {
     let Some(to) = pointer else { return };
-    let from = head(ed.timeline(), ed.frame, child, strip_left(column_right), geo.top_of(child), geo.row_h).center();
-    p.add(egui::Shape::dashed_line(&[from, to], Stroke::new(1.0, theme::TEXT), 2.0, 2.0));
+    let from = head(
+        ed.timeline(),
+        ed.frame,
+        child,
+        strip_left(column_right),
+        geo.top_of(child),
+        geo.row_h,
+    )
+    .center();
+    p.add(egui::Shape::dashed_line(
+        &[from, to],
+        Stroke::new(1.0, theme::TEXT),
+        2.0,
+        2.0,
+    ));
 }
 
 /// Layer `child` follows `parent`'s object from now on, or nothing: one undo step if that changes anything.
@@ -244,27 +356,39 @@ pub(crate) fn set_rig_parent(ed: &mut Editor, child: usize, parent: Option<usize
 /// The list a click in the parenting view opens (`open` on that frame): Remove parent, then
 /// the layers the clicked one can follow, the one it follows checked.
 pub(crate) fn parent_menu(ui: &Ui, ed: &mut Editor, open: bool) {
-    let Some((child, at)) = ed.tl.parent_menu else { return };
+    let Some((child, at)) = ed.tl.parent_menu else {
+        return;
+    };
     let mut picked = None;
-    egui::Popup::new(ui.id().with("parent-menu"), ui.ctx().clone(), at, ui.layer_id())
-        .kind(egui::PopupKind::Menu)
-        .layout(Layout::top_down_justified(Align::Min))
-        .style(theme::menu_style)
-        .open_memory(open.then_some(egui::SetOpenCommand::Bool(true)))
-        .show(|ui| {
-            ui.set_min_width(160.0);
-            let tl = ed.timeline();
-            let current = tl.rig_parent_at(child, ed.frame);
-            if theme::menu_item(ui, current.is_some(), "Remove parent", "").clicked() {
-                picked = Some(None);
+    egui::Popup::new(
+        ui.id().with("parent-menu"),
+        ui.ctx().clone(),
+        at,
+        ui.layer_id(),
+    )
+    .kind(egui::PopupKind::Menu)
+    .layout(Layout::top_down_justified(Align::Min))
+    .style(theme::menu_style)
+    .open_memory(open.then_some(egui::SetOpenCommand::Bool(true)))
+    .show(|ui| {
+        ui.set_min_width(160.0);
+        let tl = ed.timeline();
+        let current = tl.rig_parent_at(child, ed.frame);
+        if theme::menu_item(ui, current.is_some(), "Remove parent", "").clicked() {
+            picked = Some(None);
+        }
+        ui.separator();
+        for (l, layer) in tl
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|&(l, x)| l != child && x.kind == LayerKind::Normal)
+        {
+            if theme::menu_toggle(ui, true, current == Some(l), &layer.name).clicked() {
+                picked = Some(Some(l));
             }
-            ui.separator();
-            for (l, layer) in tl.layers.iter().enumerate().filter(|&(l, x)| l != child && x.kind == LayerKind::Normal) {
-                if theme::menu_toggle(ui, true, current == Some(l), &layer.name).clicked() {
-                    picked = Some(Some(l));
-                }
-            }
-        });
+        }
+    });
     if let Some(parent) = picked {
         set_rig_parent(ed, child, parent);
     }
@@ -272,10 +396,10 @@ pub(crate) fn parent_menu(ui: &Ui, ed: &mut Editor, open: bool) {
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::{self, Modifiers, Pos2, pos2, vec2};
-    use egui_kittest::kittest::Queryable;
     use animx_core::doc::{Cap, Element, Join, LayerKind, Paint, Path, Point, Seg, Stroke};
     use animx_core::draw;
+    use eframe::egui::{self, Modifiers, Pos2, pos2, vec2};
+    use egui_kittest::kittest::Queryable;
 
     use super::PARENTING_W;
     use crate::app::testkit::*;
@@ -291,7 +415,10 @@ mod tests {
     /// A layer's head in the parenting view, while it follows none, `row` rows down.
     fn head(h: &Harness<'_, Editor>, row: f32) -> Pos2 {
         let rows = h.state().layer_rows;
-        pos2(rows.right() - DOT_X - 10.0 - PARENTING_W + 15.0, name(h, row).y)
+        pos2(
+            rows.right() - DOT_X - 10.0 - PARENTING_W + 15.0,
+            name(h, row).y,
+        )
     }
 
     /// Each layer's name, after a "-" for each folder, mask or guide it's in.
@@ -307,7 +434,12 @@ mod tests {
         h.hover_at(at);
         h.step();
         for pressed in [true, false] {
-            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
             h.step();
         }
         h.run();
@@ -333,10 +465,16 @@ mod tests {
         // Mask on Blink: Ball, under it, is masked, and both lock so the stage shows the masking.
         layer_menu(&mut h, 0.5, "Mask");
         let tl = h.state().timeline();
-        assert_eq!((tl.layers[0].kind, tl.mask_of(1), tree(&h).as_str()), (LayerKind::Mask, Some(0), "Blink -Ball Background"));
+        assert_eq!(
+            (tl.layers[0].kind, tl.mask_of(1), tree(&h).as_str()),
+            (LayerKind::Mask, Some(0), "Blink -Ball Background")
+        );
         assert!(tl.layers[0].locked() && tl.layers[1].locked());
         undo(&mut h);
-        assert_eq!((h.state().timeline().layers[0].kind, tree(&h).as_str()), (LayerKind::Normal, "Blink Ball Background"));
+        assert_eq!(
+            (h.state().timeline().layers[0].kind, tree(&h).as_str()),
+            (LayerKind::Normal, "Blink Ball Background")
+        );
 
         // Show Masking, from a masked layer, locks the mask and what it masks again.
         layer_menu(&mut h, 0.5, "Mask");
@@ -350,7 +488,10 @@ mod tests {
         // A motion guide above Background, guiding it; Guide again makes it a normal layer and lets go.
         layer_menu(&mut h, 2.5, "Add Classic Motion Guide");
         let tl = h.state().timeline();
-        assert_eq!((tl.layers[2].kind, tl.guide_of(3), h.state().layer), (LayerKind::Guide, Some(2), 2));
+        assert_eq!(
+            (tl.layers[2].kind, tl.guide_of(3), h.state().layer),
+            (LayerKind::Guide, Some(2), 2)
+        );
         assert_eq!(tree(&h), "Blink -Ball Guide: Background -Background");
         layer_menu(&mut h, 2.5, "Guide");
         assert_eq!(tree(&h), "Blink -Ball Guide: Background Background");
@@ -367,14 +508,21 @@ mod tests {
         assert_eq!(tree(&h), "Folder_1 Blink Ball Background");
         // Dropped on the folder's row, Ball goes in, at its top.
         drag_rows(&mut h, 2.5, 0.5);
-        assert_eq!((tree(&h).as_str(), h.state().layer), ("Folder_1 -Ball Blink Background", 1));
+        assert_eq!(
+            (tree(&h).as_str(), h.state().layer),
+            ("Folder_1 -Ball Blink Background", 1)
+        );
         // In the gap above Ball, Blink goes in too; to the bottom, Ball comes out again.
         drag_rows(&mut h, 2.5, 1.0);
         assert_eq!(tree(&h), "Folder_1 -Blink -Ball Background");
         drag_rows(&mut h, 2.5, 4.2);
         assert_eq!(tree(&h), "Folder_1 -Blink Background Ball");
         undo(&mut h);
-        assert_eq!(tree(&h), "Folder_1 -Blink -Ball Background", "one undo step a drag");
+        assert_eq!(
+            tree(&h),
+            "Folder_1 -Blink -Ball Background",
+            "one undo step a drag"
+        );
         // The folder dragged below Background takes what's in it along.
         drag_rows(&mut h, 0.5, 4.2);
         assert_eq!(tree(&h), "Background Folder_1 -Blink -Ball");
@@ -405,7 +553,14 @@ mod tests {
         // The folder's eye hides what's in it; Alt+click on it hides everything else.
         let eye = pos2(h.state().layer_rows.right() - 51.0, name(&h, 0.5).y);
         screen_click(&mut h, eye, Modifiers::NONE);
-        let shown = |h: &Harness<'_, Editor>| h.state().timeline().layers.iter().map(|l| l.visible()).collect::<Vec<_>>();
+        let shown = |h: &Harness<'_, Editor>| {
+            h.state()
+                .timeline()
+                .layers
+                .iter()
+                .map(|l| l.visible())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(shown(&h), [false, false, false, true]);
         screen_click(&mut h, eye, Modifiers::NONE);
         screen_click(&mut h, eye, Modifiers::ALT);
@@ -443,11 +598,17 @@ mod tests {
         run(&mut h, 0.5, Action::PasteLayers);
         assert_eq!(tree(&h), "Folder_1 -Blink -Ball Background");
         run(&mut h, 0.5, Action::DuplicateLayers);
-        assert_eq!(tree(&h), "Folder_1 copy -Blink copy -Ball copy Folder_1 -Blink -Ball Background");
+        assert_eq!(
+            tree(&h),
+            "Folder_1 copy -Blink copy -Ball copy Folder_1 -Blink -Ball Background"
+        );
         // Pasted onto a selected folder, layers go into it, at its top.
         run(&mut h, 6.5, Action::CopyLayers);
         run(&mut h, 3.5, Action::PasteLayers);
-        assert_eq!(tree(&h), "Folder_1 copy -Blink copy -Ball copy Folder_1 -Background -Blink -Ball Background");
+        assert_eq!(
+            tree(&h),
+            "Folder_1 copy -Blink copy -Ball copy Folder_1 -Background -Blink -Ball Background"
+        );
     }
 
     #[test]
@@ -461,7 +622,10 @@ mod tests {
         let (from, to) = (head(&h, 1.5), name(&h, 0.5));
         screen_drag(&mut h, from, to, Modifiers::NONE);
         let tl = h.state().timeline();
-        assert_eq!((tl.rig_parent(1, 0), tl.rig_parent(1, 1)), (Some(0), Some(0)));
+        assert_eq!(
+            (tl.rig_parent(1, 0), tl.rig_parent(1, 1)),
+            (Some(0), Some(0))
+        );
         // Not Blink onto Ball now: that would loop.
         let (from, to) = (head(&h, 0.5), name(&h, 1.5));
         screen_drag(&mut h, from, to, Modifiers::NONE);
@@ -492,13 +656,29 @@ mod tests {
         h.state_mut().run(Action::DuplicateLayers, &ctx);
         h.run();
         let tl = h.state().timeline();
-        assert_eq!((tl.layers[2].name.as_str(), tl.rig_parent(1, 0)), ("Background copy", Some(3)));
+        assert_eq!(
+            (tl.layers[2].name.as_str(), tl.rig_parent(1, 0)),
+            ("Background copy", Some(3))
+        );
     }
 
     #[test]
     fn the_new_commands_on_odd_timelines() {
         use Action::*;
-        let all = [ToggleMask, ShowMasking, AddMotionGuide, ExpandFolders, CollapseFolders, ExpandAllFolders, CollapseAllFolders, NewFolder, NewLayer, PasteLayers, DuplicateLayers, DeleteLayer];
+        let all = [
+            ToggleMask,
+            ShowMasking,
+            AddMotionGuide,
+            ExpandFolders,
+            CollapseFolders,
+            ExpandAllFolders,
+            CollapseAllFolders,
+            NewFolder,
+            NewLayer,
+            PasteLayers,
+            DuplicateLayers,
+            DeleteLayer,
+        ];
         // The playhead past the end; no layers at all; only a folder; a mask over nothing.
         let setups: [fn(&mut Editor); 4] = [
             |ed| ed.frame = 40,
@@ -528,8 +708,20 @@ mod tests {
 
     /// A curve from `a` to `b` through `c`'s pull, drawn as a guide's stroke.
     fn curve(a: Point, c: Point, b: Point) -> Element {
-        let stroke = Stroke { width: 2.0, paint: Paint::Solid([0.2, 0.8, 0.2, 1.0]), cap: Cap::Round, join: Join::Round };
-        Element::Shape(draw::shape(vec![Path { start: a, segs: vec![Seg::Quad(c, b)] }], Some(stroke), None))
+        let stroke = Stroke {
+            width: 2.0,
+            paint: Paint::Solid([0.2, 0.8, 0.2, 1.0]),
+            cap: Cap::Round,
+            join: Join::Round,
+        };
+        Element::Shape(draw::shape(
+            vec![Path {
+                start: a,
+                segs: vec![Seg::Quad(c, b)],
+            }],
+            Some(stroke),
+            None,
+        ))
     }
 
     /// Writes target/screenshots/masks.png: an oval mask over the tween fixture's ball and
@@ -541,8 +733,14 @@ mod tests {
         let ed = h.state_mut();
         let tl = ed.timeline_mut();
         let mask = tl.insert_layer(1, "Spotlight");
-        let oval = draw::oval([(150.0, 110.0), (420.0, 290.0)], None, Some(Paint::Solid([0.3, 0.6, 1.0, 1.0])));
-        tl.layers[mask].frames[0].elements.push(Element::Shape(oval));
+        let oval = draw::oval(
+            [(150.0, 110.0), (420.0, 290.0)],
+            None,
+            Some(Paint::Solid([0.3, 0.6, 1.0, 1.0])),
+        );
+        tl.layers[mask].frames[0]
+            .elements
+            .push(Element::Shape(oval));
         tl.set_mask(mask, true);
         tl.set_parent(3, Some(mask));
         tl.layers[3].set_locked(true);
@@ -562,8 +760,14 @@ mod tests {
         let tl = ed.timeline_mut();
         // Blink, Guide: Ball, Ball, Background.
         let guide = tl.add_motion_guide(1, "Guide: Ball");
-        tl.layers[guide].frames[0].elements.push(curve((100.0, 200.0), (250.0, 40.0), (400.0, 200.0)));
-        tl.layers[guide + 1].frames[0].extra.set("motionTweenOrientToPath", Some("true"));
+        tl.layers[guide].frames[0].elements.push(curve(
+            (100.0, 200.0),
+            (250.0, 40.0),
+            (400.0, 200.0),
+        ));
+        tl.layers[guide + 1].frames[0]
+            .extra
+            .set("motionTweenOrientToPath", Some("true"));
         // Characters, Old (closed, holding Blink), Guide: Ball, Ball, then Props: Spotlight masking Background.
         let old = tl.insert_folder(0, "Old");
         tl.set_parent(old + 1, Some(old));
@@ -574,8 +778,14 @@ mod tests {
         }
         let props = tl.insert_folder(5, "Props");
         let spot = tl.insert_layer(6, "Spotlight");
-        let oval = draw::oval([(60.0, 60.0), (490.0, 340.0)], None, Some(Paint::Solid([1.0; 4])));
-        tl.layers[spot].frames[0].elements.push(Element::Shape(oval));
+        let oval = draw::oval(
+            [(60.0, 60.0), (490.0, 340.0)],
+            None,
+            Some(Paint::Solid([1.0; 4])),
+        );
+        tl.layers[spot].frames[0]
+            .elements
+            .push(Element::Shape(oval));
         tl.set_parent(spot, Some(props));
         tl.set_parent(spot + 1, Some(props));
         tl.set_mask(spot, true);
