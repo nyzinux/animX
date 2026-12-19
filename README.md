@@ -44,6 +44,10 @@ The commands take a `.fla` file or an unpacked XFL folder. They print `warning: 
 
 Run `cargo test`. Contributors should read the clean-room rules in [AGENTS.md](AGENTS.md) first.
 
+## Credits
+[mirvoxtm/minnamate](https://github.com/mirvoxtm/minnamate) for the core fork;
+[tait0r/minnamate](https://github.com/tait0r/minnamate) for the additional fixes. Thank you for making this fork possible.
+
 ## License
 AnimX is free and open-source software, released under the MIT License. See [LICENSE](LICENSE) for the full text.
 
